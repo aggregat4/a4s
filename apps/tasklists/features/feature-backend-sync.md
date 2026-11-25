@@ -3,7 +3,11 @@
 ## Assumptions
 
 - Single-user data model (no auth yet, but future OIDC in mind).
-- Each client has a stable actor id (already via localStorage).
+- Each client has an actor id of its own. A client is one app session (a
+  browser tab, from page load until it closes or reloads); its actor id is
+  minted at load, held in memory only, and never reused. (It used to be kept
+  in localStorage, which let two tabs make different ops with the same
+  `(actor, clock)`; see `specs/protocol-spec.md`.)
 - CRDT operations are the source of truth; merge is operation-based.
 - Server is lightweight: store and serve latest data.
 - Client must never drop local updates when server updates arrive.
@@ -110,7 +114,8 @@ Out of scope (initially):
 - Extend storage to persist:
   - `outbox`.
   - `lastServerSeq`.
-  - `clientId` (actor id) for server cursor tracking.
+  - `clientId` for server cursor tracking. It names the stored sync state and
+    is not an actor id.
 
 - Ensure state ownership:
   - Apply remote ops via repository methods and emit registry/list changes.

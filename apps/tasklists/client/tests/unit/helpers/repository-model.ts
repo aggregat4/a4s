@@ -56,7 +56,6 @@ export type DeviceReal = {
   storage: ListStorage;
   /** Opens a new connection to the device's storage, as a page load does. */
   openStorage: () => Promise<ListStorage>;
-  identity: Storage;
   /** How many entries of the device's outbox were delivered to the other. */
   delivered: number;
 };
@@ -66,25 +65,6 @@ export type Real = {
   clock: Clock;
   scheduler: fc.Scheduler;
   pending: Promise<unknown>[];
-};
-
-// Stands in for localStorage, which keeps the actor id across reloads.
-export const createIdentityStorage = (): Storage => {
-  const store = new Map<string, string>();
-  return {
-    get length() {
-      return store.size;
-    },
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
-      store.set(key, value);
-    },
-    removeItem: (key) => {
-      store.delete(key);
-    },
-    clear: () => store.clear(),
-    key: (index) => Array.from(store.keys())[index] ?? null,
-  };
 };
 
 /** A clock the steps move forward; the repository reads it to merge edits. */
@@ -103,14 +83,11 @@ function wait(m: Model, r: Real, ms: number) {
 // Ordinary changes are this far apart, so they never merge.
 const PAUSE_MS = 10_000;
 
-export const createRepository = (
-  storage: ListStorage,
-  identity: Storage,
-  now: () => number
-) =>
+// Each repository is a client of its own, with an actor id of its own, as
+// each page load is.
+export const createRepository = (storage: ListStorage, now: () => number) =>
   new ListRepository({
     storageFactory: async () => storage,
-    listsCrdtOptions: { identityOptions: { storage: identity } },
     now,
   });
 
@@ -585,7 +562,7 @@ const reload = device.map(
       const real = r.devices[d];
       real.repository.dispose();
       real.storage = await real.openStorage();
-      real.repository = createRepository(real.storage, real.identity, r.clock.now);
+      real.repository = createRepository(real.storage, r.clock.now);
       await r.scheduler.waitFor(real.repository.initialize());
       // The undo history is not kept across reloads.
       m.undo[d] = [];

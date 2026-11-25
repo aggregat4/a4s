@@ -31,7 +31,13 @@ understand CRDT payloads.
 
 - `scope`: `"registry"` or `"list"`.
 - `resourceId`: registry id or list id.
-- `actor`: client actor id.
+- `actor`: client actor id. Every client is one app session (a browser tab,
+  from page load until it closes or reloads) and mints a fresh actor id held
+  only in memory. Actor ids are never stored or reused: each session keeps
+  Lamport clocks of its own, so two sessions under one actor id would make
+  different ops with the same dedupe key, and the server would drop all but
+  the first. Ops a session saved and did not push keep their `actor` and
+  `clock` and are pushed by a later session as they are.
 - `clock`: Lamport clock value from the client CRDT instance.
 - `payload`: CRDT operation payload (opaque to server).
 - `serverSeq`: assigned by server on ingestion.
@@ -124,7 +130,9 @@ Response:
 
 ## Client Cursor Tracking
 
-- Client includes `clientId` on every push and pull.
+- Client includes `clientId` on every push and pull. It names the stored sync
+  state, which holds the pull cursor, and is not an actor id: the tabs of one
+  browser share it, as they share that state.
 - Server records `clientId` -> `lastSeenServerSeq` for safe compaction (only for the active generation).
 
 ## Notes

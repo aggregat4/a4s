@@ -1,4 +1,4 @@
-import { ensureActorId, LamportClock } from "./ids.js";
+import { createActorId, LamportClock } from "./ids.js";
 import {
   between,
   clonePosition,
@@ -142,8 +142,8 @@ export class OrderedSetCRDT<TData extends Record<string, unknown> = Record<strin
   seenOps: Set<string>;
   _snapshotCache: OrderedSetSnapshot<TData> | null;
 
-  constructor(options: { actorId?: string; clock?: LamportClock; identityOptions?: { storageKey?: string; storage?: Storage } } = {}) {
-    this.actorId = options.actorId ?? ensureActorId(options.identityOptions);
+  constructor(options: { actorId?: string; clock?: LamportClock } = {}) {
+    this.actorId = options.actorId ?? createActorId();
     this.clock =
       options.clock instanceof LamportClock
         ? options.clock

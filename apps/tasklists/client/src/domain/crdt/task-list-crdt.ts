@@ -116,7 +116,7 @@ export class TaskListCRDT {
   titleUpdatedAt: number;
 
   constructor(
-    options: { actorId?: string; title?: string; titleUpdatedAt?: number; identityOptions?: { storageKey?: string; storage?: Storage } } = {}
+    options: { actorId?: string; title?: string; titleUpdatedAt?: number } = {}
   ) {
     this._orderedSet = new OrderedSetCRDT<{ text: string; done: boolean; note: string }>(
       options

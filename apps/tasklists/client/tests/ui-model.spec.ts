@@ -503,6 +503,8 @@ const showDone = new Step("Show done", () => true, async (m, r) => {
 const reload = new Step("Reload", () => true, async (m, r) => {
   await assertSaved(m, r);
   await r.page.reload();
+  // The page is a new client, with an actor id of its own.
+  m.actors.local = await actorId(r.page);
   // "Show done" and the undo history are not kept across reloads.
   m.showDone = false;
   m.editing = null;
@@ -649,8 +651,11 @@ const commands = [
 
 // --- Property ------------------------------------------------------------
 
-const actorId = (page: Page) =>
-  page.evaluate(() => localStorage.getItem("prototypeLists.actorId") ?? "");
+/** The actor id of the app session in `page`; every page load has its own. */
+async function actorId(page: Page): Promise<string> {
+  await page.waitForFunction(() => Boolean((window as any).listsApp?.repository));
+  return page.evaluate(() => (window as any).listsApp.repository.actorId);
+}
 
 test("the task list matches the model for any sequence of user input", async ({
   browser,

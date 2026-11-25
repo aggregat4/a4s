@@ -16,7 +16,6 @@ import { openScheduledStorage } from "../helpers/scheduled-storage.js";
 import {
   assertMatches,
   commands,
-  createIdentityStorage,
   createClock,
   createRepository,
   settle,
@@ -40,10 +39,9 @@ test("devices match the model for any sequence of changes", async () => {
           const openStorage = () =>
             openScheduledStorage(`repository-model-${run}-${device}`, scheduler);
           const storage = await openStorage();
-          const identity = createIdentityStorage();
-          const repository = createRepository(storage, identity, clock.now);
+          const repository = createRepository(storage, clock.now);
           await scheduler.waitFor(repository.initialize());
-          return { repository, storage, openStorage, identity, delivered: 0 };
+          return { repository, storage, openStorage, delivered: 0 };
         };
         const real: Real = {
           devices: { a: await openDevice("a"), b: await openDevice("b") },

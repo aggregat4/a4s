@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import {
   buildExportSnapshot,
   stringifyExportSnapshot,
@@ -95,6 +95,40 @@ async function deleteTask(page: Page, text: string) {
   });
   await deleteButton.click();
   await expect(taskItem(page, text)).toHaveCount(0);
+}
+
+/** The actor id of the app session in `page`. */
+async function actorOf(page: Page): Promise<string> {
+  await page.waitForFunction(() => Boolean((window as any).listsApp?.repository));
+  return page.evaluate(() => (window as any).listsApp.repository.actorId);
+}
+
+// Half of all actor ids sort before this one and half after it.
+const middleActor = "actor-8";
+
+/**
+ * Opens the app in a new tab of `context` whose actor id sorts before
+ * `middleActor`, or after it. Every page load is a client with an actor id of
+ * its own, drawn at random, so half the tabs opened do; `prepare` runs on
+ * each before it loads.
+ */
+async function openTabWithActor(
+  context: BrowserContext,
+  half: "earlier" | "later",
+  prepare: (page: Page) => Promise<void> = async () => {}
+) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const page = await context.newPage();
+    await prepare(page);
+    await page.goto("/?sync=1");
+    const actor = await actorOf(page);
+    if ((actor < middleActor) === (half === "earlier")) {
+      await page.waitForFunction(() => (window as any).listsApp.repository.isSyncEnabled());
+      return page;
+    }
+    await page.close();
+  }
+  throw new Error(`no tab got an ${half} actor id`);
 }
 
 test.beforeEach(async ({ request }) => {
@@ -264,22 +298,9 @@ test("new tasks go to the top of tasks added by an earlier actor", async ({
   browser,
 }) => {
   const contextA = await browser.newContext();
-  await contextA.addInitScript(() => {
-    window.localStorage.setItem("prototypeLists.actorId", "actor-a");
-  });
   const contextB = await browser.newContext();
-  await contextB.addInitScript(() => {
-    window.localStorage.setItem("prototypeLists.actorId", "actor-z");
-  });
-  const pageA = await contextA.newPage();
-  const pageB = await contextB.newPage();
   try {
-    await Promise.all([
-      pageA.waitForResponse((response) =>
-        response.url().includes("/sync/bootstrap")
-      ),
-      pageA.goto("/?sync=1"),
-    ]);
+    const pageA = await openTabWithActor(contextA, "earlier");
 
     const listTitle = `Prepended ${Date.now()}`;
     await createList(pageA, listTitle);
@@ -289,12 +310,7 @@ test("new tasks go to the top of tasks added by an earlier actor", async ({
       await addTask(pageA, `Existing ${i}`);
     }
 
-    await Promise.all([
-      pageB.waitForResponse((response) =>
-        response.url().includes("/sync/bootstrap")
-      ),
-      pageB.goto("/?sync=1"),
-    ]);
+    const pageB = await openTabWithActor(contextB, "later");
     await selectList(pageB, listTitle);
     await expect(taskItem(pageB, "Existing 1")).toBeVisible({
       timeout: 10_000,
@@ -316,28 +332,15 @@ test("a new task keeps its text while its save is still pending", async ({
 }) => {
   test.skip(browserName !== "chromium", "CPU throttling uses CDP");
   const contextA = await browser.newContext();
-  await contextA.addInitScript(() => {
-    window.localStorage.setItem("prototypeLists.actorId", "actor-a");
-  });
   const contextB = await browser.newContext();
-  await contextB.addInitScript(() => {
-    window.localStorage.setItem("prototypeLists.actorId", "actor-z");
-  });
-  const pageA = await contextA.newPage();
-  const pageB = await contextB.newPage();
   try {
-    await Promise.all([
-      pageA.waitForResponse((response) =>
-        response.url().includes("/sync/bootstrap")
-      ),
-      pageA.goto("/?sync=1"),
-    ]);
+    const pageA = await openTabWithActor(contextA, "earlier");
 
     const listTitle = `Pending ${Date.now()}`;
     await createList(pageA, listTitle);
 
     // Wait for the list and its tasks to reach the server before the second
-    // client bootstraps, so that client has data to merge while it saves.
+    // client loads, so that client has data to merge while it saves.
     const pushed = pageA.waitForResponse(
       (response) =>
         response.url().includes("/sync/push") &&
@@ -350,14 +353,10 @@ test("a new task keeps its text while its save is still pending", async ({
     }
     await pushed;
 
-    const cdp = await contextB.newCDPSession(pageB);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-    await Promise.all([
-      pageB.waitForResponse((response) =>
-        response.url().includes("/sync/bootstrap")
-      ),
-      pageB.goto("/?sync=1"),
-    ]);
+    const pageB = await openTabWithActor(contextB, "later", async (page) => {
+      const cdp = await contextB.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    });
     await selectList(pageB, listTitle);
     await expect(taskItem(pageB, "Existing 1")).toBeVisible({
       timeout: 10_000,
@@ -1055,4 +1054,86 @@ test("sync requests from another site or port are rejected", async ({ page }) =>
   // A request of the app itself gets past the check; the empty push is
   // then refused as incomplete.
   expect((await push({ "Sec-Fetch-Site": "same-origin" })).status()).toBe(400);
+});
+
+test("edits from two tabs of one browser both reach another device", async ({
+  browser,
+}) => {
+  // Two tabs share the browser's storage. Each must still be a client of its
+  // own: when both tabs edited a list before seeing each other's edit, the
+  // server used to take the second edit for the first and drop it. The
+  // service worker is blocked, as it would take sync requests past the
+  // page's routes.
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const otherDevice = await browser.newContext();
+  try {
+    const tabA = await context.newPage();
+    await Promise.all([
+      tabA.waitForResponse((response) =>
+        response.url().includes("/sync/bootstrap")
+      ),
+      tabA.goto("/"),
+    ]);
+    const listTitle = `Two tabs ${Date.now()}`;
+    const listPushed = tabA.waitForResponse(
+      (response) =>
+        response.url().includes("/sync/push") &&
+        response.ok() &&
+        (response.request().postData() ?? "").includes(listTitle)
+    );
+    await createList(tabA, listTitle);
+    await listPushed;
+
+    const tabB = await context.newPage();
+    await tabB.goto("/");
+    await selectList(tabB, listTitle);
+
+    // Tab B has not pulled tab A's next edit yet when it makes its own, as
+    // when it sits in the background between polls.
+    const isPull = (url: URL) => url.pathname === "/sync/pull";
+    await tabB.route(isPull, async (route) => {
+      const since = Number(new URL(route.request().url()).searchParams.get("since"));
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...body, serverSeq: since, ops: [] },
+      });
+    });
+
+    const fromA = `From tab A ${crypto.randomUUID()}`;
+    const fromB = `From tab B ${crypto.randomUUID()}`;
+    const pushedFrom = (page: Page, text: string) =>
+      page.waitForResponse(
+        (response) =>
+          response.url().includes("/sync/push") &&
+          response.ok() &&
+          (response.request().postData() ?? "").includes(text)
+      );
+    const pushedA = pushedFrom(tabA, fromA);
+    await addTask(tabA, fromA);
+    await pushedA;
+    const pushedB = pushedFrom(tabB, fromB);
+    await addTask(tabB, fromB);
+    await pushedB;
+    await tabB.unroute(isPull);
+
+    const device = await otherDevice.newPage();
+    await Promise.all([
+      device.waitForResponse((response) =>
+        response.url().includes("/sync/bootstrap")
+      ),
+      device.goto("/"),
+    ]);
+    await selectList(device, listTitle);
+    await expect(taskItem(device, fromA)).toBeVisible({ timeout: 10_000 });
+    await expect(taskItem(device, fromB)).toBeVisible({ timeout: 10_000 });
+
+    // The tabs end up with both edits too.
+    await expect(taskItem(tabA, fromB)).toBeVisible({ timeout: 10_000 });
+    await expect(taskItem(tabB, fromA)).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await context.close();
+    await otherDevice.close();
+  }
 });

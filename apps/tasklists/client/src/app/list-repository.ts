@@ -1,6 +1,6 @@
 import { ListsCRDT } from "../domain/crdt/lists-crdt.js";
 import { TaskListCRDT } from "../domain/crdt/task-list-crdt.js";
-import { ensureActorId } from "../domain/crdt/ids.js";
+import { createActorId } from "../domain/crdt/ids.js";
 import { createListStorage } from "../storage/list-storage.js";
 import { hydrateFromStorage } from "../storage/hydrator.js";
 import type {
@@ -24,14 +24,14 @@ import type { SyncStatus } from "../types/sync.js";
 import { HistoryManager } from "./history-manager.js";
 import type { HistoryAvailability } from "./history-manager.js";
 import type { HistoryOp, HistoryScope } from "./history-types.js";
-import { SyncEngine } from "./sync-engine.js";
+import { createClientId, SyncEngine } from "./sync-engine.js";
 import { Outbox } from "./outbox.js";
 import { parseExportSnapshotText } from "./export-snapshot.js";
 
 type ListRecord = { crdt: TaskListCRDT };
 type StorageOptions = Record<string, unknown>;
 type StorageFactory = (options?: StorageOptions) => Promise<ListStorage>;
-type ListFactory = (listId: ListId, state?: ListState | null, identityOptions?: { storageKey?: string; storage?: Storage }) => TaskListCRDT;
+type ListFactory = (listId: ListId, state: ListState | null, actorId: string) => TaskListCRDT;
 type RegistryListener = (snapshot: ListRegistryEntry[]) => void;
 type ListListener = (state: TaskListState) => void;
 type GlobalListener =
@@ -42,11 +42,11 @@ type SyncOptions = {
   baseUrl?: string;
 };
 
-function defaultListFactory(_listId: ListId, state: ListState | null = null, identityOptions?: { storageKey?: string; storage?: Storage }) {
+function defaultListFactory(_listId: ListId, state: ListState | null, actorId: string) {
   return new TaskListCRDT({
+    actorId,
     title: state?.title ?? "",
     titleUpdatedAt: state?.titleUpdatedAt ?? 0,
-    identityOptions,
   });
 }
 
@@ -123,7 +123,8 @@ export class ListRepository {
   private _createListCrdt: ListFactory;
   private _storageFactory: StorageFactory;
   private _storageOptions: StorageOptions;
-  private _identityOptions: { storageKey?: string; storage?: Storage } | undefined;
+  /** The actor id of this client's operations, new for each app session. */
+  readonly actorId: string;
   private _storage: ListStorage | null;
   private _listMap: Map<ListId, ListRecord>;
   private _registryListeners: Set<RegistryListener>;
@@ -152,7 +153,6 @@ export class ListRepository {
   constructor(
     options: {
       listsCrdt?: ListsCRDT;
-      listsCrdtOptions?: { actorId?: string; identityOptions?: { storageKey?: string; storage?: Storage } };
       createListCrdt?: ListFactory;
       storageFactory?: StorageFactory;
       storageOptions?: StorageOptions;
@@ -162,11 +162,11 @@ export class ListRepository {
     } = {}
   ) {
     this._now = options.now ?? Date.now;
-    this._listsCrdt =
-      options.listsCrdt ?? new ListsCRDT(options.listsCrdtOptions);
+    // A repository is one client, so its operations get an actor id of its own.
+    this.actorId = options.listsCrdt?.actorId ?? createActorId();
+    this._listsCrdt = options.listsCrdt ?? new ListsCRDT({ actorId: this.actorId });
     this._createListCrdt = options.createListCrdt ?? defaultListFactory;
     this._storageFactory = options.storageFactory ?? createListStorage;
-    this._identityOptions = options.listsCrdtOptions?.identityOptions;
     this._storageOptions = options.storageOptions ?? {};
     this._syncOptions = options.sync ?? null;
 
@@ -488,7 +488,7 @@ export class ListRepository {
     const clientId =
       existingSync.clientId && existingSync.clientId.length
         ? existingSync.clientId
-        : ensureActorId();
+        : createClientId();
     const datasetGenerationKey =
       typeof existingSync.datasetGenerationKey === "string"
         ? existingSync.datasetGenerationKey
@@ -813,7 +813,7 @@ export class ListRepository {
         },
       ],
       label: "create-list",
-      actor: this._listsCrdt.actorId,
+      actor: this.actorId,
     });
 
     return { id: listId, state: listCrdt.toListState() };
@@ -856,7 +856,7 @@ export class ListRepository {
         },
       ],
       label: "remove-list",
-      actor: this._listsCrdt.actorId,
+      actor: this.actorId,
     });
     this.clearTextEditSessionsForList(listId);
     return true;
@@ -992,7 +992,7 @@ export class ListRepository {
         },
       ],
       label: "reorder-list",
-      actor: this._listsCrdt.actorId,
+      actor: this.actorId,
     });
     return reorder.snapshot;
   }
@@ -1436,7 +1436,7 @@ export class ListRepository {
   }
 
   _createListInstance(listId: ListId, state: ListState | null = null) {
-    return this._createListCrdt(listId, state, this._identityOptions);
+    return this._createListCrdt(listId, state, this.actorId);
   }
 
   /** Saves a list's state, and sends this device's operations on it. */

@@ -1,52 +1,15 @@
-const DEFAULT_STORAGE_KEY = "prototypeLists.actorId";
-
-type StorageLike = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-};
-
-function resolveStorage(customStorage?: StorageLike): StorageLike {
-  if (customStorage) return customStorage;
-  const storage = globalThis?.localStorage;
-  if (!storage) {
-    throw new Error(
-      "localStorage is required for actor identity persistence; provide options.storage when running outside the browser."
-    );
-  }
-  return storage;
-}
-
-function generateActorId() {
-  return `actor-${crypto.randomUUID()}`;
-}
-
 /**
- * Ensures the current device has a stable actor identifier.
- * @param {Object} options
- * @param {string} [options.storageKey]
- * @param {Storage} [options.storage]
+ * Mints a new actor id for one client: one app session, as one browser tab
+ * from its load until it closes or reloads.
+ *
+ * Actor ids are never stored and never reused. Operations are identified by
+ * actor and Lamport clock, and every client keeps clocks of its own. Two tabs
+ * that shared a stored actor id, or a session that reused one after its
+ * clocks were lost, made different operations with the same identity, and the
+ * sync server dropped all but the first.
  */
-export function ensureActorId(
-  options: { storageKey?: string; storage?: StorageLike } = {}
-) {
-  const storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
-  const storage = resolveStorage(options.storage);
-  let actorId = null;
-  try {
-    actorId = storage.getItem(storageKey);
-  } catch (err) {
-    actorId = null;
-  }
-  if (typeof actorId === "string" && actorId.length > 0) {
-    return actorId;
-  }
-  const next = generateActorId();
-  try {
-    storage.setItem(storageKey, next);
-  } catch (err) {
-    // Ignore write failures; caller-provided storage shims may be read-only in tests.
-  }
-  return next;
+export function createActorId() {
+  return `actor-${crypto.randomUUID()}`;
 }
 
 /**

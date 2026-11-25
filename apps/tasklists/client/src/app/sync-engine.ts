@@ -1,4 +1,3 @@
-import { ensureActorId } from "../domain/crdt/ids.js";
 import type { ListStorage } from "../types/storage.js";
 import type { SyncOp, SyncScope, SyncState, SyncStatus } from "../types/sync.js";
 import type { ListsOperation, TaskListOperation } from "../types/crdt.js";
@@ -37,6 +36,16 @@ type SyncPullResponse = {
 type SyncBootstrapResponse = SyncPullResponse;
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
+
+/**
+ * Mints the id the server tracks this device's pull cursor under. It belongs
+ * to the stored sync state, as the cursor does, and is not an actor id: every
+ * tab is an actor of its own, while the tabs of one browser share the stored
+ * state and its cursor.
+ */
+export function createClientId() {
+  return `client-${crypto.randomUUID()}`;
+}
 
 export class SyncEngine {
   private storage: ListStorage;
@@ -98,7 +107,7 @@ export class SyncEngine {
       datasetGenerationKey: typeof state.datasetGenerationKey === "string" ? state.datasetGenerationKey : "",
     };
     if (!this.state.clientId) {
-      this.state.clientId = this.defaultClientId || ensureActorId();
+      this.state.clientId = this.defaultClientId || createClientId();
       await this.storage.persistSyncState(this.state);
     }
     this.emitStatus(this.isOnline() ? "connected" : "disconnected");

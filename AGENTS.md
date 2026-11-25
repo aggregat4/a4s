@@ -78,5 +78,9 @@
   `localStorage`, and `navigator.storage.persist()`. Keep controls visible,
   avoid toast notifications, and populate its state store before emitting UI
   events.
+- Every Tasklists app session (a browser tab, per page load) is a sync client
+  with a fresh actor id held in memory. Never store or reuse actor ids:
+  clocks are per session, so a shared actor id makes different ops with the
+  same `(actor, clock, scope, resourceId)` key, which the server drops.
 - Comments and OpenID Provider use mtlog. Keep its curly-brace interpolation
   style and do not use `.With` metadata logging in those applications.

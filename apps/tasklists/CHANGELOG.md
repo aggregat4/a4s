@@ -10,6 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- Changes made in two tabs of the same browser all reach your other devices.
+  The tabs shared one sync identity, so when both changed a list before
+  seeing each other's change, the server took the second change for the
+  first and dropped it. Each tab is now a client of its own, and so is each
+  page load, which also covers a browser that lost its saved lists but not
+  its identity.
+
 ## [v1.10.0] - 2026-11-21
 
 ### Changed

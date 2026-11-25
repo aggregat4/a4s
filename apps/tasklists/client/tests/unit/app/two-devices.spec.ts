@@ -3,7 +3,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ListRepository } from "../../../src/app/list-repository.js";
 import { createListStorage } from "../../../src/storage/list-storage.js";
-import { createIdentityStorage } from "../helpers/repository-model.js";
 
 type Device = { repository: ListRepository; open: () => Promise<ListRepository>; delivered: number };
 
@@ -11,12 +10,10 @@ let databases = 0;
 
 async function openDevice(): Promise<Device> {
   const dbName = `two-devices-${databases++}`;
-  const identity = createIdentityStorage();
   const open = async () => {
     const storage = await createListStorage({ dbName, requestPersistence: false });
     const repository = new ListRepository({
       storageFactory: async () => storage,
-      listsCrdtOptions: { identityOptions: { storage: identity } },
     });
     await repository.initialize();
     return repository;

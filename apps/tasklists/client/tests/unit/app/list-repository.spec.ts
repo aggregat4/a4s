@@ -3,29 +3,6 @@ import assert from "node:assert/strict";
 import { ListRepository } from "../../../src/app/list-repository.js";
 import type { ListStorage } from "../../../src/types/storage.js";
 
-const createMockStorage = (): Storage => {
-  const store = new Map<string, string>();
-  return {
-    get length() {
-      return store.size;
-    },
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-    clear: () => {
-      store.clear();
-    },
-    key: (index: number) => {
-      const keys = Array.from(store.keys());
-      return keys[index] ?? null;
-    },
-  };
-};
-
 const createMemoryStorage = (): ListStorage => ({
   ready: async () => {},
   clear: async () => {},
@@ -54,7 +31,6 @@ const createMemoryStorage = (): ListStorage => ({
 const createRepository = () =>
   new ListRepository({
     storageFactory: async () => createMemoryStorage(),
-    listsCrdtOptions: { identityOptions: { storage: createMockStorage() } },
   });
 
 const listIds = (repository: ListRepository) =>

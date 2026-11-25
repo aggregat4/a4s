@@ -4,29 +4,6 @@ import { ListRepository } from "../../../src/app/list-repository.js";
 import type { ListStorage } from "../../../src/types/storage.js";
 import type { SyncOp, SyncState } from "../../../src/types/sync.js";
 
-const createMockStorage = (): Storage => {
-  const store = new Map<string, string>();
-  return {
-    get length() {
-      return store.size;
-    },
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-    clear: () => {
-      store.clear();
-    },
-    key: (index: number) => {
-      const keys = Array.from(store.keys());
-      return keys[index] ?? null;
-    },
-  };
-};
-
 const createMemoryStorage = (): ListStorage => {
   let syncState: SyncState = {
     clientId: "client-1",
@@ -67,7 +44,6 @@ test("queues registry ops into outbox when sync is disabled", async () => {
   const storage = createMemoryStorage();
   const repository = new ListRepository({
     storageFactory: async () => storage,
-    listsCrdtOptions: { identityOptions: { storage: createMockStorage() } },
   });
 
   await repository.createList({ listId: "list-1", title: "Inbox" });
@@ -80,7 +56,6 @@ test("queues list ops into outbox when sync is disabled", async () => {
   const storage = createMemoryStorage();
   const repository = new ListRepository({
     storageFactory: async () => storage,
-    listsCrdtOptions: { identityOptions: { storage: createMockStorage() } },
   });
 
   await repository.createList({ listId: "list-1", title: "Inbox" });
@@ -100,7 +75,6 @@ test("a completed edit has a durable outbox entry before a client restart", asyn
   const storage = createMemoryStorage();
   const repository = new ListRepository({
     storageFactory: async () => storage,
-    listsCrdtOptions: { identityOptions: { storage: createMockStorage() } },
   });
   await repository.createList({ listId: "list-1", title: "Inbox" });
   await repository.insertTask("list-1", { itemId: "task-1", text: "Offline" });
