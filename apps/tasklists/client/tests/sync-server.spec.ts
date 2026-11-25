@@ -1085,11 +1085,19 @@ test("edits from two tabs of one browser both reach another device", async ({
     await listPushed;
 
     const tabB = await context.newPage();
+    // Tab B has not heard of tab A's next edit yet when it makes its own, as
+    // when it sits in the background: it gets no word from the other tabs and
+    // pulls nothing new.
+    await tabB.addInitScript(() => {
+      window.BroadcastChannel = class {
+        onmessage = null;
+        postMessage() {}
+        close() {}
+      } as unknown as typeof BroadcastChannel;
+    });
     await tabB.goto("/");
     await selectList(tabB, listTitle);
 
-    // Tab B has not pulled tab A's next edit yet when it makes its own, as
-    // when it sits in the background between polls.
     const isPull = (url: URL) => url.pathname === "/sync/pull";
     await tabB.route(isPull, async (route) => {
       const since = Number(new URL(route.request().url()).searchParams.get("since"));
@@ -1103,17 +1111,17 @@ test("edits from two tabs of one browser both reach another device", async ({
 
     const fromA = `From tab A ${crypto.randomUUID()}`;
     const fromB = `From tab B ${crypto.randomUUID()}`;
-    const pushedFrom = (page: Page, text: string) =>
-      page.waitForResponse(
-        (response) =>
-          response.url().includes("/sync/push") &&
-          response.ok() &&
-          (response.request().postData() ?? "").includes(text)
+    // The tabs share the outbox, so either tab may send a change.
+    const pushed = (text: string) =>
+      context.waitForEvent("response", (response) =>
+        response.url().includes("/sync/push") &&
+        response.ok() &&
+        (response.request().postData() ?? "").includes(text)
       );
-    const pushedA = pushedFrom(tabA, fromA);
+    const pushedA = pushed(fromA);
     await addTask(tabA, fromA);
     await pushedA;
-    const pushedB = pushedFrom(tabB, fromB);
+    const pushedB = pushed(fromB);
     await addTask(tabB, fromB);
     await pushedB;
     await tabB.unroute(isPull);
@@ -1132,6 +1140,89 @@ test("edits from two tabs of one browser both reach another device", async ({
     // The tabs end up with both edits too.
     await expect(taskItem(tabA, fromB)).toBeVisible({ timeout: 10_000 });
     await expect(taskItem(tabB, fromA)).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await context.close();
+    await otherDevice.close();
+  }
+});
+
+/** Whether anything the app stored in this browser mentions `text`. */
+function storedDataMentions(page: Page, text: string) {
+  return page.evaluate(
+    (text) =>
+      new Promise<boolean>((resolve, reject) => {
+        const open = indexedDB.open("protoLists");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const names = Array.from(db.objectStoreNames);
+          const transaction = db.transaction(names);
+          const found: unknown[] = [];
+          names.forEach((name) => {
+            const all = transaction.objectStore(name).getAll();
+            all.onsuccess = () => found.push(all.result);
+          });
+          transaction.oncomplete = () => {
+            db.close();
+            resolve(JSON.stringify(found).includes(text));
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+    text
+  );
+}
+
+test("offline edits from two tabs of one browser are all kept and synced", async ({
+  browser,
+}) => {
+  // Two tabs share the browser's storage. Each saved the stored outbox and
+  // the list's state as a whole from what it had in memory, so the tab that
+  // saved last erased the other tab's change, which then never got sent.
+  const context = await browser.newContext();
+  const otherDevice = await browser.newContext();
+  try {
+    const tabA = await context.newPage();
+    await Promise.all([
+      tabA.waitForResponse((response) =>
+        response.url().includes("/sync/bootstrap")
+      ),
+      tabA.goto("/"),
+    ]);
+    const listTitle = `Offline tabs ${Date.now()}`;
+    const listPushed = tabA.waitForResponse(
+      (response) =>
+        response.url().includes("/sync/push") &&
+        response.ok() &&
+        (response.request().postData() ?? "").includes(listTitle)
+    );
+    await createList(tabA, listTitle);
+    await listPushed;
+    const tabB = await context.newPage();
+    await tabB.goto("/");
+    await selectList(tabB, listTitle);
+
+    await context.setOffline(true);
+    const fromA = `From tab A ${crypto.randomUUID()}`;
+    const fromB = `From tab B ${crypto.randomUUID()}`;
+    await addTask(tabA, fromA);
+    await expect.poll(() => storedDataMentions(tabA, fromA)).toBe(true);
+    await addTask(tabB, fromB);
+    await expect.poll(() => storedDataMentions(tabB, fromB)).toBe(true);
+    // Tab A closes before it could send its change.
+    await tabA.close();
+    await context.setOffline(false);
+
+    const device = await otherDevice.newPage();
+    await device.goto("/");
+    await selectList(device, listTitle);
+    await expect(taskItem(device, fromB)).toBeVisible({ timeout: 10_000 });
+    await expect(taskItem(device, fromA)).toBeVisible({ timeout: 10_000 });
+
+    await tabB.reload();
+    await selectList(tabB, listTitle);
+    await expect(taskItem(tabB, fromA)).toBeVisible({ timeout: 10_000 });
+    await expect(taskItem(tabB, fromB)).toBeVisible();
   } finally {
     await context.close();
     await otherDevice.close();

@@ -54,8 +54,10 @@ class MemoryListStorage {
         return this.outbox.map((op) => clone(op));
     }
 
-    async persistOutbox(ops: any[] = []) {
-        this.outbox = Array.isArray(ops) ? ops.map((op) => clone(op)) : [];
+    async removeFromOutbox() {}
+
+    async clearOutbox() {
+        this.outbox = [];
     }
 
     async persistList(listId: string, state: any) {

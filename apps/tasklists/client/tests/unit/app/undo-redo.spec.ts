@@ -2,31 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ListRepository } from "../../../src/app/list-repository.js";
 import type { ListStorage } from "../../../src/types/storage.js";
+import { createMemoryStorage as createStorage } from "../helpers/memory-storage.js";
 
-const createMemoryStorage = (): ListStorage => ({
-  ready: async () => {},
-  clear: async () => {},
-  loadAllLists: async () => [],
-  loadList: async (listId) => ({
-    listId,
-    state: null,
-    updatedAt: null,
-  }),
-  loadRegistry: async () => ({
-    state: null,
-    updatedAt: null,
-  }),
-  loadSyncState: async () => ({
-    clientId: "",
-    lastServerSeq: 0,
-    datasetGenerationKey: "",
-  }),
-  persistSyncState: async () => {},
-  loadOutbox: async () => [],
-  persistOutbox: async () => {},
-  persistList: async () => {},
-  persistRegistry: async () => {},
-});
+const createMemoryStorage = (): ListStorage => createStorage().storage;
 
 test("undo/redo restores list creation", async () => {
   const repository = new ListRepository({

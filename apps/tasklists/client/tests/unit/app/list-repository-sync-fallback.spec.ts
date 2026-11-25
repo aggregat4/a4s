@@ -2,43 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ListRepository } from "../../../src/app/list-repository.js";
 import type { ListStorage } from "../../../src/types/storage.js";
-import type { SyncOp, SyncState } from "../../../src/types/sync.js";
+import { createMemoryStorage as createStorage } from "../helpers/memory-storage.js";
 
-const createMemoryStorage = (): ListStorage => {
-  let syncState: SyncState = {
-    clientId: "client-1",
-    lastServerSeq: 0,
-    datasetGenerationKey: "",
-  };
-  let outbox: SyncOp[] = [];
-  return {
-    ready: async () => {},
-    clear: async () => {
-      syncState = { clientId: "client-1", lastServerSeq: 0, datasetGenerationKey: "" };
-      outbox = [];
-    },
-    loadAllLists: async () => [],
-    loadList: async (listId) => ({
-      listId,
-      state: null,
-      updatedAt: null,
-    }),
-    loadRegistry: async () => ({
-      state: null,
-      updatedAt: null,
-    }),
-    loadSyncState: async () => ({ ...syncState }),
-    persistSyncState: async (state) => {
-      syncState = { ...state };
-    },
-    loadOutbox: async () => outbox.map((op) => ({ ...op })),
-    persistOutbox: async (ops) => {
-      outbox = Array.isArray(ops) ? ops.map((op) => ({ ...op })) : [];
-    },
-    persistList: async () => {},
-    persistRegistry: async () => {},
-  };
-};
+const createMemoryStorage = (): ListStorage =>
+  createStorage({ clientId: "client-1", lastServerSeq: 0, datasetGenerationKey: "" }).storage;
 
 test("queues registry ops into outbox when sync is disabled", async () => {
   const storage = createMemoryStorage();
@@ -59,7 +26,7 @@ test("queues list ops into outbox when sync is disabled", async () => {
   });
 
   await repository.createList({ listId: "list-1", title: "Inbox" });
-  await storage.persistOutbox([]);
+  await storage.clearOutbox();
 
   await repository.insertTask("list-1", {
     itemId: "task-1",

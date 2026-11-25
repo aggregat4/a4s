@@ -82,5 +82,9 @@
   with a fresh actor id held in memory. Never store or reuse actor ids:
   clocks are per session, so a shared actor id makes different ops with the
   same `(actor, clock, scope, resourceId)` key, which the server drops.
+- Tabs of one browser share Tasklists' IndexedDB. Never save a whole stored
+  state or outbox from a tab's memory: saves merge into the stored state,
+  outbox entries are records of their own, and a state and the operations
+  that made it are saved in one transaction.
 - Comments and OpenID Provider use mtlog. Keep its curly-brace interpolation
   style and do not use `.With` metadata logging in those applications.

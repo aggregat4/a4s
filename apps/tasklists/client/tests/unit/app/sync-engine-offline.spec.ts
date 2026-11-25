@@ -1,34 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SyncEngine } from "../../../src/app/sync-engine.js";
-import type { ListStorage } from "../../../src/types/storage.js";
-import type { SyncOp, SyncState, SyncStatus } from "../../../src/types/sync.js";
+import { createMemoryStorage } from "../helpers/memory-storage.js";
+import type { SyncStatus } from "../../../src/types/sync.js";
 
-const createStorage = () => {
-  let syncState: SyncState = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-  let outbox: SyncOp[] = [];
-  const storage: ListStorage = {
-    ready: async () => {},
-    clear: async () => {
-      syncState = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-      outbox = [];
-    },
-    loadAllLists: async () => [],
-    loadList: async (listId: string) => ({ listId, state: null, updatedAt: null }),
-    loadRegistry: async () => ({ state: null, updatedAt: null }),
-    loadSyncState: async () => ({ ...syncState }),
-    persistSyncState: async (state) => {
-      syncState = { ...state };
-    },
-    loadOutbox: async () => outbox.map((op) => ({ ...op })),
-    persistOutbox: async (ops) => {
-      outbox = Array.isArray(ops) ? ops.map((op) => ({ ...op })) : [];
-    },
-    persistList: async () => {},
-    persistRegistry: async () => {},
-  };
-  return { storage, getState: () => syncState, getOutbox: () => outbox };
-};
+const createStorage = () => createMemoryStorage();
 
 function createMockWindow() {
   const listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();

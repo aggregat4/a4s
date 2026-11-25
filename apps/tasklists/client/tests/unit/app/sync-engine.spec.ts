@@ -1,34 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SyncEngine } from "../../../src/app/sync-engine.js";
-import type { ListStorage } from "../../../src/types/storage.js";
-import type { SyncOp, SyncState, SyncStatus } from "../../../src/types/sync.js";
+import { createMemoryStorage, saveLocalOps } from "../helpers/memory-storage.js";
+import type { SyncOp, SyncStatus } from "../../../src/types/sync.js";
 
-const createStorage = () => {
-  let syncState: SyncState = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-  let outbox: SyncOp[] = [];
-  const storage: ListStorage = {
-    ready: async () => {},
-    clear: async () => {
-      syncState = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-      outbox = [];
-    },
-    loadAllLists: async () => [],
-    loadList: async (listId: string) => ({ listId, state: null, updatedAt: null }),
-    loadRegistry: async () => ({ state: null, updatedAt: null }),
-    loadSyncState: async () => ({ ...syncState }),
-    persistSyncState: async (state) => {
-      syncState = { ...state };
-    },
-    loadOutbox: async () => outbox.map((op) => ({ ...op })),
-    persistOutbox: async (ops) => {
-      outbox = Array.isArray(ops) ? ops.map((op) => ({ ...op })) : [];
-    },
-    persistList: async () => {},
-    persistRegistry: async () => {},
-  };
-  return { storage, getState: () => syncState, getOutbox: () => outbox };
-};
+const createStorage = () => createMemoryStorage();
 
 test("SyncEngine flushes outbox and updates server seq", async () => {
   const { storage, getState, getOutbox } = createStorage();
@@ -51,7 +27,7 @@ test("SyncEngine flushes outbox and updates server seq", async () => {
     clientId: "client-1",
   });
   await engine.initialize();
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   await engine.syncOnce();
@@ -63,8 +39,8 @@ test("SyncEngine flushes outbox and updates server seq", async () => {
 });
 
 test("SyncEngine bootstraps dataset generation before pushing a persisted outbox", async () => {
-  const { storage, getState, getOutbox } = createStorage();
-  await storage.persistOutbox([
+  const { storage, getState, getOutbox, addToOutbox } = createStorage();
+  addToOutbox([
     {
       scope: "registry",
       resourceId: "registry",
@@ -145,7 +121,7 @@ test("SyncEngine preserves ops enqueued while a push is in flight", async () => 
       pushedBatches.push(JSON.parse(init?.body as string).ops);
       if (enqueueDuringFirstPush && engine) {
         enqueueDuringFirstPush = false;
-        engine.enqueueOps("list", "list-1", [
+        saveLocalOps(engine, storage, "list", "list-1", [
           {
             type: "remove",
             actor: "actor-1",
@@ -182,7 +158,7 @@ test("SyncEngine preserves ops enqueued while a push is in flight", async () => 
   });
 
   await engine.initialize();
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     {
       type: "insert",
       actor: "actor-1",
@@ -279,9 +255,9 @@ test("a failed remote apply keeps the pull cursor so the operation can be retrie
 });
 
 test("a failed snapshot apply retains the previous dataset and pending outbox", async () => {
-  const { storage, getState, getOutbox } = createStorage();
+  const { storage, getState, getOutbox, addToOutbox } = createStorage();
   await storage.persistSyncState({ clientId: "client-1", lastServerSeq: 4, datasetGenerationKey: "old" });
-  await storage.persistOutbox([{
+  addToOutbox([{
     scope: "list",
     resourceId: "list-1",
     actor: "me",
@@ -421,13 +397,13 @@ test("SyncEngine debounces rapid enqueueOps into a single flush", async () => {
   await engine.initialize();
   engine.start();
 
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 2, itemId: "item-2" } as any,
   ]);
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 3, itemId: "item-3" } as any,
   ]);
 
@@ -459,7 +435,7 @@ test("SyncEngine flushOnce pushes without advancing the pull cursor", async () =
   });
   await engine.initialize();
 
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   await engine.flushOnce();
@@ -524,7 +500,7 @@ test("SyncEngine does not skip concurrent ops missed between push and pull", asy
   });
   await engine.initialize();
 
-  engine.enqueueOps("registry", "registry", [
+  saveLocalOps(engine, storage, "registry", "registry", [
     { type: "reorderList", actor: "actor-1", clock: 5, listId: "list-1", payload: { pos: [] } } as any,
   ]);
   await engine.syncOnce();
@@ -555,7 +531,7 @@ test("SyncEngine stop cancels pending debounced flush", async () => {
   await engine.initialize();
   engine.start();
 
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   engine.stop();
@@ -607,7 +583,7 @@ test("SyncEngine does not emit a status when ops are enqueued", async () => {
   });
   await engine.initialize();
   statuses.length = 0;
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   assert.deepEqual(statuses, [], "enqueueOps must not flicker the connectivity indicator");
@@ -640,7 +616,7 @@ test("SyncEngine emits connected after a successful flush", async () => {
   });
   await engine.initialize();
   statuses.length = 0;
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   await engine.flushOnce();
@@ -675,7 +651,7 @@ test("SyncEngine emits disconnected on flush failure and recovers to connected",
   });
   await engine.initialize();
   statuses.length = 0;
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   await engine.flushOnce();
@@ -710,7 +686,7 @@ test("SyncEngine emits disconnected when the push request throws", async () => {
   });
   await engine.initialize();
   statuses.length = 0;
-  engine.enqueueOps("list", "list-1", [
+  saveLocalOps(engine, storage, "list", "list-1", [
     { type: "insert", actor: "actor-1", clock: 1, itemId: "item-1" } as any,
   ]);
   await engine.flushOnce();

@@ -6,6 +6,7 @@ import {
   serializeRegistryState,
   deserializeRegistryState,
 } from "./serde.js";
+import { mergeListStates, mergeRegistryStates } from "../domain/crdt/state-merge.js";
 import type { ListId, ListState, RegistryState } from "../types/domain.js";
 import type { SyncOp, SyncState } from "../types/sync.js";
 import type {
@@ -16,12 +17,28 @@ import type {
 
 const DB_NAME = "protoLists";
 export const DEFAULT_DB_NAME = DB_NAME;
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORE_LIST_STATES = "listStates";
 const STORE_REGISTRY_STATE = "registryState";
 const STORE_SYNC_STATE = "syncState";
-const STORE_SYNC_OUTBOX = "syncOutbox";
+/**
+ * The operations not yet confirmed by the server, one record each, in the
+ * order they were saved. Tabs add and remove their own records, so no tab
+ * overwrites what another one saved.
+ */
+const STORE_OUTBOX = "outbox";
+/** An operation's identity, which the server dedupes on. */
+const OUTBOX_KEY_INDEX = "key";
+const OUTBOX_KEY_PATH = ["actor", "clock", "scope", "resourceId"];
+
+/**
+ * Up to version 3 of the database the outbox was one record that every tab
+ * saved whole, so tabs erased each other's operations. Version 4 of the database
+ * moves its operations to `outbox`.
+ */
+const LEGACY_STORE_OUTBOX = "syncOutbox";
+const LEGACY_OUTBOX_ID = "outbox";
 
 /**
  * Stores of operations that versions before 1.8.0 saved next to a state that
@@ -30,7 +47,52 @@ const STORE_SYNC_OUTBOX = "syncOutbox";
 const REMOVED_STORES = ["listOperations", "registryOperations"];
 
 const SYNC_STATE_ID = "sync";
-const OUTBOX_ID = "outbox";
+
+type OutboxRecord = SyncOp & { seq?: number };
+
+const outboxKey = (op: SyncOp) => [op.actor, op.clock, op.scope, op.resourceId];
+
+function fromOutboxRecord({ seq: _seq, ...op }: OutboxRecord): SyncOp {
+  return op;
+}
+
+/**
+ * Adds operations to the outbox in `transaction`. One that is there already,
+ * as when it was saved before, is left as it is.
+ */
+function addToOutbox(transaction: IDBTransaction, ops: SyncOp[]) {
+  const store = transaction.objectStore(STORE_OUTBOX);
+  for (const op of ops) {
+    const request = store.add({ ...op });
+    request.onerror = (event) => {
+      if (request.error?.name !== "ConstraintError") return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+  }
+}
+
+/** Moves the operations of the outbox saved as one record to `outbox`. */
+function migrateLegacyOutbox(db: IDBDatabase, transaction: IDBTransaction) {
+  if (!db.objectStoreNames.contains(LEGACY_STORE_OUTBOX)) return;
+  const read = transaction.objectStore(LEGACY_STORE_OUTBOX).get(LEGACY_OUTBOX_ID);
+  read.onsuccess = () => {
+    const ops = Array.isArray(read.result?.ops) ? (read.result.ops as SyncOp[]) : [];
+    addToOutbox(transaction, ops.filter(isSyncOp));
+    db.deleteObjectStore(LEGACY_STORE_OUTBOX);
+  };
+}
+
+function isSyncOp(op: unknown): op is SyncOp {
+  const candidate = op as Partial<SyncOp> | null;
+  return (
+    typeof candidate?.actor === "string" &&
+    candidate.actor.length > 0 &&
+    Number.isFinite(candidate.clock) &&
+    (candidate.scope === "registry" || candidate.scope === "list") &&
+    typeof candidate.resourceId === "string"
+  );
+}
 
 type StorageOptions = {
   dbName?: string;
@@ -51,15 +113,19 @@ async function requestPersistentStorage() {
   }
 }
 
+function databaseName(options: StorageOptions) {
+  return typeof options.dbName === "string" && options.dbName.length
+    ? options.dbName
+    : DB_NAME;
+}
+
 function openDatabase(options: StorageOptions = {}) {
-  const name =
-    typeof options.dbName === "string" && options.dbName.length
-      ? options.dbName
-      : DB_NAME;
+  const name = databaseName(options);
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(name, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
+      const transaction = request.transaction!;
       if (!db.objectStoreNames.contains(STORE_LIST_STATES)) {
         db.createObjectStore(STORE_LIST_STATES, { keyPath: "listId" });
       }
@@ -69,9 +135,12 @@ function openDatabase(options: StorageOptions = {}) {
       if (!db.objectStoreNames.contains(STORE_SYNC_STATE)) {
         db.createObjectStore(STORE_SYNC_STATE, { keyPath: "id" });
       }
-      if (!db.objectStoreNames.contains(STORE_SYNC_OUTBOX)) {
-        db.createObjectStore(STORE_SYNC_OUTBOX, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
+        db
+          .createObjectStore(STORE_OUTBOX, { keyPath: "seq", autoIncrement: true })
+          .createIndex(OUTBOX_KEY_INDEX, OUTBOX_KEY_PATH, { unique: true });
       }
+      migrateLegacyOutbox(db, transaction);
       REMOVED_STORES.forEach((name) => {
         if (db.objectStoreNames.contains(name)) {
           db.deleteObjectStore(name);
@@ -107,11 +176,24 @@ function transactionCompleted(transaction: IDBTransaction) {
   });
 }
 
+/** Lets Node exit while a channel is open, as tests run there. */
+function unref(channel: BroadcastChannel) {
+  (channel as BroadcastChannel & { unref?: () => void }).unref?.();
+}
+
 class IndexedDbListStorage implements ListStorage {
   private dbPromise: Promise<IDBDatabase>;
+  /** Carries local operations to the other tabs on the same database. */
+  private readonly channelName: string;
+  private channel: BroadcastChannel | null;
+  /** Tells this storage's own messages apart, as its listeners hear them too. */
+  private readonly tabId: string;
 
   constructor(options: StorageOptions = {}) {
     this.dbPromise = openDatabase(options);
+    this.channelName = `tasklists-ops:${databaseName(options)}`;
+    this.channel = null;
+    this.tabId = crypto.randomUUID();
   }
 
   async ready() {
@@ -151,20 +233,27 @@ class IndexedDbListStorage implements ListStorage {
     };
   }
 
-  async persistList(listId: ListId, state: ListState) {
+  async persistList(listId: ListId, state: ListState, ops: SyncOp[] = []) {
     if (typeof listId !== "string" || !listId.length) {
       throw new Error("persistList requires a listId");
     }
     const db = await this.ready();
-    const transaction = db.transaction(STORE_LIST_STATES, "readwrite");
+    const transaction = db.transaction([STORE_LIST_STATES, STORE_OUTBOX], "readwrite");
     const completion = transactionCompleted(transaction);
-    transaction.objectStore(STORE_LIST_STATES).put({
-      listId,
-      state: serializeListState(state),
-      updatedAt: Date.now(),
-      version: SERIALIZATION_VERSION,
-    });
+    const store = transaction.objectStore(STORE_LIST_STATES);
+    const read = store.get(listId);
+    read.onsuccess = () => {
+      const saved = read.result ? deserializeListState(read.result.state) : null;
+      store.put({
+        listId,
+        state: serializeListState(mergeListStates(saved, state)),
+        updatedAt: Date.now(),
+        version: SERIALIZATION_VERSION,
+      });
+      addToOutbox(transaction, ops);
+    };
     await completion;
+    this.tellOtherTabs(ops);
   }
 
   async loadRegistry(): Promise<PersistedRegistryRecord> {
@@ -215,34 +304,78 @@ class IndexedDbListStorage implements ListStorage {
 
   async loadOutbox(): Promise<SyncOp[]> {
     const db = await this.ready();
-    const transaction = db.transaction([STORE_SYNC_OUTBOX], "readonly");
+    const transaction = db.transaction(STORE_OUTBOX, "readonly");
     const completion = transactionCompleted(transaction);
-    const store = transaction.objectStore(STORE_SYNC_OUTBOX);
-    const record = await promisifyRequest(store.get(OUTBOX_ID));
+    const records = await promisifyRequest<OutboxRecord[]>(
+      transaction.objectStore(STORE_OUTBOX).getAll()
+    );
     await completion;
-    return Array.isArray(record?.ops) ? record.ops : [];
+    return (records ?? []).map(fromOutboxRecord);
   }
 
-  async persistOutbox(ops: SyncOp[]) {
+  async removeFromOutbox(ops: SyncOp[]) {
+    if (!ops.length) return;
     const db = await this.ready();
-    const transaction = db.transaction([STORE_SYNC_OUTBOX], "readwrite");
+    const transaction = db.transaction(STORE_OUTBOX, "readwrite");
     const completion = transactionCompleted(transaction);
-    const store = transaction.objectStore(STORE_SYNC_OUTBOX);
-    store.put({ id: OUTBOX_ID, ops: Array.isArray(ops) ? ops : [] });
+    const store = transaction.objectStore(STORE_OUTBOX);
+    const index = store.index(OUTBOX_KEY_INDEX);
+    for (const op of ops) {
+      const found = index.getKey(outboxKey(op));
+      found.onsuccess = () => {
+        if (found.result !== undefined) store.delete(found.result);
+      };
+    }
     await completion;
   }
 
-  async persistRegistry(state: RegistryState) {
+  async clearOutbox() {
     const db = await this.ready();
-    const transaction = db.transaction(STORE_REGISTRY_STATE, "readwrite");
+    const transaction = db.transaction(STORE_OUTBOX, "readwrite");
     const completion = transactionCompleted(transaction);
-    transaction.objectStore(STORE_REGISTRY_STATE).put({
-      id: REGISTRY_STATE_ID,
-      state: serializeRegistryState(state),
-      updatedAt: Date.now(),
-      version: SERIALIZATION_VERSION,
-    });
+    transaction.objectStore(STORE_OUTBOX).clear();
     await completion;
+  }
+
+  async persistRegistry(state: RegistryState, ops: SyncOp[] = []) {
+    const db = await this.ready();
+    const transaction = db.transaction([STORE_REGISTRY_STATE, STORE_OUTBOX], "readwrite");
+    const completion = transactionCompleted(transaction);
+    const store = transaction.objectStore(STORE_REGISTRY_STATE);
+    const read = store.get(REGISTRY_STATE_ID);
+    read.onsuccess = () => {
+      const saved = read.result ? deserializeRegistryState(read.result.state) : null;
+      store.put({
+        id: REGISTRY_STATE_ID,
+        state: serializeRegistryState(mergeRegistryStates(saved, state)),
+        updatedAt: Date.now(),
+        version: SERIALIZATION_VERSION,
+      });
+      addToOutbox(transaction, ops);
+    };
+    await completion;
+    this.tellOtherTabs(ops);
+  }
+
+  onOtherTabsOps(listener: (ops: SyncOp[]) => void) {
+    const channel = new BroadcastChannel(this.channelName);
+    unref(channel);
+    channel.onmessage = (event: MessageEvent<{ tabId?: unknown; ops?: unknown }>) => {
+      if (event.data?.tabId === this.tabId) return;
+      const ops = Array.isArray(event.data?.ops) ? event.data.ops.filter(isSyncOp) : [];
+      if (ops.length) listener(ops);
+    };
+    return () => channel.close();
+  }
+
+  /** Lets the other tabs of this browser apply local operations just saved. */
+  private tellOtherTabs(ops: SyncOp[]) {
+    if (!ops.length) return;
+    if (!this.channel) {
+      this.channel = new BroadcastChannel(this.channelName);
+      unref(this.channel);
+    }
+    this.channel.postMessage({ tabId: this.tabId, ops });
   }
 
   async clear() {
@@ -251,7 +384,7 @@ class IndexedDbListStorage implements ListStorage {
       STORE_LIST_STATES,
       STORE_REGISTRY_STATE,
       STORE_SYNC_STATE,
-      STORE_SYNC_OUTBOX,
+      STORE_OUTBOX,
     ];
     const transaction = db.transaction(stores, "readwrite");
     const completion = transactionCompleted(transaction);

@@ -296,11 +296,11 @@ const unsent = (page: Page) =>
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const db = open.result;
-          const get = db.transaction("syncOutbox").objectStore("syncOutbox").get("outbox");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
+          const count = db.transaction("outbox").objectStore("outbox").count();
+          count.onerror = () => reject(count.error);
+          count.onsuccess = () => {
             db.close();
-            resolve(get.result?.ops?.length ?? 0);
+            resolve(count.result);
           };
         };
       })

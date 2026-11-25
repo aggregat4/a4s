@@ -39,7 +39,7 @@ function makeOperationKey(operation: { actor?: string; clock?: number }) {
  * keeps its own write (both reject the other as not newer) and they
  * never converge.
  */
-function compareWrites(
+export function compareWrites(
   leftClock: number | null | undefined,
   leftActor: string | null | undefined,
   rightClock: number | null | undefined,

@@ -1,14 +1,11 @@
 import type { ListStorage } from "../types/storage.js";
 import type { SyncOp, SyncScope, SyncState, SyncStatus } from "../types/sync.js";
 import type { ListsOperation, TaskListOperation } from "../types/crdt.js";
-import { Outbox } from "./outbox.js";
 
 type FetchFn = typeof fetch;
 
 type SyncEngineOptions = {
   storage: ListStorage;
-  /** The operations to send; by default the storage's outbox. */
-  outbox?: Outbox;
   baseUrl: string;
   requestTimeoutMs?: number;
   fetchFn?: FetchFn;
@@ -47,6 +44,23 @@ export function createClientId() {
   return `client-${crypto.randomUUID()}`;
 }
 
+/** Local operations on a list, or on the registry, as the server takes them. */
+export function toSyncOps(
+  scope: SyncScope,
+  resourceId: string,
+  ops: (ListsOperation | TaskListOperation)[]
+): SyncOp[] {
+  return ops
+    .map((op) => ({ scope, resourceId, actor: op.actor, clock: op.clock, payload: op }))
+    .filter(
+      (op) =>
+        typeof op.actor === "string" &&
+        op.actor.length > 0 &&
+        Number.isFinite(op.clock) &&
+        op.clock > 0
+    );
+}
+
 export class SyncEngine {
   private storage: ListStorage;
   private baseUrl: string;
@@ -58,7 +72,6 @@ export class SyncEngine {
   private onConnectionError: ((error: unknown) => void) | null;
   private onStatusChange: ((status: SyncStatus) => void) | null;
   private state: SyncState;
-  private outbox: Outbox;
   private eventSource: EventSource | null;
   private isActive: boolean;
   private syncQueue: Promise<void>;
@@ -85,7 +98,6 @@ export class SyncEngine {
     this.onConnectionError = options.onConnectionError ?? null;
     this.onStatusChange = options.onStatusChange ?? null;
     this.state = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-    this.outbox = options.outbox ?? new Outbox(options.storage);
     this.eventSource = null;
     this.syncQueue = Promise.resolve();
     this.defaultClientId = options.clientId ?? null;
@@ -98,7 +110,7 @@ export class SyncEngine {
   }
 
   async initialize() {
-    const [state] = await Promise.all([this.storage.loadSyncState(), this.outbox.load()]);
+    const state = await this.storage.loadSyncState();
     this.state = {
       clientId: state.clientId ?? "",
       lastServerSeq: Number.isFinite(state.lastServerSeq)
@@ -187,7 +199,7 @@ export class SyncEngine {
   private async checkOnStart() {
     if (!this.isActive) return;
     await this.pullRemoteOps();
-    if (this.isActive && this.outbox.size > 0) {
+    if (this.isActive) {
       await this.flushOutbox();
     }
   }
@@ -295,14 +307,8 @@ export class SyncEngine {
     }
   }
 
-  /** Adds local operations to the outbox, and sends them soon. */
-  enqueueOps(scope: SyncScope, resourceId: string, ops: (ListsOperation | TaskListOperation)[]) {
-    const saved = this.outbox.add(scope, resourceId, ops);
-    this.requestFlush();
-    return saved;
-  }
-
-  private requestFlush() {
+  /** Sends the outbox soon, after local operations were added to it. */
+  requestFlush() {
     if (!this.isActive || (this.pauseWhenOffline && !this.isOnline())) return;
     if (this.flushTimer != null) {
       clearTimeout(this.flushTimer);
@@ -329,8 +335,7 @@ export class SyncEngine {
   }
 
   private async flushOutbox() {
-    await this.outbox.saved();
-    const sentOps = this.outbox.pending();
+    const sentOps = await this.storage.loadOutbox();
     if (sentOps.length === 0) return;
     const response = await this.safeFetch(`${this.baseUrl}/sync/push`, {
       method: "POST",
@@ -361,7 +366,7 @@ export class SyncEngine {
     // the dataset's global max seq, which may have already advanced past ops
     // from other clients that this client has not pulled yet. The next pull
     // advances the cursor to the highest op actually received.
-    await this.outbox.confirm(sentOps);
+    await this.storage.removeFromOutbox(sentOps);
     await this.storage.persistSyncState(this.state);
     this.emitStatus("connected");
   }
@@ -442,7 +447,7 @@ export class SyncEngine {
     const payload = (await response.json()) as SyncPushResponse;
     this.state.datasetGenerationKey = payload.datasetGenerationKey ?? datasetGenerationKey;
     this.state.lastServerSeq = parseServerSeq(payload.serverSeq);
-    await this.outbox.clear();
+    await this.storage.clearOutbox();
     await this.storage.persistSyncState(this.state);
     return { ok: true };
   }
@@ -463,7 +468,7 @@ export class SyncEngine {
     await this.onSnapshot({ datasetGenerationKey, snapshot });
     this.state.datasetGenerationKey = datasetGenerationKey;
     this.state.lastServerSeq = parseServerSeq(payload?.serverSeq);
-    await this.outbox.clear();
+    await this.storage.clearOutbox();
     await this.storage.persistSyncState(this.state);
     // The old stream was opened with the previous generation key. Reconnect
     // after the replacement is durable so later operations can wake this client.

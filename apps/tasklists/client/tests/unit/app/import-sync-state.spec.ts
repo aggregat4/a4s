@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ListRepository } from "../../../src/app/list-repository.js";
 import type { ListStorage } from "../../../src/types/storage.js";
-import type { SyncOp, SyncState } from "../../../src/types/sync.js";
+import type { SyncState } from "../../../src/types/sync.js";
+import { createMemoryStorage as createStorage } from "../helpers/memory-storage.js";
 
 const createMemoryStorage = (
   seedState: SyncState = {
@@ -10,37 +11,7 @@ const createMemoryStorage = (
     lastServerSeq: 4,
     datasetGenerationKey: "dataset-old",
   }
-): ListStorage => {
-  let syncState: SyncState = { ...seedState };
-  let outbox: SyncOp[] = [];
-  return {
-    ready: async () => {},
-    clear: async () => {
-      syncState = { clientId: "", lastServerSeq: 0, datasetGenerationKey: "" };
-      outbox = [];
-    },
-    loadAllLists: async () => [],
-    loadList: async (listId) => ({
-      listId,
-      state: null,
-      updatedAt: null,
-    }),
-    loadRegistry: async () => ({
-      state: null,
-      updatedAt: null,
-    }),
-    loadSyncState: async () => ({ ...syncState }),
-    persistSyncState: async (state) => {
-      syncState = { ...state };
-    },
-    loadOutbox: async () => outbox.map((op) => ({ ...op })),
-    persistOutbox: async (ops) => {
-      outbox = Array.isArray(ops) ? ops.map((op) => ({ ...op })) : [];
-    },
-    persistList: async () => {},
-    persistRegistry: async () => {},
-  };
-};
+): ListStorage => createStorage(seedState).storage;
 
 test("replaceWithSnapshot preserves dataset generation key in sync state", async () => {
   const storage = createMemoryStorage();

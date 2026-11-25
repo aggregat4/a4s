@@ -112,7 +112,9 @@ Out of scope (initially):
   - Pulls ops and applies them via repository methods.
 
 - Extend storage to persist:
-  - `outbox`.
+  - `outbox`, one record per op, keyed by `(actor, clock, scope,
+    resourceId)` and kept in save order. Tabs of one browser share it: each
+    adds and removes only records, and any tab may push any of them.
   - `lastServerSeq`.
   - `clientId` for server cursor tracking. It names the stored sync state and
     is not an actor id.
@@ -139,7 +141,12 @@ Tooling options:
 
 2. Client outbox + cursor storage
    - Persist `outbox` and `lastServerSeq` alongside existing storage.
-   - Append to outbox whenever a local op is emitted.
+   - Append to outbox whenever a local op is emitted, in the same IndexedDB
+     transaction that saves the state holding it.
+   - Saves merge into the stored state (part by part, by version) instead of
+     overwriting it, since other tabs save to the same database. Tabs tell
+     each other of saved local ops over a `BroadcastChannel` and apply them
+     as remote ops.
 
 3. Server skeleton (Go)
    - HTTP server with `/sync/bootstrap`, `/sync/push`, `/sync/pull`.

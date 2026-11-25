@@ -24,8 +24,7 @@ import type { SyncStatus } from "../types/sync.js";
 import { HistoryManager } from "./history-manager.js";
 import type { HistoryAvailability } from "./history-manager.js";
 import type { HistoryOp, HistoryScope } from "./history-types.js";
-import { createClientId, SyncEngine } from "./sync-engine.js";
-import { Outbox } from "./outbox.js";
+import { createClientId, SyncEngine, toSyncOps } from "./sync-engine.js";
 import { parseExportSnapshotText } from "./export-snapshot.js";
 
 type ListRecord = { crdt: TaskListCRDT };
@@ -115,9 +114,12 @@ export class ListRepository {
     Coalescing groups adjacent text edits into a single undo step based on time
     gaps and word boundaries for a native editor feel.
 
-    Local operations go to the outbox (`Outbox`), the only writer of the
-    stored outbox, whether sync is on or not. While sync is on, `SyncEngine`
-    sends the outbox to the server and drops what the server confirmed.
+    Each save merges into what is stored, as other tabs of the browser save
+    to the same storage, and adds the local operations it holds to the stored
+    outbox in the same transaction, whether sync is on or not. While sync is
+    on, `SyncEngine` sends the outbox to the server and drops what the server
+    confirmed. The other tabs apply the local operations once saved, as they
+    apply remote ones.
   */
   private _listsCrdt: ListsCRDT;
   private _createListCrdt: ListFactory;
@@ -146,8 +148,7 @@ export class ListRepository {
   private _syncOptions: SyncOptions | null;
   private _syncErrorHandler: ((error: unknown) => void) | null;
   private _syncStatusHandler: ((status: SyncStatus) => void) | null;
-  /** This device's operations the sync server has not confirmed yet. */
-  private _outbox: Outbox | null;
+  private _unsubscribeOtherTabs: (() => void) | null;
   private _now: () => number;
 
   constructor(
@@ -185,7 +186,7 @@ export class ListRepository {
     this._sync = null;
     this._syncErrorHandler = null;
     this._syncStatusHandler = null;
-    this._outbox = null;
+    this._unsubscribeOtherTabs = null;
   }
 
   recordHistory({
@@ -285,8 +286,9 @@ export class ListRepository {
 
   async _initializeInternal(): Promise<void> {
     this._storage = await this._storageFactory(this._storageOptions);
-    this._outbox = new Outbox(this._storage);
-    await this._outbox.load();
+    this._unsubscribeOtherTabs?.();
+    this._unsubscribeOtherTabs =
+      this._storage.onOtherTabsOps?.((ops) => void this.applyRemoteOps(ops)) ?? null;
 
     const hydration = await hydrateFromStorage({
       storage: this._storage,
@@ -326,7 +328,8 @@ export class ListRepository {
     this._syncOptions = null;
     this._syncErrorHandler = null;
     this._syncStatusHandler = null;
-    this._outbox = null;
+    this._unsubscribeOtherTabs?.();
+    this._unsubscribeOtherTabs = null;
     this._listMap.clear();
     this._history.clear();
     this._historySuppressed = 0;
@@ -359,7 +362,6 @@ export class ListRepository {
     if (!this._storage) return null;
     this._sync = new SyncEngine({
       storage: this._storage,
-      outbox: this._outbox ?? undefined,
       baseUrl: normalized,
       onRemoteOps: async (ops) => this.applyRemoteOps(ops),
       onSnapshot: async ({ snapshot }) => {
@@ -500,7 +502,6 @@ export class ListRepository {
       lastServerSeq: 0,
       datasetGenerationKey,
     });
-    await this._outbox?.clear();
     await this._storage.persistRegistry(registryState);
     const listEntries = Array.isArray(lists) ? lists : [];
     for (const entry of listEntries) {
@@ -1439,46 +1440,28 @@ export class ListRepository {
     return this._createListCrdt(listId, state, this.actorId);
   }
 
-  /** Saves a list's state, and sends this device's operations on it. */
-  _persistList(
+  /** Saves a list's state, and sends this client's operations on it. */
+  async _persistList(
     listId: ListId,
     crdt: TaskListCRDT,
     ops: TaskListOperation[] = [],
     options: { origin?: "local" | "remote" } = {}
   ) {
-    if (!this._storage || !crdt) return Promise.resolve();
-    const operations = Array.isArray(ops) ? ops : [];
-    const persist = this._storage.persistList(listId, crdt.exportState());
-    if (options.origin !== "remote" && operations.length > 0) {
-      return persist.then(() => this.queueOpsForSync("list", listId, operations));
-    }
-    return persist;
+    if (!this._storage || !crdt) return;
+    const local = options.origin !== "remote" ? toSyncOps("list", listId, ops) : [];
+    await this._storage.persistList(listId, crdt.exportState(), local);
+    if (local.length) this._sync?.requestFlush();
   }
 
-  /** Saves the registry's state, and sends this device's operations on it. */
-  _persistRegistry(
+  /** Saves the registry's state, and sends this client's operations on it. */
+  async _persistRegistry(
     ops: ListsOperation[] = [],
     options: { origin?: "local" | "remote" } = {}
   ) {
-    if (!this._storage) return Promise.resolve();
-    const operations = Array.isArray(ops) ? ops : [];
-    const persist = this._storage.persistRegistry(this._listsCrdt.exportState());
-    if (options.origin !== "remote" && operations.length > 0) {
-      return persist.then(() =>
-        this.queueOpsForSync("registry", "registry", operations)
-      );
-    }
-    return persist;
-  }
-
-  /** Adds local operations to the outbox, and sends them soon while sync is on. */
-  private queueOpsForSync(
-    scope: "registry" | "list",
-    resourceId: string,
-    operations: (ListsOperation | TaskListOperation)[]
-  ) {
-    if (this._sync) return this._sync.enqueueOps(scope, resourceId, operations);
-    return this._outbox?.add(scope, resourceId, operations);
+    if (!this._storage) return;
+    const local = options.origin !== "remote" ? toSyncOps("registry", "registry", ops) : [];
+    await this._storage.persistRegistry(this._listsCrdt.exportState(), local);
+    if (local.length) this._sync?.requestFlush();
   }
 
   /** Runs a local change after the ones already requested; see the class comment. */

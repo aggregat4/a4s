@@ -18,6 +18,12 @@ Release notes for a tag are taken from the matching version section, so the
   first and dropped it. Each tab is now a client of its own, and so is each
   page load, which also covers a browser that lost its saved lists but not
   its identity.
+- Changes made in one tab are no longer lost when another tab of the same
+  browser saves before it has them. Each tab saved its whole copy of a list
+  and of the changes waiting to be sent, so the tab that saved last erased
+  the other tab's change, for good if it had not been sent yet, as while
+  offline. Tabs now add to what is saved instead, and each tab shows the
+  changes the others make right away, also offline.
 
 ## [v1.10.0] - 2026-11-21
 

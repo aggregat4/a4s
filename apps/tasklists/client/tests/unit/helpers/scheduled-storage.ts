@@ -28,8 +28,10 @@ export async function openScheduledStorage(
     loadSyncState: () => storage.loadSyncState(),
     loadOutbox: () => storage.loadOutbox(),
     persistSyncState: held("sync state", (state) => storage.persistSyncState(state)),
-    persistOutbox: held("outbox", (ops) => storage.persistOutbox(ops)),
-    persistList: held("list", (listId, state) => storage.persistList(listId, state)),
-    persistRegistry: held("registry", (state) => storage.persistRegistry(state)),
+    removeFromOutbox: held("outbox", (ops) => storage.removeFromOutbox(ops)),
+    clearOutbox: held("outbox", () => storage.clearOutbox()),
+    persistList: held("list", (listId, state, ops) => storage.persistList(listId, state, ops)),
+    persistRegistry: held("registry", (state, ops) => storage.persistRegistry(state, ops)),
+    onOtherTabsOps: (listener) => storage.onOtherTabsOps!(listener),
   };
 }
