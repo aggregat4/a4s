@@ -4,4 +4,29 @@ Planned cross-application work for the A4S monorepo. Items here are agreed
 direction but not yet scheduled; application-specific backlogs stay with each
 application.
 
-No cross-application work is planned at the moment.
+## Shared look and feel
+
+Goal: the A4S applications look and behave like one family — the same
+colors, type, spacing, buttons, form controls, dialogs and interaction rules
+(controls always visible, no toast notifications) — without forcing the same
+layouts or components on applications with different needs.
+
+Current state: each application defines its own design values under its own
+names. Tasklists has the most complete set; RSSGrid, OpenID Provider and
+Comments each use different colors and type. None has a dark mode.
+
+Approach:
+
+- **Tasklists is the reference look.** New applications start from it; Notes
+  is the first (`apps/notes/specs/notes-spec.md` §9).
+- **Extract on real reuse.** The values and styles Notes and Tasklists both
+  use move into `web/styles` when Notes is built, and Tasklists switches to
+  them in the same change. `web/styles` is plain CSS, so server-rendered
+  applications can use it without Lit or client-side JavaScript; behaviour
+  that is worth sharing goes into `web/ui` later.
+- **Migrate the others when they are being changed anyway.** OpenID Provider
+  first, since its sign-in page sits between the other applications.
+- **No wholesale design-system migration** and no shared component library
+  before there are two users of a component.
+- **Open decisions for the shared values:** dark mode, and whether a
+  condensed font suits dense views such as the Notes tag tree.
