@@ -336,18 +336,50 @@ Reference prototype: `go-continuous-notes/prototypes/d-hybrid.html`.
   counts, Trash.
 - **List:** with an empty search, notes grouped by month and day, newest or
   oldest first; with a search, ranked by relevance (order can be switched).
-- **Note pane:** title, capture metadata, tags as removable chips with an add
-  field, the editor.
+- **Note pane:** the editor fills the top of the pane; its first line is the
+  title. There is no Edit button. Below the text, a footer holds the tags as
+  removable chips with an add field, the capture metadata, and **Move to
+  Trash…**, which asks for confirmation inline before acting.
 - **Inbox triage:** when the Inbox is selected, the note pane shows suggested
   tags (from similar notes) above the note; keys `1`–`5` apply a suggestion,
   `t` types a tag, `s` skips; tagging moves to the next note.
 - **Phone:** one pane at a time and a bottom bar with Notes, Tags, Inbox (with
   count) and a prominent ＋. Capture opens full screen.
+- **Narrow layouts** (phone, and desktop windows too narrow for three panes):
+  opening the Inbox goes straight into sorting its oldest note, as on wide
+  screens; the triage header has a "← List" control to see the whole Inbox.
 - Search always covers all notes when started from the Inbox; inside a tag it
   is limited to that tag, with a "Search all notes" action when nothing
   matches.
 - a4s UI rules apply: semantic HTML, CSS custom properties and nesting, no
   inline styles, no hover-only controls, no toast notifications.
+
+### Visual style *(Decided)*
+
+- Notes uses the Tasklists look and feel: its colors, type scale, spacing,
+  outlined buttons that invert on hover, solid dark primary actions, bold
+  inline tags, and the wordmark treatment. Collections in the sidebar (Inbox,
+  All notes) are cards like Tasklists lists; notes in the list are cards like
+  tasks.
+- Tags are drawn with a dashed border or underline everywhere (in the text,
+  on the note, as suggestions), which sets them apart from buttons. Suggested
+  tags in Inbox triage are white with a dashed border.
+- Inbox triage puts its controls (tag field, Tag & next, Skip) on the first
+  row so they never move; the suggestions wrap below them.
+- The values Notes and Tasklists share move into `web/styles` when Notes is
+  built, with Tasklists switching to them in the same change, following the
+  monorepo plan (extract on the first real reuse, no wholesale design-system
+  migration).
+- Reference: `go-continuous-notes/prototypes/d-hybrid.html` with
+  `theme-tasklists.css`.
+
+### Future experiments
+
+- **Condensed font for the tag tree.** Inter renders wide, so deep tag paths
+  make the sidebar wide. Try a condensed variant for the sidebar (or the
+  whole UI) and compare widths with the real tag tree.
+- **Dark mode.** Tasklists has none; decide whether to add it to the shared
+  values when they are extracted.
 
 ## 10. Import and export *(Proposed)*
 
