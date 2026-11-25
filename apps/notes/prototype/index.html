@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notes prototype</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="tasklists-look.css">
+</head>
+<body class="notes-app">
+  <header class="topbar">
+    <form class="search-box" id="search-form" role="search" autocomplete="off">
+      <input id="q" type="search" placeholder="Search notes   ( / )" aria-label="Search notes">
+    </form>
+    <button type="button" class="btn primary new-btn" data-act="capture">New note <kbd>n</kbd></button>
+  </header>
+
+  <main id="main" data-view="list">
+    <nav class="sidebar" aria-label="Notes and tags">
+      <p class="wordmark">Notes</p>
+      <ul class="tree" id="fixed"></ul>
+      <h2>Tags</h2>
+      <ul class="tree" id="tree"></ul>
+    </nav>
+
+    <section class="listpane" aria-label="Notes">
+      <div class="pane-head">
+        <span id="scope"></span>
+        <select id="sort" aria-label="Order">
+          <option value="auto">Best match / newest</option>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
+      <div class="list-scroll" id="list" role="listbox" aria-label="Notes"></div>
+    </section>
+
+    <section class="rightpane" aria-label="Note">
+      <div class="triage-tools" id="triage" hidden>
+        <div class="triage-bar">
+          <button type="button" class="btn ghost back-inline" data-act="go-list">← List</button>
+          <strong>Sort inbox</strong>
+          <span class="progress" id="progress"></span>
+        </div>
+        <form class="triage-form" id="tag-form">
+          <input name="tag" list="all-tags" placeholder="Tag, e.g. sysadmin/hetzner-servers   ( t )" aria-label="Tag this note" autocomplete="off">
+          <button type="submit" class="btn">Tag &amp; next</button>
+          <button type="button" class="btn" data-act="skip">Skip <kbd>s</kbd></button>
+        </form>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+      <div id="detail"></div>
+    </section>
+  </main>
+
+  <nav class="bottombar only-narrow" aria-label="Sections">
+    <button type="button" data-act="go-list">Notes</button>
+    <button type="button" data-act="go-tags">Tags</button>
+    <button type="button" data-act="go-inbox">Inbox <span class="badge" id="inbox-badge"></span></button>
+    <button type="button" class="capture-fab" data-act="capture" aria-label="New note">＋</button>
+  </nav>
+
+  <dialog class="capture" id="capture" aria-label="New note">
+    <form method="dialog" id="capture-form">
+      <textarea name="text" placeholder="What's on your mind?  Add #tags inline, or leave it for the inbox." aria-label="Note text"></textarea>
+      <p class="stamp" id="stamp"></p>
+      <div class="capture-foot">
+        <span id="ctx-suggest"></span>
+        <button type="button" class="btn ghost" data-act="close-capture">Close <kbd>Esc</kbd></button>
+        <button type="submit" class="btn primary">Save <span class="key-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Made-up sample notes; notes-data.local.js (git-ignored, written by
+       extract-vault.mjs) replaces them with a real vault when present. -->
+  <script src="sample-notes.js"></script>
+  <script src="notes-data.local.js"></script>
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
