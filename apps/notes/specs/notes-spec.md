@@ -204,8 +204,30 @@ the server would discard as duplicates. Ops already in the outbox keep the
 actor id and clock they were created with and are pushed unchanged after a
 reload.
 
-The cost is a growing set of actor ids in each note's CRDT bookkeeping (one
-entry per session that edited the note), which is negligible for one user.
+**Actor ids are short:** 12 random base62 characters (about 71 bits). Even
+100,000 sessions over the lifetime of the data have a collision probability
+of about 1 in 10¹¹.
+
+**What a new actor per session costs.** Every launch adds an actor id, so a
+user accumulates thousands over the years. Only these places depend on the
+number of actors, and each is kept small:
+
+| Where | Growth | How it stays small |
+|---|---|---|
+| RGA element ids | Each element (one per code point) names the actor that inserted it. | Saved note states keep an actor table and elements refer to it by index (§5.3), so the actor string is stored once per note, not once per character. |
+| RGA per-actor counters | The RGA keeps the highest sequence number per actor; one entry per session that edited the note. | Not stored. A fresh actor always starts at sequence 1, so the counters are not needed to continue numbering after a reload. Saved states omit them; they can be computed from the elements if ever needed. |
+| Registry registers | Each last-writer-wins register stores the actor of its last write. | Constant: one actor per register. |
+| Server dedupe index | One entry per op. | Independent of the number of actors. |
+| Server client cursors | One row per session. | Diagnostics only; rows unseen for 90 days are dropped (§5.1). |
+
+Merge order uses per-document Lamport values, not per-actor data, and the
+server's work per sync grows with the number of ops, not of actors. Sessions
+that only read a note add nothing to it.
+
+If measurements ever show actor growth to matter, the bounded alternative is
+a small pool of actor slots per device, stored in IndexedDB and claimed by a
+tab with a Web Lock, with each slot's counters saved in the same transaction
+as its ops. It is not planned.
 
 - Body edits are RGA `insert` and `delete` ops as defined in the RGA spec,
   routed by `noteId`. The envelope `clock` is the op's Lamport value in that
@@ -282,7 +304,11 @@ All tabs on a device share one IndexedDB database:
 - `registry` — the registry CRDT state (§4.4).
 - `crdt` — serialized RGA state per note, loaded lazily when a note is opened
   or when remote ops for it arrive. An RGA element per code point is
-  expensive in memory, so states are not all loaded at start-up.
+  expensive in memory, so states are not all loaded at start-up. The saved
+  format differs from continuous-notes' export state (its `crdt-spec.md` §4):
+  actor ids are listed once in an `actors` table and elements and pending ops
+  refer to them by index, and there is no per-actor `vectorClock` (§4.6). The
+  same format is used for server snapshots.
 - `outbox` — unacknowledged local ops, with their original actor and clock.
 - `meta` — the device's sync cursor (`lastServerSeq` of the ops this database
   contains), and the device label.
@@ -584,6 +610,10 @@ For each front-matter key the user picks what happens:
 - **RGA:** shared fixtures and seeded property tests in Go and TypeScript, as
   in continuous-notes; fixtures are the contract and are never edited to make
   an implementation pass.
+- **Actor growth:** a test edits one note in 1,000 sessions (a fresh actor
+  each) and checks that the saved state grows with the text, not with the
+  number of sessions: the actor table holds 1,000 short entries and nothing
+  else scales with it.
 - **Derivation:** shared fixtures in `specs/derive-fixtures/` for titles and
   tags (including the tag rules in §4.2), run by both the Go and TypeScript
   implementations.
