@@ -92,8 +92,17 @@
   const reset = () => { local = { added: [], edits: {}, deleted: [], opens: {} }; save(); rebuild(); };
 
   // ---------- search (BM25 + prefix + recency/frecency boost) ----------
-  const tokenize = s => (s || '').toLowerCase().normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '').match(/[a-z0-9]+/g) || [];
+  // Words are runs of letters and digits in any script. Each word is
+  // lowercased and folded: a few letters become their usual spelling
+  // (ß → ss), then accents are removed (ü → u), so "grosse" finds "Größe".
+  const WORD_RE = /[\p{L}\p{N}]+/gu;
+  const FOLD = { 'ß': 'ss', 'æ': 'ae', 'ø': 'o', 'œ': 'oe', 'ł': 'l', 'đ': 'd', 'þ': 'th' };
+  const fold = w => w.toLowerCase().replace(/[ßæøœłđþ]/g, c => FOLD[c])
+    .normalize('NFKD').replace(/\p{M}/gu, '');
+  const tokenize = s => ((s || '').match(WORD_RE) || []).map(fold).filter(Boolean);
+  // Words in text whose folded form starts with one of the query terms
+  const matchingWords = (text, terms) => [...text.matchAll(WORD_RE)]
+    .filter(m => { const w = fold(m[0]); return terms.some(t => w.startsWith(t)); });
 
   let index = { postings: new Map(), vocab: [], lens: [], avg: 1 };
   const FIELD_WEIGHT = { title: 3, tags: 2, body: 1 };
@@ -197,10 +206,13 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const highlight = (text, terms) => {
-    let html = esc(text);
-    if (!terms.length) return html;
-    const re = new RegExp('\\b(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')[a-z0-9]*', 'gi');
-    return html.replace(re, '<mark>$&</mark>');
+    if (!terms.length) return esc(text);
+    let out = '', last = 0;
+    for (const m of matchingWords(text, terms)) {
+      out += esc(text.slice(last, m.index)) + '<mark>' + esc(m[0]) + '</mark>';
+      last = m.index + m[0].length;
+    }
+    return out + esc(text.slice(last));
   };
 
   function snippet(n, terms) {
@@ -208,9 +220,8 @@
     if (!plain) return '';
     let at = 0;
     if (terms.length) {
-      const lower = plain.toLowerCase();
-      const hits = terms.map(t => lower.indexOf(t)).filter(i => i >= 0);
-      if (hits.length) at = Math.max(0, Math.min(...hits) - 50);
+      const [first] = matchingWords(plain, terms);
+      if (first) at = Math.max(0, first.index - 50);
     }
     const s = (at > 0 ? '…' : '') + plain.slice(at, at + 170) + (plain.length > at + 170 ? '…' : '');
     return highlight(s, terms);

@@ -397,14 +397,35 @@ from the registry and the RGA states.
 
 ## 6. Search *(Decided)*
 
+- **Engine:** our own code, a small inverted index with BM25, not a library,
+  so there is no dependency. On the real vault it ranked
+  as well as MiniSearch and was faster: at 10,000 notes, 1.5 ms per keystroke
+  (slowest 5%) against 36 ms for MiniSearch's defaults, and the index built
+  in half the time. The search module has a small interface (build, update a
+  note, remove a note, query), so the engine can be replaced without
+  touching the rest of the app.
 - Client-side index built from the `notes` store at start-up and updated
   incrementally on every change, in a worker.
-- **Ranking:** BM25 over title (weight 3), tags (2) and body (1); boosts for
-  recently modified and recently opened notes. "Recently opened" is recorded
-  per device and not synced.
-- **Matching:** every query word matches as a prefix (`hetz` finds Hetzner;
-  helps with German compounds), and all words must match (AND). Diacritics
-  are folded (`grosse` finds `Größe`) and matching ignores case.
+- **Words:** a word is a run of letters and digits in any script
+  (`\p{L}\p{N}`); everything else separates words. Each word is lowercased,
+  then folded: `ß` → `ss`, `æ` → `ae`, `ø` → `o`, `œ` → `oe`, `ł` → `l`,
+  `đ` → `d`, `þ` → `th`, and then accents are removed (NFKD, combining marks
+  dropped). So `grosse` finds `Größe` and `muhlburger` finds `Mühlbürger`.
+  The same rules index notes, parse queries and place highlights.
+- **Matching:** all query words must match (AND). Every query word matches as
+  a prefix (`hetz` finds Hetzner; helps with German compounds). An exact word
+  scores 1, a longer word with that prefix 0.6. A prefix expands to at most
+  60 words of the vocabulary, which keeps one- and two-letter queries fast
+  but can leave out notes; the client tests measure this at 10,000 notes.
+- **Ranking:** BM25 (k1 1.2, b 0.75) over title (weight 3), tags (2) and
+  body (1), multiplied by `1 + 0.25·e^(−d/180) + 0.35·e^(−o/14)`, where `d`
+  is days since the note was modified and `o` days since it was last opened
+  on this device. "Recently opened" is recorded per device and not synced.
+- **No typo tolerance.** A typo finds nothing rather than something
+  unrelated. If typos turn out to matter in daily use, the plan is a
+  fallback that only runs when a search finds no notes, so it never pushes
+  exact matches down (MiniSearch's typo tolerance moved a note found by its
+  exact word from first to second place).
 - **Inline filters:** `#tag` (includes descendants), `after:YYYY[-MM[-DD]]`,
   `before:…`, `is:untagged`, `is:filed`, `is:trashed`. Trashed notes are
   excluded unless `is:trashed` is given or Trash is open.
@@ -623,6 +644,12 @@ For each front-matter key the user picks what happens:
   restore, user partitioning, cross-origin rejection.
 - **Client:** unit tests (`node:test`) for derivation, search ranking and
   filters, storage.
+- **Search quality:** a fixed set of searches over made-up sample notes,
+  each with the notes expected near the top: plain words, half-typed words,
+  German with and without umlauts, and words only in a note's body. The test
+  fails when an expected note drops out of first place, so ranking changes
+  are deliberate. The same set, copied to 10,000 notes, checks the keystroke
+  time and how often the 60-word prefix limit leaves out a note.
 - **Browser (Playwright):** capture, search, tag browsing, triage, and
   multi-client scenarios:
   - two devices editing the same note offline, then reconnecting and
