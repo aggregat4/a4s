@@ -15,11 +15,14 @@ A personal note app that replaces Obsidian for everyday use:
 4. Notes can be browsed by date, newest or oldest first.
 5. Notes can be browsed as a tag hierarchy.
 6. Every device (desktop, laptop, phone, tablet) holds all notes, works
-   offline, and reconciles edits with the other devices at any time.
+   offline, and reconciles edits with the other devices at any time. This
+   includes iPhone and iPad, as a web app installed to the Home Screen (§5.7).
+7. Text, links and photos shared from other apps become notes (§8).
 
-Non-goals: real-time collaborative editing between people, sharing, plugins,
-graph views, links between notes (wikilinks remain plain text), end-to-end
-encryption (§13), a version history view (the data for it is kept, §5.1).
+Non-goals: real-time collaborative editing between people, sharing notes
+with other people, plugins, graph views, links between notes (wikilinks
+remain plain text), end-to-end encryption (§13), a version history view
+(the data for it is kept, §5.1).
 
 ## 2. Decisions
 
@@ -42,6 +45,10 @@ encryption (§13), a version history view (the data for it is kept, §5.1).
 - Notes can be filed without a tag, which takes them out of the Inbox (§4.4).
 - One editing surface: styled, always-editable Markdown (§7).
 - Sync refreshes by polling (§5.1).
+- Notes is an installable web app (PWA) on every platform, with iOS and
+  iPadOS Safari as a primary target; there is no native app for now (§5.7).
+- Sharing into Notes uses the web share target where the browser supports
+  it, and an iOS Shortcut that posts to the server on iOS and iPadOS (§8).
 - No end-to-end encryption for now (§13).
 - Obsidian import starts with a verification report (§10).
 - Notes uses the Tasklists look and feel, as the first step towards a shared
@@ -109,7 +116,7 @@ token in the text. Both are ordinary text edits and merge through the text
 CRDT. Two devices that both add a tag line offline end up with two tag lines,
 which is harmless.
 
-**Renaming and moving tags** *(Planned, milestone 3)*. Renaming `a/b` to
+**Renaming and moving tags** *(Planned, milestone 4)*. Renaming `a/b` to
 `c/d` rewrites the token in every note that carries `a/b` or a descendant, as
 one batch of ordinary text edits per note. The UI shows how many notes change
 before applying.
@@ -123,8 +130,8 @@ Recorded once in the `createNote` operation, never edited:
 | `createdAt` | Client wall clock, RFC 3339 with UTC offset. |
 | `timeZone` | IANA zone from `Intl.DateTimeFormat().resolvedOptions()`. |
 | `device` | Per-device label, defaulting to a guess (`phone`, `tablet`, `desktop`) and editable in settings. |
-| `source` | `typed`, `share` (OS share target / PWA share), `import`. |
-| `context` | Where capture was started: `all`, `inbox`, `tag:<path>`, `search`. |
+| `source` | `typed`, `share` (web share target or iOS Shortcut, §8), `import`. |
+| `context` | Where capture was started: `all`, `inbox`, `tag:<path>`, `search`, `share`. |
 | `location` | Coarse location, only when enabled in settings. Off by default. |
 
 Imported notes set `source: import` and take `createdAt` from the source
@@ -290,6 +297,9 @@ derivation (§5.4):
   recent ops instead of replaying the whole history.
 - It produces the Markdown export (§10) and backups without a client.
 - It can offer server-side search (SQLite FTS5) later if needed.
+- It creates notes shared through the iOS Shortcut (§8): it writes the
+  `createNote` and text ops itself, under a fresh actor id per request
+  (§4.6), and clients receive them through the normal pull.
 
 Payloads are validated for shape; merge correctness lives in the shared CRDT
 implementations, which both pass the same fixtures.
@@ -316,7 +326,7 @@ All tabs on a device share one IndexedDB database:
 
 Remote ops update the `crdt` and `notes` stores in one transaction, then emit
 UI updates (state populated before UI events, per a4s invariants).
-`navigator.storage.persist()` is requested on first run.
+`navigator.storage.persist()` is requested at every start-up (§5.7).
 
 **Several tabs.** Each tab writes its own ops to the shared database and
 announces changes on a `BroadcastChannel`; other tabs apply them like remote
@@ -395,6 +405,38 @@ from the registry and the RGA states.
 - **Offline app shell.** A service worker caches the app shell from the first
   milestone, so the app opens without a network connection.
 
+### 5.7 Installed app and iOS/iPadOS *(Decided)*
+
+Notes is a PWA: a web app manifest (name, icons, `display: standalone`,
+start URL, shortcuts) and the service worker of §5.6, so it can be installed
+on every platform. iOS and iPadOS need extra care, because Safari treats web
+apps differently from other browsers:
+
+- **Installed to the Home Screen.** In a Safari tab, Safari may delete a
+  site's storage, IndexedDB included, after about 7 days without a visit.
+  Web apps added to the Home Screen are exempt. When the app runs in a
+  Safari tab on iOS or iPadOS, it shows a visible, dismissable hint on how
+  to add it to the Home Screen, and the sync status says that this copy
+  may be cleared.
+- **Persistent storage** is requested at every start-up (§5.3), and the
+  result is shown in settings.
+- **Changes not yet on the server are visible.** The sync status (§5.6)
+  already shows pending changes. Because local data on a phone can still be
+  lost, settings also show when this device last synced.
+- **Separate storage per install.** The Home Screen app and Safari keep
+  separate storage and sign-ins, so each is its own device for sync, with
+  its own database and device label.
+- **Sync while open.** iOS runs no background sync for web apps. The app
+  pulls and pushes when it starts, when it returns to the foreground
+  (`visibilitychange`), when the network comes back (`online`), and on its
+  normal polling interval while visible.
+- **Supported APIs.** IndexedDB, the Cache API, service workers,
+  `BroadcastChannel` and Web Locks are available in Safari 15.4 and later,
+  which is the minimum supported version.
+- **Touch and layout.** The phone and tablet layouts of §9 apply; safe-area
+  insets are respected in standalone mode, and the on-screen keyboard must
+  not cover the editor or the capture controls.
+
 ## 6. Search *(Decided)*
 
 - **Engine:** our own code, a small inverted index with BM25, not a library,
@@ -460,12 +502,47 @@ from the registry and the RGA states.
 ## 8. Capture
 
 - Opening capture focuses an empty editor immediately: `n` on desktop, the ＋
-  button on phones, and a PWA shortcut / share target (milestone 4).
+  button on phones, and a "New note" shortcut in the web app manifest
+  (milestone 5).
 - The capture sheet shows the metadata it will record (§4.3) and the tags
   found in the text so far. Notes without tags go to the Inbox.
 - If capture starts while a tag is selected, that tag is offered as a
   one-click suggestion, not applied automatically.
 - A draft survives closing the sheet and app restarts (stored in IndexedDB).
+
+### Sharing into Notes *(Planned, milestone 5)*
+
+Other apps can share text, links and photos into Notes. Shared notes record
+`source: share` (§4.3) and, like other untagged notes, go to the Inbox.
+
+**Web share target (Android, desktop Chrome and Edge).** The manifest
+declares a `share_target` that accepts a title, text, a URL and image files
+as a `multipart/form-data` POST. The service worker handles the POST, so
+sharing works offline: it stores the shared content as a capture draft
+and opens the capture sheet with it filled in, so tags can be added before
+saving. Images are stored as attachments (§11).
+
+**iOS and iPadOS: a Shortcut.** Safari does not support web share targets,
+so a web app cannot appear in the iOS share sheet. Instead, an iOS Shortcut
+shown in the share sheet sends the shared item to the server:
+
+- `POST /api/share` with the text, URL or image and an optional comment
+  that the Shortcut can ask for. The server creates the note (§5.2) and
+  stores images as attachments.
+- The note's text is the comment, if any, followed by the shared text or
+  URL and any image embeds. The server does not fetch shared URLs.
+- `createdAt` is the time sent by the Shortcut, else the time the server
+  received the request; `timeZone` and `device` come from the share token
+  (§12).
+- The Shortcut needs a network connection. When the server cannot be
+  reached, the Shortcut shows its error and nothing is saved, so the
+  content has to be shared again later.
+- Settings show how to set up the Shortcut, with the server address and a
+  share token to paste in.
+
+A small native iOS app with a share extension could queue shares offline,
+but needs Swift code and an Apple developer account. It is not planned; it
+becomes worth it only if the Shortcut proves too limited.
 
 ## 9. UI
 
@@ -583,14 +660,14 @@ For each front-matter key the user picks what happens:
 | Keep as text | Written at the top of the note as a plain `key: value` line. |
 | Drop | Not imported (default for all other keys). |
 
-### Export *(Planned, milestone 2)*
+### Export *(Planned, milestone 3)*
 
 - A zip of Markdown files, one per note, with YAML front matter (`created`,
   `date` if corrected, `timeZone`, `device`, `tags`) so the export opens in
   Obsidian or any Markdown tool. Available from the client and from the
   server.
 
-## 11. Attachments *(Planned, milestone 2)*
+## 11. Attachments *(Planned, milestone 3)*
 
 - Immutable, content-addressed blobs (SHA-256), uploaded and downloaded
   separately from ops; no CRDT needed.
@@ -606,6 +683,10 @@ For each front-matter key the user picks what happens:
 - `net/http` with `ServeMux` patterns, `http.CrossOriginProtection`, SQLite
   storage with `pkg/migrations`.
 - Dev-mode user cookie so each browser test runs as its own user in parallel.
+- **Share tokens** for the iOS Shortcut (§8), which cannot use the sign-in
+  cookie. A signed-in user creates one in settings with a label and time
+  zone (defaulting to the browser's). It is shown once, stored hashed, can
+  be revoked, and only allows `POST /api/share`.
 
 ## 13. Deployment, backups and data protection *(Decided)*
 
@@ -650,20 +731,28 @@ For each front-matter key the user picks what happens:
   fails when an expected note drops out of first place, so ranking changes
   are deliberate. The same set, copied to 10,000 notes, checks the keystroke
   time and how often the 60-word prefix limit leaves out a note.
-- **Browser (Playwright):** capture, search, tag browsing, triage, and
-  multi-client scenarios:
+- **Share:** Go tests for `POST /api/share` (text, URL, image, comment,
+  token checks and revocation), and a Playwright test that submits the
+  share target form to the service worker while offline and checks the
+  filled-in capture sheet.
+- **Browser (Playwright):** run in Chromium and WebKit; capture, search, tag
+  browsing, triage, and multi-client scenarios:
   - two devices editing the same note offline, then reconnecting and
     converging;
   - two tabs on one device editing at the same time, with a third client
     seeing both tabs' edits;
   - editing offline across an expired session, then signing in.
+- **iPhone and iPad:** Playwright's WebKit is not iOS Safari, so each
+  milestone ends with a short manual check on a real iPhone and iPad:
+  install to the Home Screen, open and edit offline, sync after coming
+  back to the foreground, and (from milestone 5) share from another app.
 - Bug fixes start with a reproducing end-to-end test.
 
 ## 15. Milestones *(Decided)*
 
 1. **Local app with real data:** registry and RGA CRDTs, IndexedDB, several
    tabs, capture, list by date, search, inline tags, editor, offline app
-   shell, and a basic Obsidian import (no attachments) with the pre-import
+   shell, installable on iPhone and iPad (§5.7), and a basic Obsidian import (no attachments) with the pre-import
    report, so development and testing use real notes from day one.
 2. **Sync and sign-in:** sync protocol and server, snapshots, sign-in, sync
    status, deployment and backups. From here it is used daily alongside
@@ -671,8 +760,9 @@ For each front-matter key the user picks what happens:
 3. **Migration:** attachments, full Obsidian import, export.
 4. **Organization:** tag tree, Inbox triage with suggestions and filing, note
    date correction, Trash and purge, renaming tags.
-5. **Polish:** PWA share target and shortcuts, shortcuts dialog, condensed
-   font and dark mode experiments.
+5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
+   §8), manifest shortcuts, shortcuts dialog, condensed font and dark mode
+   experiments.
 
 ## 16. Open questions
 
