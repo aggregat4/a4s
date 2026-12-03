@@ -1,71 +1,14 @@
+@import url("../../../../web/styles/tokens.css");
+@import url("../../../../web/styles/base.css");
+@import url("../../../../web/styles/wordmark.css");
+
+/* Tasklists' own values; the shared ones come from web/styles/tokens.css. */
 :root {
-    /* Type */
-    --font-family-base: "Inter", sans-serif;
-    --font-size-xs: 10px;
-    --font-size-sm: 13px;
-    --font-size-md: 14px;
-    --font-size-base: 16px;
-    --font-size-lg: 20px;
-    --font-size-xl: 22px;
-    --font-size-2xl: 24px;
-    --font-size-3xl: 28px;
-    --font-weight-medium: 500;
-    --font-weight-bold: 600;
-
-    /* Colors */
-    --color-background: #f5f5f5;
-    --color-surface: #fff;
-    --color-surface-muted: #f0f0f0;
-    --color-sidebar: #e7e7e7;
-    --color-sidebar-mobile: #dedede;
     --color-main-mobile: #fafafa;
-    --color-text: #333;
-    --color-muted: #626262;
-    --color-border: #949494;
-    --color-border-strong: #4d4d4d;
-    --color-highlight: #ffec99;
     --color-handle: #848484;
-    --color-accent: #1c7ed6;
-    --color-danger: #c92a2a;
     --color-drag-outline: #6d7dbd;
-    --color-shadow: #000;
-    --color-dialog-backdrop: color-mix(in srgb, var(--color-shadow) 30%, transparent);
-    --color-panel-backdrop: color-mix(in srgb, var(--color-shadow) 35%, transparent);
-
-    /* Disabled controls: dimmed but still about 3:1 against their fill. */
-    --color-disabled-text: #8a8a8a;
-
-    /* Focus rings: solid on controls, softer on fields. */
-    --focus-outline: 2px solid var(--color-border-strong);
-    --focus-outline-offset: 2px;
-    --field-focus-outline: 2px solid color-mix(in srgb, var(--color-border-strong) 60%, transparent);
-    --field-focus-outline-offset: 2px;
-
-    /* Shadows */
     --shadow-drag: 0 8px 24px color-mix(in srgb, var(--color-shadow) 18%, transparent);
-    --shadow-toolbar: 0 -6px 12px color-mix(in srgb, var(--color-shadow) 12%, transparent);
-    --shadow-header: 0 6px 12px color-mix(in srgb, var(--color-shadow) 12%, transparent);
-    --shadow-panel: 0 10px 24px color-mix(in srgb, var(--color-shadow) 22%, transparent);
-    --shadow-dialog: 0 24px 48px color-mix(in srgb, var(--color-shadow) 20%, transparent);
-
-    /* Spacing and sizes */
-    --space-xs: 6px;
-    --space-sm: 8px;
-    --space-md: 12px;
-    --space-lg: 16px;
-    --space-xl: 20px;
-    --radius-xs: 2px;
-    --radius-sm: 4px;
-    --radius-md: 8px;
-    --radius-lg: 12px;
-    --radius-pill: 999px;
-    --icon-size-sm: 16px;
-    --icon-size-md: 18px;
-    --icon-size-lg: 20px;
-    --icon-size-xl: 24px;
     --checkbox-size: 20px;
-    --touch-target: 44px;
-    --control-height: 34px;
     --search-row-height: calc(var(--control-height) + 2 * var(--space-sm));
     --mobile-toolbar-height: calc(var(--control-height) + 2 * var(--space-xs) + 1px);
 
@@ -79,7 +22,6 @@
 
     /* Motion. --drop-duration matches the timer in drag-behavior.ts and
        --flash-duration matches FLASH_MS in main-pane.ts. */
-    --transition-fast: 0.2s ease;
     --flip-duration: 140ms;
     --drop-duration: 0.3s;
     --flash-duration: 0.8s;
@@ -91,62 +33,13 @@
     --task-options-icon-right: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgZmlsbD0iIzg0ODQ4NCIgY2xhc3M9ImJpIGJpLWNoZXZyb24tY29tcGFjdC1yaWdodCIgdmlld0JveD0iMCAwIDE2IDE2Ij4KICA8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik02Ljc3NiAxLjU1M2EuNS41IDAgMCAxIC42NzEuMjIzbDMgNmEuNS41IDAgMCAxIDAgLjQ0OGwtMyA2YS41LjUgMCAxIDEtLjg5NC0uNDQ4TDkuNDQgOCA2LjU1MyAyLjIyNGEuNS41IDAgMCAxIC4yMjMtLjY3MSIvPgo8L3N2Zz4=");
 }
 
-/* Element defaults and shared button looks. Everything after this layer is
-   unlayered, so component rules override these whatever their specificity:
-   a component's own background or color beats button:hover, for example. */
+/* Additions to the shared base layer (web/styles/base.css). */
 @layer base {
-    html,
     body {
-        /* Suppress iOS rubber-band/bounce on the document scroller. There is no
-           pull-to-reload in the installed home-screen app, so the bounce only
-           gets in the way. Needs iOS 16+; older versions ignore it harmlessly. */
-        overscroll-behavior-y: none;
-    }
-
-    body {
-        font-family: var(--font-family-base);
-        font-size: var(--font-size-base);
-        background-color: var(--color-background);
-        color: var(--color-text);
-        margin: 0;
         min-height: 100vh;
         display: flex;
     }
 
-    button {
-        font: inherit;
-        padding: var(--space-xs) var(--space-sm);
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--color-border-strong);
-        background-color: var(--color-surface);
-        color: var(--color-text);
-        cursor: pointer;
-        transition:
-            background-color var(--transition-fast),
-            color var(--transition-fast);
-
-        svg {
-            width: var(--icon-size-sm);
-            height: var(--icon-size-sm);
-        }
-
-        &:hover {
-            background-color: var(--color-text);
-            color: var(--color-surface);
-        }
-
-        &:disabled,
-        &:disabled:hover {
-            background-color: var(--color-surface-muted);
-            border-color: var(--color-border);
-            color: var(--color-disabled-text);
-            cursor: default;
-        }
-    }
-
-    /* Focus rings: a solid one on controls, the softer editing one on fields
-       and controls that sit in a field-like row. */
-    button:focus-visible,
     .sidebar-actions-toggle:focus-visible,
     .done-toggle:focus-visible {
         outline: var(--focus-outline);
@@ -158,53 +51,6 @@
     .task-note-toggle:focus-visible {
         outline: var(--field-focus-outline);
         outline-offset: var(--field-focus-outline-offset);
-    }
-
-    .danger {
-        border-color: var(--color-danger);
-        color: var(--color-danger);
-
-        &:hover,
-        &:focus-visible {
-            background-color: var(--color-danger);
-            color: var(--color-surface);
-        }
-    }
-
-    /* The main action in a group: filled instead of outlined. */
-    .primary {
-        font-weight: var(--font-weight-bold);
-        background-color: var(--color-text);
-        border-color: var(--color-text);
-        color: var(--color-surface);
-
-        &:hover {
-            background-color: var(--color-border-strong);
-            border-color: var(--color-border-strong);
-        }
-    }
-
-    .iconlabel {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-xs);
-    }
-
-    /* A square button showing only an icon; give it an aria-label. */
-    .icon-button {
-        --icon-button-size: 32px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: var(--icon-button-size);
-        height: var(--icon-button-size);
-        padding: 0;
-        flex-shrink: 0;
-
-        svg {
-            width: var(--icon-size-md);
-            height: var(--icon-size-md);
-        }
     }
 }
 
@@ -272,43 +118,6 @@
 
 .sidebar-title {
     margin: 0;
-    font-size: var(--font-size-3xl);
-    font-weight: 750;
-    letter-spacing: -0.04em;
-    line-height: 1.1;
-
-    span {
-        --wordmark-ink: var(--color-text);
-        color: var(--wordmark-ink);
-    }
-
-    .sidebar-title-accent {
-        --wordmark-ink: #2b669d;
-        font-weight: var(--font-weight-medium);
-    }
-}
-
-@supports (background-clip: text) {
-    .sidebar-title {
-        filter: blur(0.35px) drop-shadow(0.3px 0.45px 0.65px rgb(0 0 0 / 28%));
-
-        span {
-            background: var(--wordmark-ink) url("./wordmark-grain.png") 0 0 / 64px 32px;
-            background-clip: text;
-            color: transparent;
-        }
-    }
-}
-
-@media (forced-colors: active) {
-    .sidebar-title {
-        filter: none;
-
-        span {
-            background: none;
-            color: CanvasText;
-        }
-    }
 }
 
 .sidebar-section {

@@ -40,14 +40,26 @@ const serviceWorkerOptions = {
   },
 };
 
+// The stylesheet imports the shared files in web/styles; bundling keeps one
+// stylesheet, and the wordmark grain keeps its name.
+const styleOptions = {
+  entryPoints: {
+    styles: resolve(root, "public", "styles.css"),
+  },
+  outdir: distRoot,
+  bundle: true,
+  loader: { ".png": "file" },
+  assetNames: "[name]",
+};
+
 const watch = process.argv.includes("--watch");
 
 if (watch) {
-  const ctx = await context(options);
-  await ctx.watch();
-  const swCtx = await context(serviceWorkerOptions);
-  await swCtx.watch();
+  for (const o of [options, serviceWorkerOptions, styleOptions]) {
+    const ctx = await context(o);
+    await ctx.watch();
+  }
   console.log("esbuild: watching for changes...");
 } else {
-  await Promise.all([build(options), build(serviceWorkerOptions)]);
+  await Promise.all([build(options), build(serviceWorkerOptions), build(styleOptions)]);
 }

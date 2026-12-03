@@ -1,0 +1,105 @@
+/* Element defaults and shared button looks. Everything after this layer is
+   unlayered, so component rules override these whatever their specificity:
+   a component's own background or color beats button:hover, for example.
+   Applications may add to the layer with their own @layer base block. */
+@layer base {
+    html,
+    body {
+        /* Suppress iOS rubber-band/bounce on the document scroller. There is no
+           pull-to-reload in an installed home-screen app, so the bounce only
+           gets in the way. Needs iOS 16+; older versions ignore it harmlessly. */
+        overscroll-behavior-y: none;
+    }
+
+    body {
+        font-family: var(--font-family-base);
+        font-size: var(--font-size-base);
+        background-color: var(--color-background);
+        color: var(--color-text);
+        margin: 0;
+    }
+
+    button {
+        font: inherit;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--color-border-strong);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        cursor: pointer;
+        transition:
+            background-color var(--transition-fast),
+            color var(--transition-fast);
+
+        svg {
+            width: var(--icon-size-sm);
+            height: var(--icon-size-sm);
+        }
+
+        &:hover {
+            background-color: var(--color-text);
+            color: var(--color-surface);
+        }
+
+        &:disabled,
+        &:disabled:hover {
+            background-color: var(--color-surface-muted);
+            border-color: var(--color-border);
+            color: var(--color-disabled-text);
+            cursor: default;
+        }
+    }
+
+    /* A solid focus ring on controls; fields use --field-focus-outline. */
+    button:focus-visible {
+        outline: var(--focus-outline);
+        outline-offset: var(--focus-outline-offset);
+    }
+
+    .danger {
+        border-color: var(--color-danger);
+        color: var(--color-danger);
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--color-danger);
+            color: var(--color-surface);
+        }
+    }
+
+    /* The main action in a group: filled instead of outlined. */
+    .primary {
+        font-weight: var(--font-weight-bold);
+        background-color: var(--color-text);
+        border-color: var(--color-text);
+        color: var(--color-surface);
+
+        &:hover {
+            background-color: var(--color-border-strong);
+            border-color: var(--color-border-strong);
+        }
+    }
+
+    .iconlabel {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+    }
+
+    /* A square button showing only an icon; give it an aria-label. */
+    .icon-button {
+        --icon-button-size: 32px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--icon-button-size);
+        height: var(--icon-button-size);
+        padding: 0;
+        flex-shrink: 0;
+
+        svg {
+            width: var(--icon-size-md);
+            height: var(--icon-size-md);
+        }
+    }
+}

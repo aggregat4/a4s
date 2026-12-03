@@ -1,0 +1,42 @@
+/* The application name set as a wordmark: heavy, tight, with an ink grain.
+   Markup: <h1 class="wordmark"><span>Task</span><span class="wordmark-accent">lists</span></h1>.
+   Applications set the margin where they place it. */
+.wordmark {
+    font-size: var(--font-size-3xl);
+    font-weight: 750;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+
+    span {
+        --wordmark-ink: var(--color-text);
+        color: var(--wordmark-ink);
+    }
+
+    .wordmark-accent {
+        --wordmark-ink: var(--color-wordmark-accent);
+        font-weight: var(--font-weight-medium);
+    }
+}
+
+@supports (background-clip: text) {
+    .wordmark {
+        filter: blur(0.35px) drop-shadow(0.3px 0.45px 0.65px rgb(0 0 0 / 28%));
+
+        span {
+            background: var(--wordmark-ink) url("./wordmark-grain.png") 0 0 / 64px 32px;
+            background-clip: text;
+            color: transparent;
+        }
+    }
+}
+
+@media (forced-colors: active) {
+    .wordmark {
+        filter: none;
+
+        span {
+            background: none;
+            color: CanvasText;
+        }
+    }
+}

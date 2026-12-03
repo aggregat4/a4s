@@ -1,0 +1,70 @@
+/* Design values shared by the A4S applications (ROADMAP.md, "Shared look
+   and feel"). Applications add their own values in their own :root block. */
+:root {
+    /* Type */
+    --font-family-base: "Inter", sans-serif;
+    --font-size-xs: 10px;
+    --font-size-sm: 13px;
+    --font-size-md: 14px;
+    --font-size-base: 16px;
+    --font-size-lg: 20px;
+    --font-size-xl: 22px;
+    --font-size-2xl: 24px;
+    --font-size-3xl: 28px;
+    --font-weight-medium: 500;
+    --font-weight-bold: 600;
+
+    /* Colors */
+    --color-background: #f5f5f5;
+    --color-surface: #fff;
+    --color-surface-muted: #f0f0f0;
+    --color-sidebar: #e7e7e7;
+    --color-sidebar-mobile: #dedede;
+    --color-text: #333;
+    --color-muted: #626262;
+    --color-border: #949494;
+    --color-border-strong: #4d4d4d;
+    --color-highlight: #ffec99;
+    --color-accent: #1c7ed6;
+    --color-danger: #c92a2a;
+    --color-wordmark-accent: #2b669d;
+    --color-shadow: #000;
+    --color-dialog-backdrop: color-mix(in srgb, var(--color-shadow) 30%, transparent);
+    --color-panel-backdrop: color-mix(in srgb, var(--color-shadow) 35%, transparent);
+
+    /* Disabled controls: dimmed but still about 3:1 against their fill. */
+    --color-disabled-text: #8a8a8a;
+
+    /* Focus rings: solid on controls, softer on fields. */
+    --focus-outline: 2px solid var(--color-border-strong);
+    --focus-outline-offset: 2px;
+    --field-focus-outline: 2px solid color-mix(in srgb, var(--color-border-strong) 60%, transparent);
+    --field-focus-outline-offset: 2px;
+
+    /* Shadows */
+    --shadow-toolbar: 0 -6px 12px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+    --shadow-header: 0 6px 12px color-mix(in srgb, var(--color-shadow) 12%, transparent);
+    --shadow-panel: 0 10px 24px color-mix(in srgb, var(--color-shadow) 22%, transparent);
+    --shadow-dialog: 0 24px 48px color-mix(in srgb, var(--color-shadow) 20%, transparent);
+
+    /* Spacing and sizes */
+    --space-xs: 6px;
+    --space-sm: 8px;
+    --space-md: 12px;
+    --space-lg: 16px;
+    --space-xl: 20px;
+    --radius-xs: 2px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-pill: 999px;
+    --icon-size-sm: 16px;
+    --icon-size-md: 18px;
+    --icon-size-lg: 20px;
+    --icon-size-xl: 24px;
+    --touch-target: 44px;
+    --control-height: 34px;
+
+    /* Motion */
+    --transition-fast: 0.2s ease;
+}

@@ -11,17 +11,19 @@ colors, type, spacing, buttons, form controls, dialogs and interaction rules
 (controls always visible, no toast notifications) — without forcing the same
 layouts or components on applications with different needs.
 
-Current state: each application defines its own design values under its own
-names. Tasklists has the most complete set; RSSGrid, OpenID Provider and
-Comments each use different colors and type. None has a dark mode.
+Current state: `web/styles` holds the shared design values, element
+defaults, button looks and the wordmark, and Tasklists uses them; Notes will
+too. RSSGrid, OpenID Provider and Comments still use their own colors and
+type. None has a dark mode.
 
 Approach:
 
 - **Tasklists is the reference look.** New applications start from it; Notes
   is the first (`apps/notes/specs/notes-spec.md` §9).
 - **Extract on real reuse.** The values and styles Notes and Tasklists both
-  use move into `web/styles` when Notes is built, and Tasklists switches to
-  them in the same change. `web/styles` is plain CSS, so server-rendered
+  use moved into `web/styles` when Notes was started, and Tasklists switched
+  to them in the same change. Applications import the files and bundle them
+  into their own stylesheet. `web/styles` is plain CSS, so server-rendered
   applications can use it without Lit or client-side JavaScript; behaviour
   that is worth sharing goes into `web/ui` later.
 - **Migrate the others when they are being changed anyway.** OpenID Provider
