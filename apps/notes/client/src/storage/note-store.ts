@@ -259,6 +259,14 @@ export class NoteStore {
     return request(this.db.transaction(META).objectStore(META).get(key) as IDBRequest<T | undefined>);
   }
 
+  /** The meta entries whose keys start with `prefix`, keyed without it. */
+  async metaEntries<T>(prefix: string): Promise<Map<string, T>> {
+    const store = this.db.transaction(META).objectStore(META);
+    const range = IDBKeyRange.bound(prefix, prefix + "\uffff");
+    const [keys, values] = await Promise.all([request(store.getAllKeys(range)), request(store.getAll(range) as IDBRequest<T[]>)]);
+    return new Map(keys.map((k, i) => [String(k).slice(prefix.length), values[i]]));
+  }
+
   async setMeta(key: string, value: unknown): Promise<void> {
     const tx = this.db.transaction(META, "readwrite");
     tx.objectStore(META).put(value, key);

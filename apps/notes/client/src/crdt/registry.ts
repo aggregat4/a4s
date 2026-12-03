@@ -18,7 +18,7 @@ export type Metadata = {
 /** [lamport, actorId]; [0, ""] means never written. */
 export type Stamp = [number, string];
 
-export type Register<T> = { value: T; stamp: Stamp };
+type Register<T> = { value: T; stamp: Stamp };
 
 type OpBase = { actorId: string; lamport: number; noteId: string };
 

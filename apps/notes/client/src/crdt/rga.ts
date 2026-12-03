@@ -8,7 +8,7 @@ export type ElementId = { actorId: string; sequence: number };
 
 export const ROOT_ID: ElementId = { actorId: "", sequence: 0 };
 
-export function isRoot(id: ElementId): boolean {
+function isRoot(id: ElementId): boolean {
   return id.actorId === "" && id.sequence === 0;
 }
 
@@ -31,6 +31,7 @@ export type DeleteOperation = {
 
 export type Operation = InsertOperation | DeleteOperation;
 
+/** @internal Exported for its unit tests. The id an operation is known by: "actor:sequence". */
 export function operationId(op: Operation): string {
   return op.type === "insert" ? `${op.actorId}:${op.sequenceStart}` : `${op.actorId}:${op.sequence}`;
 }
@@ -44,7 +45,7 @@ export type Element = {
 };
 
 /** [actor, sequence, afterActor, afterSequence, text, lamport, lamportStep, deleted] */
-export type Run = [number, number, number, number, string, number, number, 0 | 1];
+type Run = [number, number, number, number, string, number, number, 0 | 1];
 
 export type RgaState = {
   format: 1;

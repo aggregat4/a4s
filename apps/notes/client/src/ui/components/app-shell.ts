@@ -1,0 +1,370 @@
+import { html, nothing, render, type TemplateResult } from "lit";
+import type { NotesModel } from "../../app/notes-model.js";
+import type { Session } from "../../app/session.js";
+import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
+import { matchRanges } from "../../domain/search.js";
+import type { NoteRow, NoteStore } from "../../storage/note-store.js";
+import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
+import "./capture-dialog.js";
+import type { CaptureDialogElement } from "./capture-dialog.js";
+import "./note-pane.js";
+import type { NotePaneElement } from "./note-pane.js";
+
+type Scope = "all" | "inbox";
+type OrderChoice = "auto" | Order;
+
+/** The list shows this many notes, and more on request, so typing stays fast. */
+const PAGE = 200;
+
+export type AppSetup = { session: Session; store: NoteStore; model: NotesModel; device: string };
+
+/**
+ * The Notes app (notes-spec §9): a top bar with search and New note, a
+ * sidebar with Inbox and All notes, the list of notes, and the open note.
+ * Narrow windows show the list or the note, one at a time.
+ */
+export class NotesAppElement extends HTMLElement {
+  private app!: AppSetup;
+  private scope: Scope = "all";
+  private query = "";
+  private order: OrderChoice = "auto";
+  private selected: string | null = null;
+  private view: "list" | "note" = "list";
+  private limit = PAGE;
+  private shown: string[] = [];
+  private renderQueued = false;
+
+  setup(app: AppSetup): void {
+    this.app = app;
+  }
+
+  connectedCallback(): void {
+    this.classList.add("notes-app");
+    this.renderView();
+    // The pane and the capture sheet are in the page now.
+    this.pane.setup(this.app.session, this.app.model);
+    this.capture.setup({
+      session: this.app.session,
+      store: this.app.store,
+      device: this.app.device,
+      // notes-spec §4.3: where capture was started.
+      context: () => (this.query.trim() !== "" ? "search" : this.scope),
+      onCreated: (row) => this.created(row),
+    });
+    this.renderView();
+    this.app.model.subscribe(() => this.queueRender());
+    this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
+    this.addEventListener("back", () => this.setView("list"));
+    document.addEventListener("keydown", (e) => this.shortcut(e));
+    // Saves are batched; these save at once (notes-spec §5.3).
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void this.pane.flush();
+      else void this.catchUp();
+    });
+    window.addEventListener("pagehide", () => void this.pane.flush());
+    window.addEventListener("focus", () => void this.catchUp());
+  }
+
+  /** Another tab saved these notes. */
+  async othersSaved(noteIds: string[]): Promise<void> {
+    await this.app.model.reloadRows(noteIds);
+    if (this.pane.noteId && noteIds.includes(this.pane.noteId)) await this.pane.refresh();
+  }
+
+  /** Takes in what other tabs saved, in case their messages were missed. */
+  private async catchUp(): Promise<void> {
+    await this.app.model.reload();
+    await this.pane.refresh();
+  }
+
+  private get pane(): NotePaneElement {
+    return this.querySelector("a4-note-pane")!;
+  }
+
+  private get capture(): CaptureDialogElement {
+    return this.querySelector("a4-capture-dialog")!;
+  }
+
+  private get searchField(): HTMLInputElement {
+    return this.querySelector<HTMLInputElement>(".search-field")!;
+  }
+
+  private queueRender(): void {
+    if (this.renderQueued) return;
+    this.renderQueued = true;
+    queueMicrotask(() => {
+      this.renderQueued = false;
+      this.renderView();
+    });
+  }
+
+  private setScope(scope: Scope): void {
+    this.scope = scope;
+    if (scope === "inbox") this.query = "";
+    this.limit = PAGE;
+    this.setView("list");
+    this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
+  }
+
+  private search(query: string): void {
+    this.query = query;
+    // Searching covers all notes; the Inbox is for sorting (notes-spec §6).
+    if (query.trim() !== "") this.scope = "all";
+    this.limit = PAGE;
+    this.setView("list");
+    this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
+  }
+
+  private setView(view: "list" | "note"): void {
+    this.view = view;
+    this.renderView();
+  }
+
+  private select(noteId: string, open: boolean): void {
+    this.selected = noteId;
+    if (open) this.view = "note";
+    this.renderView();
+    this.querySelector(`[data-note-id="${CSS.escape(noteId)}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  private move(by: number): void {
+    if (this.shown.length === 0) return;
+    const at = this.selected ? this.shown.indexOf(this.selected) : -1;
+    const next = at === -1 ? 0 : Math.max(0, Math.min(this.shown.length - 1, at + by));
+    this.select(this.shown[next], false);
+  }
+
+  private created(row: NoteRow): void {
+    if (this.scope === "inbox" && !inInbox(row)) this.scope = "all";
+    this.query = "";
+    this.select(row.noteId, true);
+  }
+
+  private shortcut(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement;
+    const typing = target.closest("input, textarea, select, [contenteditable]") !== null || this.capture.isOpen;
+    if (typing) {
+      if (target === this.searchField) this.searchKey(e);
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      this.searchField.focus();
+      this.searchField.select();
+    } else if (e.key === "n") {
+      e.preventDefault();
+      void this.capture.open();
+    } else if (e.key === "j") {
+      this.move(1);
+    } else if (e.key === "k") {
+      this.move(-1);
+    } else if (e.key === "Enter" && this.selected && target.closest("button, a") === null) {
+      e.preventDefault();
+      this.select(this.selected, true);
+      this.pane.focusEditor();
+    }
+  }
+
+  private searchKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      this.search("");
+      this.searchField.blur();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      this.move(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const id = this.selected && this.shown.includes(this.selected) ? this.selected : this.shown[0];
+      if (!id) return;
+      this.select(id, true);
+      this.pane.focusEditor();
+    }
+  }
+
+  private effectiveOrder(hasTerms: boolean): Order {
+    if (this.order !== "auto") return this.order;
+    if (hasTerms) return "relevance";
+    // The Inbox is worked oldest first (notes-spec §9).
+    return this.scope === "inbox" ? "oldest" : "newest";
+  }
+
+  private renderView(): void {
+    if (!this.app) return;
+    const { model } = this.app;
+    const q = parseQuery(this.query);
+    const order = this.effectiveOrder(q.terms.length > 0);
+    let listed = listNotes(model.rows(), model.index, q, { order, now: Date.now(), opened: model.opened() });
+    if (this.scope === "inbox") listed = listed.filter((l) => inInbox(l.row));
+    this.shown = listed.map((l) => l.row.noteId);
+    let inboxCount = 0;
+    for (const r of model.rows()) if (inInbox(r)) inboxCount++;
+    const scopeLabel = this.scope === "inbox" ? "Inbox" : "All notes";
+
+    render(
+      html`
+        <header class="topbar">
+          <form class="search" role="search" @submit=${(e: Event) => e.preventDefault()}>
+            <input
+              class="search-field"
+              type="search"
+              placeholder="Search notes"
+              aria-label="Search notes"
+              aria-keyshortcuts="/"
+              autocomplete="off"
+              .value=${this.query}
+              @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
+            />
+          </form>
+          <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => void this.capture.open()}>
+            New note <kbd>n</kbd>
+          </button>
+        </header>
+        <main class="panes" data-view=${this.view}>
+          <nav class="sidebar" aria-label="Notes">
+            <h1 class="wordmark"><span>Notes</span></h1>
+            <ul class="collections">
+              ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
+            </ul>
+          </nav>
+          <section class="list-pane" aria-label=${scopeLabel}>
+            <div class="list-head">
+              <h2>${scopeLabel}</h2>
+              <span class="list-count">${listed.length} ${listed.length === 1 ? "note" : "notes"}</span>
+              <select aria-label="Order" .value=${this.order} @change=${(e: Event) => this.changeOrder(e)}>
+                <option value="auto">${q.terms.length > 0 ? "Best match" : this.scope === "inbox" ? "Oldest first" : "Newest first"} (default)</option>
+                <option value="relevance">Best match</option>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="edited">Recently edited</option>
+              </select>
+            </div>
+            <div class="list-scroll">${this.list(listed, order, q.terms)}</div>
+          </section>
+          <section class="note-section" aria-label="Open note">
+            <a4-note-pane></a4-note-pane>
+          </section>
+        </main>
+        <nav class="bottombar" aria-label="Sections">
+          <button type="button" aria-current=${this.scope === "all" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("all")}>
+            Notes
+          </button>
+          <button type="button" aria-current=${this.scope === "inbox" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("inbox")}>
+            Inbox <span class="badge">${inboxCount}</span>
+          </button>
+          <button type="button" class="primary capture-button" aria-label="New note" @click=${() => void this.capture.open()}>＋</button>
+        </nav>
+        <a4-capture-dialog></a4-capture-dialog>
+      `,
+      this,
+    );
+    void this.pane.show(this.selected, q.terms);
+  }
+
+  private countAll(): number {
+    let n = 0;
+    for (const r of this.app.model.rows()) if (r.metadata !== null && !r.trashed) n++;
+    return n;
+  }
+
+  private changeOrder(e: Event): void {
+    this.order = (e.target as HTMLSelectElement).value as OrderChoice;
+    this.renderView();
+  }
+
+  private collection(scope: Scope, label: string, count: number): TemplateResult {
+    return html`<li>
+      <button type="button" class="collection" aria-current=${this.scope === scope ? "page" : "false"} @click=${() => this.setScope(scope)}>
+        <span>${label}</span><span class="count">${count}</span>
+      </button>
+    </li>`;
+  }
+
+  private list(listed: Listed[], order: Order, terms: string[]): TemplateResult {
+    if (listed.length === 0) {
+      const empty =
+        this.query.trim() !== ""
+          ? "No notes match."
+          : this.scope === "inbox"
+            ? "The Inbox is empty."
+            : "No notes yet. Press New note to write one.";
+      return html`<p class="list-empty">${empty}</p>`;
+    }
+    const page = listed.slice(0, this.limit);
+    const more =
+      listed.length > page.length
+        ? html`<button type="button" class="show-more" @click=${() => this.showMore()}>Show ${Math.min(PAGE, listed.length - page.length)} more</button>`
+        : nothing;
+    if (order !== "newest" && order !== "oldest") {
+      return html`<ol class="note-list">${page.map((l) => this.card(l.row, terms, false))}</ol>${more}`;
+    }
+    // Grouped by month and day of the note date, in the zone it was captured in.
+    const months: { label: string; days: { label: string; rows: NoteRow[] }[] }[] = [];
+    let lastMonth = "";
+    let lastDay = "";
+    for (const { row } of page) {
+      const date = noteDate(row);
+      const day = dayOf(date);
+      if (day.slice(0, 7) !== lastMonth) {
+        lastMonth = day.slice(0, 7);
+        months.push({ label: monthLabel(date), days: [] });
+        lastDay = "";
+      }
+      const days = months[months.length - 1].days;
+      if (day !== lastDay) {
+        lastDay = day;
+        days.push({ label: dayLabel(date), rows: [] });
+      }
+      days[days.length - 1].rows.push(row);
+    }
+    return html`${months.map(
+        (m) => html`<section class="month" aria-label=${m.label}>
+          <h3 class="month-head">${m.label}</h3>
+          ${m.days.map(
+            (d) => html`<h4 class="day-head">${d.label}</h4>
+              <ol class="note-list">${d.rows.map((r) => this.card(r, terms, true))}</ol>`,
+          )}
+        </section>`,
+      )}${more}`;
+  }
+
+  private showMore(): void {
+    this.limit += PAGE;
+    this.renderView();
+  }
+
+  private card(row: NoteRow, terms: string[], timeOnly: boolean): TemplateResult {
+    const date = noteDate(row);
+    const text = snippet(row.text, terms);
+    return html`<li>
+      <button
+        type="button"
+        class="note-card"
+        data-note-id=${row.noteId}
+        aria-current=${this.selected === row.noteId ? "true" : "false"}
+        @click=${() => this.select(row.noteId, true)}
+      >
+        <span class="card-title">${highlight(row.title || "Untitled", terms)}</span>
+        <time class="card-date" datetime=${date}>${timeOnly ? timeLabel(date) : dateLabel(date)}</time>
+        ${text ? html`<span class="card-snippet">${highlight(text, terms)}</span>` : nothing}
+        ${row.tags.length > 0 ? html`<span class="card-tags">${row.tags.map((t) => html`<span class="tag">#${t}</span>`)}</span>` : nothing}
+      </button>
+    </li>`;
+  }
+}
+
+/** Text with the words matching the search marked. */
+function highlight(text: string, terms: string[]): TemplateResult | string {
+  const ranges = matchRanges(text, terms);
+  if (ranges.length === 0) return text;
+  const parts: (string | TemplateResult)[] = [];
+  let at = 0;
+  for (const [from, to] of ranges) {
+    parts.push(text.slice(at, from), html`<mark>${text.slice(from, to)}</mark>`);
+    at = to;
+  }
+  parts.push(text.slice(at));
+  return html`${parts}`;
+}
+
+customElements.define("a4-notes-app", NotesAppElement);

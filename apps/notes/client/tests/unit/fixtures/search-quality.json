@@ -1,0 +1,23 @@
+{
+  "description": "Searches over the made-up notes in sample-notes.json, each with the note that must rank first (notes-spec §14). A change that moves an expected note out of first place fails the test, so ranking changes are deliberate.",
+  "searches": [
+    { "query": "hetzner", "first": "n14" },
+    { "query": "hetz", "first": "n14" },
+    { "query": "hetzner server", "first": "n14" },
+    { "query": "grosse", "first": "n10" },
+    { "query": "größe", "first": "n10" },
+    { "query": "regale keller", "first": "n10" },
+    { "query": "sourdough", "first": "n05" },
+    { "query": "sourd", "first": "n05" },
+    { "query": "negroni", "first": "n16" },
+    { "query": "caddy", "first": "n01" },
+    { "query": "certbot", "first": "n01" },
+    { "query": "kink", "first": "n00" },
+    { "query": "lisbon", "first": "n17" },
+    { "query": "restic", "first": "n29" },
+    { "query": "tomatoes", "first": "n19" },
+    { "query": "elden", "first": "n11" },
+    { "query": "git undo", "first": "n24" },
+    { "query": "standing desk", "first": "n27" }
+  ]
+}

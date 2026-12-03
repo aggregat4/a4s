@@ -10,16 +10,19 @@ import { localTimestamp } from "../shared/time.js";
 import type { NoteRow, NoteStore } from "../storage/note-store.js";
 
 /** How long typing may go unsaved before a save starts (notes-spec §5.3). */
-export const SAVE_DELAY_MS = 300;
+const SAVE_DELAY_MS = 300;
 
 export type SaveStatus = "saved" | "unsaved" | "failed";
 
-/** Tells other tabs which notes changed; see TabChannel. */
-export type ChangeAnnouncer = (noteIds: string[]) => void;
+/**
+ * Called with the rows a save changed, once it has committed: the tab
+ * updates its own lists and tells the other tabs (see TabChannel).
+ */
+export type SavedListener = (rows: NoteRow[]) => void;
 
 export type SessionOptions = {
   now?: () => Date;
-  announce?: ChangeAnnouncer;
+  onSaved?: SavedListener;
   /** Defaults to SAVE_DELAY_MS; tests use 0 to save on the next turn. */
   saveDelayMs?: number;
 };
@@ -30,7 +33,7 @@ export class Session {
   // session's deletes, so a note opened again continues from here.
   private readonly nextSequences = new Map<string, number>();
   readonly now: () => Date;
-  readonly announce: ChangeAnnouncer;
+  readonly onSaved: SavedListener;
   readonly saveDelayMs: number;
 
   constructor(
@@ -38,7 +41,7 @@ export class Session {
     options: SessionOptions = {},
   ) {
     this.now = options.now ?? (() => new Date());
-    this.announce = options.announce ?? (() => undefined);
+    this.onSaved = options.onSaved ?? (() => undefined);
     this.saveDelayMs = options.saveDelayMs ?? SAVE_DELAY_MS;
   }
 
@@ -75,14 +78,14 @@ export class Session {
       removeDraft: draftId,
     });
     this.rememberSequence(noteId, doc.nextSequenceNumber());
-    this.announce([noteId]);
+    this.onSaved(rows);
     return rows.find((r) => r.noteId === noteId)!;
   }
 
   /** Saves registry changes, such as moving a note to Trash. */
   async changeRegistry(ops: LocalRegistryOperation[]): Promise<NoteRow[]> {
     const { rows } = await this.store.saveLocal({ actorId: this.actorId, registry: ops, wallTime: this.wallTime() });
-    this.announce(rows.map((r) => r.noteId));
+    this.onSaved(rows);
     return rows;
   }
 }
@@ -179,8 +182,9 @@ export class OpenNote {
   private async saveQueued(): Promise<void> {
     if (this.queued.length === 0) return;
     const batch = this.queued.slice();
+    let saved: { rows: NoteRow[] };
     try {
-      await this.session.store.saveLocal({
+      saved = await this.session.store.saveLocal({
         actorId: this.session.actorId,
         notes: [{ noteId: this.noteId, ops: batch }],
         wallTime: this.session.wallTime(),
@@ -191,7 +195,7 @@ export class OpenNote {
     }
     this.queued.splice(0, batch.length);
     this.setStatus(this.queued.length === 0 ? "saved" : "unsaved");
-    this.session.announce([this.noteId]);
+    this.session.onSaved(saved.rows);
   }
 
   private setStatus(s: SaveStatus): void {

@@ -18,19 +18,40 @@ function isSpace(c: string | undefined): boolean {
   return c !== undefined && SPACE.test(c);
 }
 
+/** One inline tag in a text: its normalized value and its code point range, "#" included. */
+export type TagOccurrence = { tag: string; start: number; end: number };
+
 export function derive(text: string): Derived {
-  const lines = text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+  const lines = splitLines(text);
   const tags: string[] = [];
   const seen = new Set<string>();
-  for (const line of proseLines(lines)) {
-    for (const tag of lineTags(line)) {
-      if (!seen.has(tag)) {
-        seen.add(tag);
-        tags.push(tag);
-      }
+  for (const { tag } of tagOccurrences(text)) {
+    if (!seen.has(tag)) {
+      seen.add(tag);
+      tags.push(tag);
     }
   }
   return { title: title(lines), tags, wordCount: wordCount(text) };
+}
+
+/** Every inline tag of a text, in order, with code point offsets. */
+export function tagOccurrences(text: string): TagOccurrence[] {
+  const out: TagOccurrence[] = [];
+  let offset = 0;
+  // Raw lines keep a "\r" before the "\n", so offsets count it; the rules
+  // treat "\r" as whitespace, so the tags are the same.
+  for (const { line, prose } of proseLines(text.split("\n"))) {
+    if (prose !== null) {
+      for (const t of lineTags(prose)) out.push({ tag: t.tag, start: offset + t.start, end: offset + t.end });
+    }
+    offset += Array.from(line).length + 1;
+  }
+  return out;
+}
+
+/** Lines without their line break and a "\r" before it. */
+function splitLines(text: string): string[] {
+  return text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
 }
 
 function title(lines: string[]): string {
@@ -61,23 +82,28 @@ function trimSpace(s: string): string {
   return chars.slice(start, end).join("");
 }
 
-/** Lines outside fenced code blocks, with code spans blanked. */
-function proseLines(lines: string[]): string[] {
-  const out: string[] = [];
+/**
+ * Every line with its prose: the line with code spans blanked, or null inside
+ * and on the fences of fenced code blocks.
+ */
+function proseLines(lines: string[]): { line: string; prose: string | null }[] {
+  const out: { line: string; prose: string | null }[] = [];
   let fence = "";
   let fenceLen = 0;
   for (const line of lines) {
     const marker = fenceMarker(line);
     if (fence !== "") {
       if (marker && marker.ch === fence && marker.n >= fenceLen && trimSpace(marker.info) === "") fence = "";
+      out.push({ line, prose: null });
       continue;
     }
     if (marker && (marker.ch === "~" || !marker.info.includes("`"))) {
       fence = marker.ch;
       fenceLen = marker.n;
+      out.push({ line, prose: null });
       continue;
     }
-    out.push(blankCodeSpans(line));
+    out.push({ line, prose: blankCodeSpans(line) });
   }
   return out;
 }
@@ -128,9 +154,9 @@ function blankCodeSpans(line: string): string {
   return chars.join("");
 }
 
-function lineTags(line: string): string[] {
+function lineTags(line: string): TagOccurrence[] {
   const chars = Array.from(line);
-  const tags: string[] = [];
+  const tags: TagOccurrence[] = [];
   for (let i = 0; i < chars.length; i++) {
     if (chars[i] !== "#" || (i > 0 && !isSpace(chars[i - 1]))) continue;
     if (i + 1 >= chars.length || !LETTER.test(chars[i + 1])) continue;
@@ -140,9 +166,10 @@ function lineTags(line: string): string[] {
       .slice(i + 1, j)
       .join("")
       .replace(/\/+$/, "");
+    const start = i;
     i = j - 1;
     if (isHexColour(tag)) continue;
-    tags.push(normalizeTag(tag));
+    tags.push({ tag: normalizeTag(tag), start, end: start + 1 + Array.from(tag).length });
   }
   return tags;
 }

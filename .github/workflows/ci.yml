@@ -70,6 +70,8 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --filter a4-notes exec playwright install --with-deps --only-shell chromium
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

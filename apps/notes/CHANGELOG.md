@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to A4 Notes are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Release notes for a tag are taken from the matching version section, so the
+`Unreleased` section is renamed to the release version when a release is cut.
+
+## [Unreleased]
+
+### Added
+
+- Notes, a notes app that keeps its notes on the device. Write a note in the
+  capture sheet (`n`, or ＋ on a phone): it records when, where and on which
+  device it was written, and a note without tags goes to the Inbox. An
+  unsaved capture is kept as a draft, also across restarts.
+- The list of notes is grouped by month and day, in the time zone each note
+  was written in, newest or oldest first, or by when it was last edited.
+- Search as you type over titles, tags and text, with or without accents
+  (`grosse` finds Größe), with `#tag`, `after:`, `before:` and `is:untagged`
+  filters. Matches are marked in the list and in the open note.
+- The open note is always editable Markdown, styled to read well. Tags are
+  written in the text (`#house/garden`) and can also be added and removed
+  below the note. Enter continues a list. Links open with Ctrl- or Cmd-click,
+  or with the Open link control when the cursor is in one.
+- The app says when an edit is saved, and only once it is. Notes open in
+  several tabs at once stay in step, and no tab's edit is lost.

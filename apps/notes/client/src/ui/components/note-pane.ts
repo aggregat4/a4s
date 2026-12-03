@@ -1,0 +1,227 @@
+import { html, nothing, render } from "lit";
+import type { NotesModel } from "../../app/notes-model.js";
+import type { OpenNote, SaveStatus, Session } from "../../app/session.js";
+import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
+import { NoteEditor } from "../editor/note-editor.js";
+import { contextLabel, dateTimeLabel } from "../format.js";
+
+/** Notes larger than this get a visible warning (notes-spec §5.5). */
+const LARGE_NOTE_BYTES = 256 * 1024;
+/** How long to wait before saving again after a save failed. */
+const RETRY_MS = 3000;
+
+const STATUS: Record<SaveStatus, string> = {
+  saved: "Saved",
+  unsaved: "Saving…",
+  failed: "Not saved yet. Trying again…",
+};
+
+/**
+ * The open note: the editor, its save status, and a footer with the note's
+ * tags and capture metadata. Edits go to the session's OpenNote, which saves
+ * them; the status says "Saved" only once a save has committed.
+ */
+export class NotePaneElement extends HTMLElement {
+  private session!: Session;
+  private model!: NotesModel;
+  private note: OpenNote | null = null;
+  private editor: NoteEditor | null = null;
+  private status: SaveStatus | null = null;
+  private link: string | null = null;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private unsubscribe: (() => void) | null = null;
+  // Opening is asynchronous; only the latest request may show its note.
+  private opening = 0;
+  /** Focus asked for while the note was still opening. */
+  private focusWanted: "start" | "end" | null = null;
+
+  /** Called once, after the element is in the page. */
+  setup(session: Session, model: NotesModel): void {
+    this.session = session;
+    this.model = model;
+    this.classList.add("note-pane");
+    this.unsubscribe = model.subscribe((ids) => {
+      if (this.note && ids.includes(this.note.noteId)) this.renderView();
+    });
+    this.renderView();
+  }
+
+  disconnectedCallback(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+  }
+
+  get noteId(): string | null {
+    return this.note?.noteId ?? null;
+  }
+
+  /** Shows a note, or none. Edits to the note shown before are saved first. */
+  async show(noteId: string | null, terms: string[]): Promise<void> {
+    if (noteId === this.noteId) {
+      this.editor?.setTerms(terms);
+      return;
+    }
+    const request = ++this.opening;
+    await this.close();
+    if (noteId === null) {
+      this.focusWanted = null;
+      this.renderView();
+      return;
+    }
+    const note = await this.session.openNote(noteId);
+    if (request !== this.opening) return;
+    this.note = note;
+    this.status = null;
+    note.onStatus((s) => this.statusChanged(note, s));
+    this.renderView();
+    this.editor = new NoteEditor(this.querySelector<HTMLElement>(".note-editor")!, {
+      text: note.text(),
+      terms,
+      onEdit: (edits) => {
+        try {
+          for (const e of edits) note.replace(e.from, e.to, e.insert);
+        } catch (err) {
+          // The editor and the note disagree, which is a bug: show the note.
+          console.error(err);
+          this.editor?.setText(note.text());
+        }
+      },
+      onLink: (url) => {
+        if (url === this.link) return;
+        this.link = url;
+        this.renderView();
+      },
+      onBlur: () => void this.flush(),
+    });
+    if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
+    void this.model.markOpened(noteId, Date.now());
+  }
+
+  /** Focuses the editor, now or as soon as the note being opened is shown. */
+  focusEditor(atEnd = false): void {
+    if (!this.editor) {
+      this.focusWanted = atEnd ? "end" : "start";
+      return;
+    }
+    this.focusWanted = null;
+    if (atEnd) this.editor.focusEnd();
+    else this.editor.focus();
+  }
+
+  /** Saves unsaved edits now. */
+  flush(): Promise<void> {
+    return this.note?.flush().catch(() => undefined) ?? Promise.resolve();
+  }
+
+  /** Merges what other tabs saved to the open note. */
+  async refresh(): Promise<void> {
+    const note = this.note;
+    if (!note || !(await note.refresh())) return;
+    if (note === this.note) this.editor?.setText(note.text());
+  }
+
+  private async close(): Promise<void> {
+    clearTimeout(this.retry);
+    const note = this.note;
+    this.editor?.destroy();
+    this.editor = null;
+    this.note = null;
+    this.link = null;
+    if (note) await note.flush().catch(() => undefined);
+  }
+
+  private statusChanged(note: OpenNote, s: SaveStatus): void {
+    if (note !== this.note) return;
+    this.status = s;
+    clearTimeout(this.retry);
+    if (s === "failed") this.retry = setTimeout(() => void this.flush(), RETRY_MS);
+    this.renderView();
+  }
+
+  private addTag(event: SubmitEvent): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const input = form.elements.namedItem("tag") as HTMLInputElement;
+    const tag = cleanTag(input.value);
+    if (!tag || !this.editor) {
+      input.setCustomValidity(input.value.trim() === "" ? "" : "Tags start with a letter and have no spaces.");
+      input.reportValidity();
+      return;
+    }
+    const edit = addTagEdit(this.editor.text(), tag);
+    if (edit) this.editor.edit([edit]);
+    input.value = "";
+    void this.flush();
+  }
+
+  private removeTag(tag: string): void {
+    if (!this.editor) return;
+    this.editor.edit(removeTagEdits(this.editor.text(), tag));
+    void this.flush();
+  }
+
+  private searchTag(tag: string): void {
+    this.dispatchEvent(new CustomEvent("search-tag", { detail: tag, bubbles: true }));
+  }
+
+  private renderView(): void {
+    const row = this.note ? this.model.row(this.note.noteId) : undefined;
+    const meta = row?.metadata;
+    const large = row !== undefined && row.text.length * 3 > LARGE_NOTE_BYTES && new TextEncoder().encode(row.text).length > LARGE_NOTE_BYTES;
+    render(
+      html`
+        <div class="empty-note" ?hidden=${this.note !== null}>
+          <p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>
+        </div>
+        <article class="note" ?hidden=${this.note === null} aria-label="Note">
+          <div class="note-bar">
+            <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
+            <p class="save-status" role="status" data-status=${this.status ?? "none"}>${this.status ? STATUS[this.status] : ""}</p>
+            ${this.link
+              ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
+              : nothing}
+          </div>
+          ${large ? html`<p class="large-note">This note is larger than 256 KB, so editing it may be slow.</p>` : nothing}
+          <div class="note-editor"></div>
+          <footer class="note-foot">
+            <ul class="note-tags" aria-label="Tags">
+              ${(row?.tags ?? []).map(
+                (t) => html`<li class="tag-chip">
+                  <button type="button" class="tag-link" @click=${() => this.searchTag(t)}>#${t}</button
+                  ><button type="button" class="tag-remove" aria-label=${`Remove tag ${t}`} @click=${() => this.removeTag(t)}>×</button>
+                </li>`,
+              )}
+              <li>
+                <form class="tag-add" @submit=${(e: SubmitEvent) => this.addTag(e)}>
+                  <input
+                    name="tag"
+                    placeholder="Add tag"
+                    aria-label="Add tag"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    @input=${(e: Event) => (e.target as HTMLInputElement).setCustomValidity("")}
+                  />
+                </form>
+              </li>
+            </ul>
+            ${meta
+              ? html`<dl class="note-meta">
+                  <div><dt>Created</dt><dd>${dateTimeLabel(meta.createdAt)}</dd></div>
+                  ${row!.modifiedAt !== meta.createdAt
+                    ? html`<div><dt>Edited</dt><dd>${dateTimeLabel(row!.modifiedAt)}</dd></div>`
+                    : nothing}
+                  <div><dt>Time zone</dt><dd>${meta.timeZone}</dd></div>
+                  <div><dt>Device</dt><dd>${meta.device}</dd></div>
+                  ${meta.context ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>` : nothing}
+                  <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>
+                </dl>`
+              : nothing}
+          </footer>
+        </article>
+      `,
+      this,
+    );
+  }
+}
+
+customElements.define("a4-note-pane", NotePaneElement);

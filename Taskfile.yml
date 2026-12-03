@@ -110,6 +110,7 @@ tasks:
     cmds:
       - pnpm --dir apps/notes/client run build
       - pnpm --dir apps/notes/client run test:unit:built
+      - pnpm --dir apps/notes/client run test:e2e:built
   check:
     desc: Alias for the full CI task
     cmds:

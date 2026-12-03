@@ -1,0 +1,152 @@
+[
+  {
+    "id": "n00",
+    "createdAt": "2026-11-24T08:12:00+01:00",
+    "text": "# Buy a garden hose\n\nThe old one cracked at the tap. Look for 25 m, kink-resistant.\n\n#house/garden"
+  },
+  {
+    "id": "n01",
+    "createdAt": "2026-11-23T21:40:00+01:00",
+    "text": "# Caddy reverse proxy for the new services\n\n- one site block per service\n- `reverse_proxy localhost:8080`\n- certificates are automatic, no certbot needed\n\n```\nnotes.example.org {\n  reverse_proxy localhost:8094\n}\n```\n\n#sysadmin/servers"
+  },
+  {
+    "id": "n02",
+    "createdAt": "2026-11-22T19:05:00+01:00",
+    "text": "# Watchlist\n\n1. Slow Horses, season 4\n2. Andor, rewatch before season 2\n3. The Bear\n\n#movies-and-tv"
+  },
+  {
+    "id": "n03",
+    "createdAt": "2026-11-20T12:30:00+01:00",
+    "text": "Call the dentist about the follow-up appointment"
+  },
+  {
+    "id": "n04",
+    "createdAt": "2026-11-18T07:55:00+01:00",
+    "text": "Idea: a tiny CLI that prints the week's calendar in the terminal"
+  },
+  {
+    "id": "n05",
+    "createdAt": "2026-11-15T16:20:00+01:00",
+    "text": "# Sourdough, 75% hydration\n\n- 500 g flour, 375 g water, 100 g starter, 10 g salt\n- autolyse 1 h, then four stretch-and-folds\n- cold retard overnight, bake 250 °C covered 20 min, uncovered 25 min\n\n#recipes/bread"
+  },
+  {
+    "id": "n06",
+    "createdAt": "2026-11-12T09:10:00+01:00",
+    "text": "# Notes app: inbox triage\n\nTag suggestions come from similar notes. Keys 1–5 apply a suggestion.\nOpen question: should skipped notes come back last?\n\n#projects/notes"
+  },
+  {
+    "id": "n07",
+    "createdAt": "2026-11-08T22:45:00+01:00",
+    "text": "# Move Steam and Rust caches to /data\n\nKeep large generated files under `/data/dev-tmp`.\n\n```bash\nfindmnt -M /data -o TARGET,SOURCE,FSTYPE,OPTIONS\ndf -h /data\n```\n\n#sysadmin/linux"
+  },
+  {
+    "id": "n08",
+    "createdAt": "2026-11-02T18:00:00+01:00",
+    "text": "https://example.org/articles/local-first-software"
+  },
+  {
+    "id": "n09",
+    "createdAt": "2026-10-28T14:15:00+01:00",
+    "text": "# KDE panel colours\n\nThe theme uses #F0C674 for highlights and #C5C8C6 for text. Hex colours like\nthese are not tags.\n\n#sysadmin/kde"
+  },
+  {
+    "id": "n10",
+    "createdAt": "2026-10-21T20:30:00+02:00",
+    "text": "# Größe der Regale im Keller\n\nBreite 1,20 m, Tiefe 40 cm. Tags can use any letters: #haus/keller"
+  },
+  {
+    "id": "n11",
+    "createdAt": "2026-10-14T11:00:00+02:00",
+    "text": "# Elden Ring: build notes\n\n- Strength/faith, 40 vigor before NG+\n- **Don't** skip the Haligtree\n\n#games/elden-ring"
+  },
+  {
+    "id": "n12",
+    "createdAt": "2026-10-03T08:40:00+02:00",
+    "text": "# Running: interval plan\n\n> Easy week first, then 6 × 400 m.\n\n- [x] Tuesday easy 5 km\n- [ ] Thursday intervals\n- [ ] Sunday long run\n\n#exercise"
+  },
+  {
+    "id": "n13",
+    "createdAt": "2026-09-26T17:25:00+02:00",
+    "text": "# Blog idea: why I stopped using folders\n\nTags with hierarchy give the same tree, but a note can sit in two places.\n\n#blog-ideas"
+  },
+  {
+    "id": "n14",
+    "createdAt": "2026-09-19T10:05:00+02:00",
+    "text": "# Hetzner: new server checklist\n\n1. Debian, SSH key only\n2. ufw: 22, 80, 443\n3. unattended-upgrades\n4. restic backups to the storage box\n\n#sysadmin/servers #checklists"
+  },
+  {
+    "id": "n15",
+    "createdAt": "2026-09-07T13:50:00+02:00",
+    "text": "Ask about the parking permit renewal"
+  },
+  {
+    "id": "n16",
+    "createdAt": "2026-08-30T19:30:00+02:00",
+    "text": "# Negroni variations\n\n- Boulevardier: bourbon instead of gin\n- Negroni sbagliato: prosecco instead of gin\n\n#recipes/drinks"
+  },
+  {
+    "id": "n17",
+    "createdAt": "2026-08-14T09:00:00+02:00",
+    "text": "# Trip to Lisbon\n\n- Tram 28 early in the morning\n- Time Out Market for lunch\n- Day trip to Sintra\n\n#travel/2026"
+  },
+  {
+    "id": "n18",
+    "createdAt": "2026-07-22T21:10:00+02:00",
+    "text": "# Go: table-driven tests\n\nUse `t.Run(tc.name, ...)` so failures name the case. Keep the cases close to\nthe test.\n\n#programming/go"
+  },
+  {
+    "id": "n19",
+    "createdAt": "2026-07-03T07:30:00+02:00",
+    "text": "Remember: plant tomatoes earlier next year, mid April indoors"
+  },
+  {
+    "id": "n20",
+    "createdAt": "2026-06-18T16:45:00+02:00",
+    "text": "# RSS grid: ideas\n\n- mark all as read per column\n- keyboard navigation between columns\n\n#projects/rssgrid"
+  },
+  {
+    "id": "n21",
+    "createdAt": "2026-05-29T12:00:00+02:00",
+    "text": "# Book notes: The Pragmatic Programmer\n\n- Don't live with broken windows\n- Tracer bullets: get something working end to end early\n\n#reading"
+  },
+  {
+    "id": "n22",
+    "createdAt": "2026-04-11T10:20:00+02:00",
+    "text": "# Bathroom renovation quotes\n\n| Company | Price |\n|---|---|\n| A | 9,800 € |\n| B | 11,200 € |\n\n#house/renovation"
+  },
+  {
+    "id": "n23",
+    "createdAt": "2026-03-02T08:15:00+01:00",
+    "text": "Gift idea for Anna: a good chef's knife"
+  },
+  {
+    "id": "n24",
+    "createdAt": "2026-01-17T20:00:00+01:00",
+    "text": "# git: undo the last commit but keep the changes\n\n```bash\ngit reset --soft HEAD~1\n```\n\n#sysadmin/git #programming"
+  },
+  {
+    "id": "n25",
+    "createdAt": "2025-12-24T15:30:00+01:00",
+    "text": "# Christmas dinner plan\n\n- Starter: soup\n- Main: roast with root vegetables\n- Dessert: tiramisu\n\n#recipes"
+  },
+  {
+    "id": "n26",
+    "createdAt": "2025-11-05T09:45:00+01:00",
+    "text": "# Stable Diffusion settings that worked\n\nSampler DPM++ 2M, 30 steps, CFG 6.\n\n#ai/image"
+  },
+  {
+    "id": "n27",
+    "createdAt": "2025-09-12T18:20:00+02:00",
+    "text": "Look into a standing desk for the home office"
+  },
+  {
+    "id": "n28",
+    "createdAt": "2025-06-01T11:11:00+02:00",
+    "text": "# Journal: first day of summer break\n\nLong walk by the river, finished the book, cooked dinner outside.\n\n#journal"
+  },
+  {
+    "id": "n29",
+    "createdAt": "2025-02-14T08:00:00+01:00",
+    "text": "# Restic backup to the storage box\n\n```bash\nrestic -r sftp:storagebox:/backups backup /home --exclude-caches\n```\n\n#sysadmin/servers #sysadmin/backup"
+  }
+]
