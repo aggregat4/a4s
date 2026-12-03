@@ -535,6 +535,8 @@ and that no remaining device still holds, for example from a device that
 was lost or whose storage was cleared before it synced again. A note purged
 after the backup comes back on devices that still have it, as in §4.5.
 
+## 6. Search *(Decided)*
+
 - **Engine:** our own code, a small inverted index with BM25, not a library,
   so there is no dependency. On the real vault it ranked
   as well as MiniSearch and was faster: at 10,000 notes, 1.5 ms per keystroke
