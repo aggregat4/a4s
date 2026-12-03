@@ -101,14 +101,16 @@ TypeScript — module `client/src/crdt/registry.ts` with the same operations.
   "replicas": [{ "operations": [ <op>, ... ] }],
   "expected": {
     "notes": { "<noteId>": { "metadata": { … }, "noteDate": null, "filed": true, "trashed": false } },
-    "purged": ["<noteId>"]
+    "purged": ["<noteId>"],
+    "state": { <saved state> }
   }
 }
 ```
 
 For each replica, a fresh registry applies every op. Then the existing notes
-and the purged ids match `expected`, all replicas' saved states are
-identical, and saving, loading and saving again changes nothing.
+and the purged ids match `expected`, the saved state matches
+`expected.state` when present, all replicas' saved states are identical, and
+saving, loading and saving again changes nothing.
 
 Property tests in both languages deliver random creates and register writes
 from several sessions, each starting from the previous session's saved

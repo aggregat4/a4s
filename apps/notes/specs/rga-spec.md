@@ -30,7 +30,8 @@ the canonical order without deleted elements' values; deleted elements stay
 in the tree and may have children.
 
 **Sibling order.** Children of the same parent are ordered by `lamport`
-descending, then `actorId` descending (bytewise). `sequence` never takes
+descending, then `actorId` descending (bytewise; actor ids are ASCII, so
+UTF-16 comparison in TypeScript gives the same order). `sequence` never takes
 part. A local insert after the element at position P-1 therefore always
 lands directly after it, since it has the highest Lamport value among the
 anchor's children.
@@ -113,7 +114,8 @@ identifies an op.
   a run with step 0.
 - `deletedIds` holds the delete targets that are not elements (yet), as
   `[actor, sequence]`, sorted by actor id and then sequence.
-- `pending` holds the buffered inserts in arrival order.
+- `pending` holds the buffered inserts, sorted by actor id and then
+  `sequenceStart`, so replicas with the same ops save the same state.
 - There is no per-actor vector clock. A fresh actor starts at sequence 1;
   when a state is loaded for an actor that already has elements or pending
   inserts in it, `nextSequence` continues after its highest sequence.

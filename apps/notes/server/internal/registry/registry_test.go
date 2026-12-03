@@ -27,6 +27,7 @@ type fixtureFile struct {
 	Expected struct {
 		Notes  map[string]fixtureNote `json:"notes"`
 		Purged []string               `json:"purged"`
+		State  json.RawMessage        `json:"state"`
 	} `json:"expected"`
 }
 
@@ -86,6 +87,15 @@ func TestFixtures(t *testing.T) {
 					t.Errorf("replica %d purged = %s, want %s", i, got, want)
 				}
 				states = append(states, mustJSON(t, r.ExportState()))
+				if len(f.Expected.State) > 0 {
+					var want State
+					if err := json.Unmarshal(f.Expected.State, &want); err != nil {
+						t.Fatal(err)
+					}
+					if got, w := states[i], mustJSON(t, want); got != w {
+						t.Errorf("replica %d state:\n got %s\nwant %s", i, got, w)
+					}
+				}
 				assertRoundTrip(t, r)
 			}
 			for i, s := range states {

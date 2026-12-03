@@ -1,0 +1,16 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build the Notes client
+    cmds:
+      - pnpm --dir client run build
+  test:
+    desc: Run the Notes Go and client tests
+    cmds:
+      - go test -tags=fts5 ./server/...
+      - task: test:client
+  test:client:
+    desc: Build the client and run its tests
+    cmds:
+      - pnpm --dir client test

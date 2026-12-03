@@ -111,6 +111,9 @@ func (d *Document) ExportState() State {
 	if s.Pending == nil {
 		s.Pending = []Operation{}
 	}
+	slices.SortFunc(s.Pending, func(a, b Operation) int {
+		return cmp.Or(cmp.Compare(a.ActorID, b.ActorID), cmp.Compare(a.SequenceStart, b.SequenceStart))
+	})
 	index := map[string]int{}
 	actor := func(id string) int {
 		i, ok := index[id]

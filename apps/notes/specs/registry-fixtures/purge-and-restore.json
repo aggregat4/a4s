@@ -18,6 +18,7 @@
   ],
   "expected": {
     "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": null, "filed": false, "trashed": true } },
-    "purged": ["n2"]
+    "purged": ["n2"],
+    "state": {"format":1,"lamport":6,"notes":{"n1":{"metadata":{"createdAt":"2026-11-25T09:14:03+01:00","timeZone":"Europe/Brussels","device":"phone","source":"typed","context":"all"},"origin":[6,"actor-c"],"noteDate":{"value":null,"stamp":[0,""]},"filed":{"value":false,"stamp":[0,""]},"trashed":{"value":true,"stamp":[6,"actor-c"]}}},"purged":{"n2":[5,"actor-b"]}}
   }
 }

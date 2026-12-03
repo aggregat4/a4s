@@ -16,6 +16,9 @@ includes:
   tasklists:
     taskfile: ./apps/tasklists/Taskfile.yml
     dir: ./apps/tasklists
+  notes:
+    taskfile: ./apps/notes/Taskfile.yml
+    dir: ./apps/notes
 
 tasks:
   default:
@@ -30,6 +33,7 @@ tasks:
       - task comments:build
       - task idp:build
       - task tasklists:build
+      - task notes:build
   package:
     desc: Build one versioned deployment archive and checksum
     requires:
@@ -51,6 +55,7 @@ tasks:
     cmds:
       - task: test:go
       - task: tasklists:test:client
+      - task: notes:test:client
   test:go:
     desc: Run all Go tests in one invocation, so packages build and run in parallel
     cmds:
@@ -83,6 +88,7 @@ tasks:
     cmds:
       - task: ci:go
       - task: ci:tasklists
+      - task: ci:notes
   ci:go:
     desc: Run the Go checks, tests and builds (one CI job)
     cmds:
@@ -99,6 +105,11 @@ tasks:
     cmds:
       - pnpm --dir apps/tasklists/client run build
       - pnpm --dir apps/tasklists/client run test:built
+  ci:notes:
+    desc: Build the Notes client once and run its tests (one CI job)
+    cmds:
+      - pnpm --dir apps/notes/client run build
+      - pnpm --dir apps/notes/client run test:unit:built
   check:
     desc: Alias for the full CI task
     cmds:

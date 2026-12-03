@@ -8,6 +8,15 @@ importers:
 
   .: {}
 
+  apps/notes/client:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   apps/tasklists/client:
     dependencies:
       lit:

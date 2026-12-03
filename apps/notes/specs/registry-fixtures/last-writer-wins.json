@@ -27,6 +27,7 @@
   ],
   "expected": {
     "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": null, "filed": true, "trashed": false } },
-    "purged": []
+    "purged": [],
+    "state": {"format":1,"lamport":5,"notes":{"n1":{"metadata":{"createdAt":"2026-11-25T09:14:03+01:00","timeZone":"Europe/Brussels","device":"phone","source":"typed","context":"all"},"origin":[1,"actor-a"],"noteDate":{"value":null,"stamp":[4,"actor-a"]},"filed":{"value":true,"stamp":[5,"actor-a"]},"trashed":{"value":false,"stamp":[2,"actor-b"]}}},"purged":{}}
   }
 }
