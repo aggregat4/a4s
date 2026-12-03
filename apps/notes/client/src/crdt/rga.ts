@@ -239,10 +239,24 @@ export class RgaDocument {
     return { format: 1, lamport: this.maxLamport, actors, runs, deletedIds, pending };
   }
 
-  /** Rebuilds a document from its saved form. Throws on an invalid state. */
-  static loadState(actorId: string, s: RgaState): RgaDocument {
+  /**
+   * The sequence number the next local op starts at. A session that loads a
+   * note again passes it back to loadState, since the saved state does not
+   * record the sequence numbers of the session's deletes.
+   */
+  nextSequenceNumber(): number {
+    return this.nextSequence;
+  }
+
+  /**
+   * Rebuilds a document from its saved form. `nextSequence` continues a
+   * session's numbering; it is raised past the actor's elements in the
+   * state. Throws on an invalid state.
+   */
+  static loadState(actorId: string, s: RgaState, nextSequence = 1): RgaDocument {
     if (s.format !== 1) throw new Error(`rga state: unsupported format ${String(s.format)}`);
     const doc = new RgaDocument(actorId);
+    doc.nextSequence = Math.max(1, nextSequence);
     doc.maxLamport = s.lamport;
     const resolve = (a: number, sequence: number): ElementId => {
       if (a === -1) return ROOT_ID;
@@ -281,6 +295,45 @@ export class RgaDocument {
       }
     }
     return doc;
+  }
+
+  /**
+   * Merges a saved state into this document, as if every operation that made
+   * it had been applied here (spec §4). The document keeps its actor and
+   * counters, so ops it creates afterwards still have fresh ids. Throws,
+   * changing nothing, on an invalid state.
+   */
+  mergeState(s: RgaState): void {
+    const other = RgaDocument.loadState("", s);
+    const added: Node[] = [];
+    for (const n of other.nodes.values()) {
+      if (this.nodes.has(key(n.id))) continue;
+      added.push({ id: n.id, after: n.after, value: n.value, lamport: n.lamport, deleted: n.deleted });
+    }
+    for (const n of added) {
+      if (!isRoot(n.after) && !this.nodes.has(key(n.after)) && !other.nodes.has(key(n.after))) {
+        throw new Error("rga state: an element's anchor is missing");
+      }
+    }
+    let visibleChange = false;
+    for (const n of added) {
+      if (this.deletedIds.has(key(n.id))) n.deleted = true;
+      this.nodes.set(key(n.id), n);
+      if (!n.deleted) visibleChange = true;
+    }
+    for (const n of added) this.addChild(n.after, n);
+    for (const k of other.deletedIds) {
+      this.deletedIds.add(k);
+      const n = this.nodes.get(k);
+      if (n && !n.deleted) {
+        n.deleted = true;
+        visibleChange = true;
+      }
+    }
+    if (visibleChange || added.length > 0) this.changed();
+    this.maxLamport = Math.max(this.maxLamport, other.maxLamport);
+    for (const op of other.pending) this.apply(op);
+    this.drainPending();
   }
 
   private visible(): Node[] {

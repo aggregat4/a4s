@@ -30,7 +30,8 @@ export type RegistryOperation =
   | (OpBase & { type: "purgeNote" })
   | (OpBase & { type: "restoreNote"; purgedAtServerSeq: number; metadata: Metadata; state: RgaState });
 
-type LocalOperation = RegistryOperation extends infer O ? (O extends RegistryOperation ? Omit<O, "actorId" | "lamport"> : never) : never;
+/** An operation before it has an actor and a Lamport value. */
+export type LocalRegistryOperation = RegistryOperation extends infer O ? (O extends RegistryOperation ? Omit<O, "actorId" | "lamport"> : never) : never;
 
 export type NoteEntry = {
   /** null while only register writes for the note have arrived. */
@@ -84,7 +85,7 @@ export class Registry {
   constructor(private readonly actorId: string) {}
 
   /** Creates a local operation, applies it and returns it. */
-  local(op: LocalOperation): RegistryOperation {
+  local(op: LocalRegistryOperation): RegistryOperation {
     const full = { ...op, actorId: this.actorId, lamport: this.maxLamport + 1 } as RegistryOperation;
     this.apply(full);
     return full;

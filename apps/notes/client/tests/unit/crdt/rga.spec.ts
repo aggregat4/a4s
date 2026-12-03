@@ -183,5 +183,39 @@ for (let seed = 1; seed <= 20; seed++) {
       assert.deepEqual(r.elements(), replicas[0].elements());
       assertRoundTrip(r, `reloaded-${i}`);
     }
+
+    // Two replicas that each saw part of the ops end up the same as one that
+    // saw all of them once one merges the other's state.
+    const a = new RgaDocument("half-a");
+    const b = new RgaDocument("half-b");
+    for (const op of log) (rnd() < 0.5 ? a : b).applyRemote(op);
+    a.mergeState(b.exportState());
+    assert.equal(a.pendingCount(), 0);
+    assert.equal(a.visibleText(), replicas[0].visibleText());
+    assert.deepEqual(a.elements(), replicas[0].elements());
+    const after = a.insert(ROOT_ID, "x");
+    assert.equal(after.sequenceStart, 1);
+    assert.ok(after.lamport > replicas[0].lamport());
   });
 }
+
+test("merging a state keeps the counters, so a later delete gets a fresh id", () => {
+  const tab = new RgaDocument("tab");
+  tab.insert(ROOT_ID, "abc");
+  const first = tab.delete([{ actorId: "tab", sequence: 3 }]);
+  const other = RgaDocument.loadState("other", tab.exportState());
+  other.insert(ROOT_ID, ">");
+  tab.mergeState(other.exportState());
+  const second = tab.delete([{ actorId: "tab", sequence: 2 }]);
+  assert.notEqual(operationId(second), operationId(first));
+  assert.equal(tab.visibleText(), ">a");
+});
+
+test("merging an invalid state changes nothing", () => {
+  const d = new RgaDocument("a");
+  d.insert(ROOT_ID, "x");
+  const bad: RgaState = { format: 1, lamport: 9, actors: ["b"], runs: [[0, 1, 0, 7, "y", 9, 0, 0]], deletedIds: [], pending: [] };
+  assert.throws(() => d.mergeState(bad));
+  assert.equal(d.visibleText(), "x");
+  assert.equal(d.lamport(), 1);
+});

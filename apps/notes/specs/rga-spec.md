@@ -124,11 +124,23 @@ Loading rebuilds the tree from ids and must not rely on the order of the
 runs. Exporting a loaded state gives the same state. The same format is used
 in the client's `crdt` store and for server snapshots.
 
+**Merging a state.** `mergeState(state)` merges a saved state into a live
+document as if every op that made it had been applied: missing elements are
+added, deleted flags and `deletedIds` are united, pending inserts are applied
+or buffered, and `maxLamport` becomes the larger of the two. The document
+keeps its own actor and `nextSequence`. A browser tab uses it to take in what
+other tabs saved without losing its counters (a reload would restart them and
+could reuse the id of one of its earlier deletes, which other replicas would
+then drop as a duplicate); the server uses it to recover devices' states
+after a restore (notes-spec §5.8). An invalid state, such as one with an
+element whose anchor is in neither document, is rejected without changing
+anything.
+
 ## 5. API contract
 
 Go — package `rga`: `NewDocument(actorID)`, `Insert`, `Delete`,
 `ApplyRemote`, `VisibleText`, `Elements`, `ElementAtOffset`,
-`OffsetOfElement`, `Lamport`, `PendingCount`, `ExportState`,
+`OffsetOfElement`, `Lamport`, `PendingCount`, `ExportState`, `MergeState`,
 `LoadState(actorID, State) (*Document, error)`.
 
 TypeScript — module `client/src/crdt/rga.ts`: `RgaDocument` with the same
@@ -179,4 +191,6 @@ between; now and then an editor ends its session, saving its state and
 continuing as a fresh actor loaded from it. No two ops may share an id or an
 `(actor, lamport)` pair. The log is delivered to three replicas in shuffled
 orders with duplicates; they must have the same text and elements, no
-pending ops, and survive a save and load unchanged.
+pending ops, and survive a save and load unchanged. Two documents that each
+applied a random half of the log equal the others once one merges the other's
+state, and the merging document's next op still has a fresh id.

@@ -127,6 +127,27 @@ func TestPropertyConvergence(t *testing.T) {
 				assertSameElements(t, fmt.Sprintf("replica %d", i), rep.Elements(), replicas[0].Elements())
 				assertRoundTrip(t, rep, fmt.Sprintf("reloaded-%d", i))
 			}
+
+			// Two replicas that each saw part of the ops end up the same as
+			// one that saw all of them once one merges the other's state.
+			a, b := NewDocument("half-a"), NewDocument("half-b")
+			for _, op := range shuffledDelivery(r, log) {
+				if r.IntN(2) == 0 {
+					a.ApplyRemote(op)
+				} else {
+					b.ApplyRemote(op)
+				}
+			}
+			if err := a.MergeState(b.ExportState()); err != nil {
+				t.Fatal(err)
+			}
+			if a.PendingCount() != 0 || a.VisibleText() != replicas[0].VisibleText() {
+				t.Fatalf("merged text = %q (pending %d), want %q", a.VisibleText(), a.PendingCount(), replicas[0].VisibleText())
+			}
+			assertSameElements(t, "merged", a.Elements(), replicas[0].Elements())
+			if op := a.Insert(RootID(), "x"); op.SequenceStart != 1 || op.Lamport <= replicas[0].Lamport() {
+				t.Fatalf("merging changed the counters: %+v", op)
+			}
 		})
 	}
 }

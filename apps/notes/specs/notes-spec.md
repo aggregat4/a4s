@@ -396,7 +396,22 @@ does the UI say so. Keystrokes are batched into one save at most every
 crash can lose at most the last unsaved batch, which the UI never reported
 as saved. The in-memory state is a cache: a tab never writes it to the
 database as is, so it can never overwrite another tab's saved changes with
-an out-of-date copy. Registry ops follow the same steps.
+an out-of-date copy. A failed save keeps its ops queued and the UI says that
+the edit is not saved.
+
+A tab takes in what other tabs saved by merging the stored state into its
+document (`mergeState`, [`rga-spec.md`](rga-spec.md) §4), never by
+reloading it: the saved state does not record the sequence numbers of the
+session's deletes, so a reloaded document could reuse one, and other
+replicas would drop the new delete as a duplicate. For the same reason a
+session remembers each note's next sequence number while it runs, in case
+the note is closed and opened again.
+
+**Registry ops** are made inside the save transaction: it reads the stored
+registry and gives each op the session's actor and the next Lamport value of
+the stored registry. A tab keeps no registry in memory, and no two of its ops
+can share a clock. Saving a capture deletes its draft in the same
+transaction.
 
 **Remote ops** are saved the same way: one transaction reads each affected
 state, applies the pulled ops, writes the `crdt` and `notes` rows and

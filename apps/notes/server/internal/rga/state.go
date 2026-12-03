@@ -253,3 +253,50 @@ func LoadState(actorID string, s State) (*Document, error) {
 	}
 	return d, nil
 }
+
+// MergeState merges a saved state into the document, as if every operation
+// that made it had been applied here (spec §4). The document keeps its actor
+// and counters. On an invalid state it returns an error and changes nothing.
+func (d *Document) MergeState(s State) error {
+	other, err := LoadState("", s)
+	if err != nil {
+		return err
+	}
+	var added []*element
+	for id, el := range other.elements {
+		if _, ok := d.elements[id]; !ok {
+			added = append(added, &element{id: id, after: el.after, value: el.value, lamport: el.lamport, deleted: el.deleted})
+		}
+	}
+	for _, el := range added {
+		if el.after.IsRoot() {
+			continue
+		}
+		_, here := d.elements[el.after]
+		_, there := other.elements[el.after]
+		if !here && !there {
+			return errors.New("rga state: an element's anchor is missing")
+		}
+	}
+	for _, el := range added {
+		if d.deletedIDs[el.id] {
+			el.deleted = true
+		}
+		d.elements[el.id] = el
+	}
+	for _, el := range added {
+		d.addChild(el.after, el)
+	}
+	for id := range other.deletedIDs {
+		d.deletedIDs[id] = true
+		if el, ok := d.elements[id]; ok {
+			el.deleted = true
+		}
+	}
+	d.maxLamport = max(d.maxLamport, other.maxLamport)
+	for _, op := range other.pending {
+		d.apply(op)
+	}
+	d.drainPending()
+	return nil
+}
