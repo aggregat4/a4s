@@ -40,6 +40,10 @@ remain plain text), end-to-end encryption (§13), a version history view
 - Every browser tab is its own sync client with its own actor id (§4.6).
 - The server keeps the full operation log; there is no compaction (§5.1).
 - Edits to a purged note bring it back into Trash (§4.5).
+- Data safety comes first: an edit counts as saved only once it is
+  committed to IndexedDB together with its outbox entry (§5.3), and the
+  rules for saving, syncing, restoring and importing are written as
+  acceptance tests before the milestone that needs them (§14).
 - A note's date can be corrected; the captured creation time stays as
   recorded (§4.4).
 - Notes can be filed without a tag, which takes them out of the Inbox (§4.4).
@@ -133,6 +137,7 @@ Recorded once in the `createNote` operation, never edited:
 | `source` | `typed`, `share` (web share target or iOS Shortcut, §8), `import`. |
 | `context` | Where capture was started: `all`, `inbox`, `tag:<path>`, `search`, `share`. |
 | `location` | Coarse location, only when enabled in settings. Off by default. |
+| `importedFrom` | Imported notes only: the file's path in the vault and the SHA-256 of its content, so a rerun can skip it (§10). |
 
 Imported notes set `source: import` and take `createdAt` from the source
 (§10).
@@ -165,8 +170,10 @@ Operations:
 - `setFiled { noteId, filed }` — marks the note as sorted without a tag.
 - `setTrashed { noteId, trashed }` — trashed notes are hidden from all views
   except Trash. Edits to a trashed note still merge; the note stays in Trash.
-- `purgeNote { noteId }` — permanent deletion, offered only from Trash (§4.5).
-- `restoreNote { noteId, metadata, state }` — see §4.5.
+- `purgeNote { noteId }` — removes the note from all devices, offered only
+  from Trash (§4.5).
+- `restoreNote { noteId, purgedAtServerSeq, metadata, state }` — brings a
+  purged note back into Trash (§4.5).
 
 **Inbox** = notes that have no tag, are not filed, and are not trashed.
 
@@ -187,18 +194,33 @@ Trash.**
 
 - The server keeps a tombstone `(noteId, purgedAtServerSeq)` for purged notes.
 - When a push contains ops for a purged note, the server stores nothing for
-  that note and answers with `restoreRequired: [noteId]`.
+  that note and answers with `restoreRequired: [{ noteId, purgedAtServerSeq }]`.
 - The client that sent them still has the note's full RGA state. It pushes a
-  `restoreNote { noteId, metadata, state }` op carrying the original capture
-  metadata and the full RGA state, followed by `setTrashed { trashed: true }`.
-- The server clears the tombstone and stores the restore op; other clients
-  apply it like any other op and the note appears in their Trash.
+  `restoreNote { noteId, purgedAtServerSeq, metadata, state }` op carrying
+  the purge it answers, the original capture metadata and the full RGA
+  state. A restored note is always in Trash: the op sets `trashed` itself,
+  so no second op is needed and a crash cannot leave the note restored but
+  outside Trash.
+- The server accepts the restore only while the note's tombstone has that
+  `purgedAtServerSeq`. Restores are therefore serialized against the purge
+  they answer: if another device restored the note first, or it was purged
+  again since, the server rejects the restore and the client pushes its
+  edits again, which are then either accepted normally or answered with a
+  new `restoreRequired`.
+- On acceptance the server clears the tombstone and stores the restore op;
+  other clients apply it like any other op and the note appears in their
+  Trash.
 - A client that receives a `purgeNote` while it has unacknowledged edits for
   that note keeps its state until the push result tells it whether a restore
   is required.
 
 Because the server keeps the full op log (§5.1), purging is the only
 operation that removes ops from it.
+
+Purging is therefore not guaranteed to be permanent, and the UI does not
+call it that. The Trash action reads **Remove from all devices…**, and its
+inline confirmation says that a device with unsynced edits to the note can
+bring it back into Trash.
 
 ### 4.6 Clients, operations and clocks *(Decided)*
 
@@ -273,7 +295,23 @@ Adopt the tasklists protocol shape:
   same semantics as tasklists: dedupe on `(actor, clock, scope, resourceId)`
   and server-assigned `serverSeq`. `serverSeq` and `receivedAt` are set by the
   server.
-- The push response may contain `restoreRequired: [noteId]` (§4.5).
+- The push response may contain `restoreRequired` (§4.5).
+- **Pull cursor.** A device's cursor (`lastServerSeq`, §5.3) advances only
+  in the IndexedDB transaction that applies a pulled page of ops, and only
+  to the last `serverSeq` of that page. A push response acknowledges ops,
+  which removes them from the outbox, but never moves the cursor, even
+  though it reports the sequence numbers the server assigned: remote ops
+  stored between the last pull and the push would otherwise be skipped.
+  The device's own pushed ops come back in the next pull and are applied
+  idempotently.
+- **Server generation.** The server database has a random `generation` id,
+  created with it and replaced on every restore from backup (§13). Every
+  sync response carries it, and the device stores it next to its cursor. A
+  cursor is only meaningful within one generation: after a restore the
+  server hands out sequence numbers again from the backup's last value, so
+  an old cursor could point at different ops. When the generation differs,
+  or the device's cursor is ahead of the server's latest `serverSeq`, the
+  device recovers as described in §5.8 instead of pulling.
 - **Polling.** Pull on a fixed interval while the app is visible, and
   immediately on `online`, `visibilitychange` and after a local push. Polling
   matches tasklists and is robust for single-user volumes.
@@ -321,18 +359,43 @@ All tabs on a device share one IndexedDB database:
   same format is used for server snapshots.
 - `outbox` — unacknowledged local ops, with their original actor and clock.
 - `meta` — the device's sync cursor (`lastServerSeq` of the ops this database
-  contains), and the device label.
+  contains) and the server generation it belongs to (§5.1), the account the
+  database is bound to (§5.6), and the device label.
 - `drafts` — the capture draft (§8).
 
-Remote ops update the `crdt` and `notes` stores in one transaction, then emit
-UI updates (state populated before UI events, per a4s invariants).
 `navigator.storage.persist()` is requested at every start-up (§5.7).
 
-**Several tabs.** Each tab writes its own ops to the shared database and
-announces changes on a `BroadcastChannel`; other tabs apply them like remote
-ops. Any tab may push the shared outbox; the server's dedupe makes a double
-push harmless. Pulls are coordinated with a Web Lock so only one tab pulls at
-a time.
+**Saving a local edit.** The editor creates ops against the note's state in
+memory, then saves them in **one IndexedDB transaction** that:
+
+1. reads the note's current `crdt` state (or the registry state) from the
+   database, not from memory;
+2. applies the new ops to it, which merges them with anything another tab
+   saved in the meantime;
+3. writes the merged state, the re-derived `notes` row (§5.4) and the ops'
+   `outbox` entries.
+
+An edit is **saved** once that transaction has committed, and only then
+does the UI say so. Keystrokes are batched into one save at most every
+~300 ms, and immediately on `blur`, `visibilitychange` and `pagehide`, so a
+crash can lose at most the last unsaved batch, which the UI never reported
+as saved. The in-memory state is a cache: a tab never writes it to the
+database as is, so it can never overwrite another tab's saved changes with
+an out-of-date copy. Registry ops follow the same steps.
+
+**Remote ops** are saved the same way: one transaction reads each affected
+state, applies the pulled ops, writes the `crdt` and `notes` rows and
+advances the cursor (§5.1). UI updates are emitted only after the commit
+(state populated before UI events, per a4s invariants).
+
+**Several tabs.** Each tab saves as above and then announces the changed
+note ids on a `BroadcastChannel`. A message only tells other tabs to reload
+those notes from the database; nothing depends on it for correctness. A tab
+that misses messages shows out-of-date text until it reloads the note (it
+also does so on `focus` and `visibilitychange`), but its own edits still
+merge into the stored state. Any tab may push the shared outbox; the
+server's dedupe makes a double push harmless. Pulls are coordinated with a
+Web Lock so only one tab pulls at a time.
 
 ### 5.4 Derived data at runtime *(Decided)*
 
@@ -402,6 +465,14 @@ from the registry and the RGA states.
   the session has expired or the device is offline, the app keeps working on
   local data, keeps queuing ops in the outbox, and shows a visible "Sign in
   to sync" control. After signing in, the outbox is pushed as usual.
+- **A device's notes belong to one account.** The first sign-in binds the
+  local database to that account's OIDC `sub`, stored in `meta`; notes
+  created before it join that account. On every later sign-in the client
+  compares the account. If it differs, nothing is pushed or pulled: the app
+  says that this device holds another account's notes and offers to sign in
+  with that account or to open a separate local database for the new one,
+  keeping the existing data. Each push also names the bound account, and
+  the server rejects a push whose account differs from the session's.
 - **Offline app shell.** A service worker caches the app shell from the first
   milestone, so the app opens without a network connection.
 
@@ -413,8 +484,10 @@ on every platform. iOS and iPadOS need extra care, because Safari treats web
 apps differently from other browsers:
 
 - **Installed to the Home Screen.** In a Safari tab, Safari may delete a
-  site's storage, IndexedDB included, after about 7 days without a visit.
-  Web apps added to the Home Screen are exempt. When the app runs in a
+  site's storage, IndexedDB included, after 7 days of Safari use without
+  any interaction with the site. Web apps added to the Home Screen are
+  exempt from that rule, but can still lose their storage when the device
+  runs low on space, so the server stays the backup. When the app runs in a
   Safari tab on iOS or iPadOS, it shows a visible, dismissable hint on how
   to add it to the Home Screen, and the sync status says that this copy
   may be cleared.
@@ -437,7 +510,30 @@ apps differently from other browsers:
   insets are respected in standalone mode, and the on-screen keyboard must
   not cover the editor or the capture controls.
 
-## 6. Search *(Decided)*
+### 5.8 Recovery after a server restore *(Decided)*
+
+When the server is restored from a backup, it loses every op it stored
+after that backup, including ops it already acknowledged. Those ops are no
+longer in any outbox, but the devices that made or pulled them still hold
+them in their note and registry states. Recovery therefore works from the
+devices' states, not from their outboxes:
+
+1. A device that sees a new server generation (§5.1) keeps all its local
+   data. It never rebootstraps over it.
+2. It pushes its outbox as usual, then sends its registry state and the
+   state of every note to `POST /sync/recover`, in batches. The server
+   merges each state into its own with the shared CRDT code (§5.2) and
+   stores whatever it lacked as ops, keeping their original actor and clock
+   where the state records them. Merging is idempotent, so an interrupted
+   recovery simply starts again.
+3. Only after the server has acknowledged every batch does the device store
+   the new generation, reset its cursor and pull, merging what it receives
+   into its local state like any other remote ops.
+
+**What cannot be recovered:** ops that reached the server after the backup
+and that no remaining device still holds, for example from a device that
+was lost or whose storage was cleared before it synced again. A note purged
+after the backup comes back on devices that still have it, as in §4.5.
 
 - **Engine:** our own code, a small inverted index with BM25, not a library,
   so there is no dependency. On the real vault it ranked
@@ -610,6 +706,16 @@ production code.
 
 - Walks a vault and creates one note per Markdown file, through the same
   operation pipeline as typed notes (so imported notes sync like any other).
+  Each note is saved in one transaction (§5.3), with its file's path and
+  content hash in `importedFrom` (§4.3).
+- **Rerunning is safe.** An import that stops halfway (a crash, a closed
+  tab, a full disk) is simply run again: files whose path and hash match an
+  existing note are skipped, so no duplicates are created. A file whose path
+  matches but whose content changed in Obsidian since is listed in the
+  report and skipped, not overwritten. The import shows how far it got.
+- **Obsidian stays the source of truth** until the migration milestone
+  (§15). Until then an import can be repeated from scratch on a fresh
+  database at any time.
 - `createdAt`: front-matter `date` (ISO 8601, or the compact form
   `20210510T173233` with optional suffixes such as `_edited`, which the
   current vault uses), else a date in the file name (`YYYY-MM-DD` or
@@ -620,7 +726,10 @@ production code.
 - The title becomes the first line if the body does not start with it, after
   ignoring case and punctuation. In Obsidian the file name is the title, so
   most notes get one (374 of 388 in the current vault).
-- Wikilinks stay as text. Attachments: see §11.
+- Wikilinks stay as text. Before attachments exist (§11), embeds such as
+  `![[photo.png]]` are kept unchanged as text, so nothing is lost; the full
+  import in milestone 3 converts them in already imported notes, found by
+  `importedFrom`.
 - Folders can be excluded (e.g. private ones) at import time.
 - The prototype's `extract-vault.mjs` implements a simplified version of
   these rules.
@@ -660,12 +769,15 @@ For each front-matter key the user picks what happens:
 | Keep as text | Written at the top of the note as a plain `key: value` line. |
 | Drop | Not imported (default for all other keys). |
 
-### Export *(Planned, milestone 3)*
+### Export *(Planned, milestones 1 and 3)*
 
 - A zip of Markdown files, one per note, with YAML front matter (`created`,
   `date` if corrected, `timeZone`, `device`, `tags`) so the export opens in
   Obsidian or any Markdown tool. Available from the client and from the
   server.
+- The client export comes in milestone 1, before any note exists only in
+  Notes; the server export and attachments in the export follow in
+  milestone 3.
 
 ## 11. Attachments *(Planned, milestone 3)*
 
@@ -673,6 +785,15 @@ For each front-matter key the user picks what happens:
   separately from ops; no CRDT needed.
 - Referenced from Markdown as `![alt](attachments/<sha256>.<ext>)`.
 - Cached on each device for offline viewing (Cache API or IndexedDB).
+- **Blob before note.** A device uploads an attachment before it pushes the
+  ops that refer to it; the outbox holds those ops back until the upload is
+  acknowledged. A blob is stored locally before the edit that embeds it is
+  saved.
+- **Note before blob.** A device can still receive a note whose attachment
+  it does not have yet (or that is missing on the server). It shows a
+  visible placeholder in place of the image, fetches the blob when the note
+  is shown, and retries later; the text itself is unaffected. Export lists
+  missing attachments in its report.
 - Required for a complete Obsidian import: the current vault has 60 embeds.
 
 ## 12. Authentication and server
@@ -702,10 +823,11 @@ For each front-matter key the user picks what happens:
   snapshot (SQLite online backup, not a file copy), encrypted, and copied off
   the server (restic to a storage box). A Markdown export is written alongside
   as a human-readable fallback.
-- **Restore runbook** in `deploy/`: restore the database, start the service,
-  and let clients sync. Clients whose cursor is ahead of the restored server
-  rebootstrap and push their outboxes, so recent edits held on devices are
-  recovered.
+- **Restore runbook** in `deploy/`: keep a copy of the current database,
+  restore the backup, give it a new server generation (§5.1), start the
+  service, and let devices sync. Each device then recovers the edits it
+  holds (§5.8). Edits that reached the server after the backup and that no
+  device still holds are lost; the runbook says so.
 
 ## 14. Testing
 
@@ -746,18 +868,40 @@ For each front-matter key the user picks what happens:
   milestone ends with a short manual check on a real iPhone and iPad:
   install to the Home Screen, open and edit offline, sync after coming
   back to the foreground, and (from milestone 5) share from another app.
+- **Data safety acceptance tests**, written before the milestone that needs
+  them and run in Playwright against the real app where possible:
+  - *Milestone 1.* Closing the page right after the app says an edit is
+    saved, then reopening: the edit is there. Two tabs editing the same
+    note while offline: both edits survive in both tabs and after a
+    reload, also with `BroadcastChannel` messages dropped. An import
+    stopped halfway and run again: every note exactly once. The client
+    export opens in a Markdown tool with all notes.
+  - *Milestone 2.* Another device pushes between this device's pull and
+    push: none of its ops are skipped. Signing in as another account after
+    the session expired: nothing is pushed to it. Server restored from a
+    backup that is older than acknowledged edits: devices recover them,
+    an old cursor under the new generation skips nothing, and an
+    interrupted recovery completes when run again.
+  - *Milestone 3.* A note arriving before its attachment shows the
+    placeholder and then the image. Export and re-import, and a server
+    restore, keep images that actually open.
+  - *Milestone 4.* A crash between purge and restore leaves the note either
+    purged or in Trash. A stale restore after a second purge or another
+    device's restore is rejected and the edits still end up in Trash.
 - Bug fixes start with a reproducing end-to-end test.
 
 ## 15. Milestones *(Decided)*
 
-1. **Local app with real data:** registry and RGA CRDTs, IndexedDB, several
-   tabs, capture, list by date, search, inline tags, editor, offline app
-   shell, installable on iPhone and iPad (§5.7), and a basic Obsidian import (no attachments) with the pre-import
-   report, so development and testing use real notes from day one.
-2. **Sync and sign-in:** sync protocol and server, snapshots, sign-in, sync
-   status, deployment and backups. From here it is used daily alongside
-   Obsidian.
-3. **Migration:** attachments, full Obsidian import, export.
+1. **Local app with real data:** registry and RGA CRDTs, IndexedDB with the
+   local save rules (§5.3), several tabs, capture, list by date, search,
+   inline tags, editor, offline app shell, installable on iPhone and iPad
+   (§5.7), client export, and a basic Obsidian import (no attachments,
+   safe to rerun) with the pre-import report, so development and testing
+   use real notes from day one.
+2. **Sync and sign-in:** sync protocol and server, snapshots, sign-in and
+   account binding, sync status, deployment, backups and restore recovery
+   (§5.8). From here it is used daily alongside Obsidian.
+3. **Migration:** attachments, full Obsidian import, server export.
 4. **Organization:** tag tree, Inbox triage with suggestions and filing, note
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
