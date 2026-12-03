@@ -1,0 +1,37 @@
+{
+  "name": "sequential-insertion",
+  "description": "One actor builds 'Hello, world' op by op. Replica 2 receives ops out of order and must buffer until anchors exist.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Hello", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 6, "after": { "actorId": "actor-a", "sequence": 5 }, "text": " world", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 12, "after": { "actorId": "actor-a", "sequence": 5 }, "text": ",", "lamport": 3 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 6, "after": { "actorId": "actor-a", "sequence": 5 }, "text": " world", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Hello", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 12, "after": { "actorId": "actor-a", "sequence": 5 }, "text": ",", "lamport": 3 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "Hello, world",
+    "elements": [
+      { "actorId": "actor-a", "sequence": 1, "value": "H", "deleted": false },
+      { "actorId": "actor-a", "sequence": 2, "value": "e", "deleted": false },
+      { "actorId": "actor-a", "sequence": 3, "value": "l", "deleted": false },
+      { "actorId": "actor-a", "sequence": 4, "value": "l", "deleted": false },
+      { "actorId": "actor-a", "sequence": 5, "value": "o", "deleted": false },
+      { "actorId": "actor-a", "sequence": 12, "value": ",", "deleted": false },
+      { "actorId": "actor-a", "sequence": 6, "value": " ", "deleted": false },
+      { "actorId": "actor-a", "sequence": 7, "value": "w", "deleted": false },
+      { "actorId": "actor-a", "sequence": 8, "value": "o", "deleted": false },
+      { "actorId": "actor-a", "sequence": 9, "value": "r", "deleted": false },
+      { "actorId": "actor-a", "sequence": 10, "value": "l", "deleted": false },
+      { "actorId": "actor-a", "sequence": 11, "value": "d", "deleted": false }
+    ]
+  }
+}

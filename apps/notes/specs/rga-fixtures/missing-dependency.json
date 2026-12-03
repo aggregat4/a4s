@@ -1,0 +1,24 @@
+{
+  "name": "missing-dependency",
+  "description": "An insert that arrives before its anchor is buffered and applied when the anchor lands. An op whose anchor never arrives stays pending (1 pending op at the end) without corrupting the document.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "!", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Hi", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-c", "sequence": 99 }, "text": "?", "lamport": 3 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Hi", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "!", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-c", "sequence": 99 }, "text": "?", "lamport": 3 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "Hi!",
+    "state": {"format": 1, "lamport": 3, "actors": ["actor-a", "actor-b"], "runs": [[0, 1, -1, 0, "Hi", 1, 0, 0], [1, 1, 0, 2, "!", 2, 0, 0]], "deletedIds": [], "pending": [{"type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": {"actorId": "actor-c", "sequence": 99}, "text": "?", "lamport": 3}]}
+  }
+}

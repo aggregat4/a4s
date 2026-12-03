@@ -1,0 +1,24 @@
+{
+  "name": "insert-after-deleted-anchor",
+  "description": "An insert anchored at an element that is concurrently deleted still lands where the anchor was (tombstones remain addressable parents).",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "X", "lamport": 3 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "X", "lamport": 3 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "aXc",
+    "state": {"format": 1, "lamport": 3, "actors": ["actor-a", "actor-c"], "runs": [[0, 1, -1, 0, "a", 1, 0, 0], [0, 2, 0, 1, "b", 1, 0, 1], [1, 1, 0, 2, "X", 3, 0, 0], [0, 3, 0, 2, "c", 1, 0, 0]], "deletedIds": [], "pending": []}
+  }
+}

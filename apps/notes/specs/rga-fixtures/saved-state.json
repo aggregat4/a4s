@@ -1,0 +1,35 @@
+{
+  "name": "saved-state",
+  "description": "Pins the saved state format: typed characters form one run with a Lamport step of 1, a deleted character starts a run of its own, and a delete whose target never arrived is kept in deletedIds with its actor in the actor table.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "N", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 2, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "o", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 3, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "te", "lamport": 3 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-c", "sequence": 1 } ], "lamport": 4 },
+        { "type": "delete", "actorId": "actor-a", "sequence": 5, "targets": [ { "actorId": "actor-a", "sequence": 4 } ], "lamport": 4 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "delete", "actorId": "actor-a", "sequence": 5, "targets": [ { "actorId": "actor-a", "sequence": 4 } ], "lamport": 4 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-c", "sequence": 1 } ], "lamport": 4 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 3, "after": { "actorId": "actor-a", "sequence": 2 }, "text": "te", "lamport": 3 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 2, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "o", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "N", "lamport": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "Not",
+    "state": {
+      "format": 1,
+      "lamport": 4,
+      "actors": ["actor-a", "actor-c"],
+      "runs": [[0, 1, -1, 0, "Not", 1, 1, 0], [0, 4, 0, 3, "e", 3, 0, 1]],
+      "deletedIds": [[1, 1]],
+      "pending": []
+    }
+  }
+}

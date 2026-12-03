@@ -1,0 +1,23 @@
+{
+  "name": "purge-and-restore",
+  "description": "In server order: a purge removes a note and ignores later writes to it and a redelivered createNote; a restore that answers the purge brings it back in Trash; a redelivered purge older than the restore changes nothing; a second note is purged for good.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "createNote", "actorId": "actor-a", "lamport": 2, "noteId": "n2", "metadata": { "createdAt": "2026-11-26T10:00:00+01:00", "timeZone": "Europe/Brussels", "device": "desktop", "source": "typed", "context": "inbox" } },
+        { "type": "setFiled", "actorId": "actor-a", "lamport": 3, "noteId": "n1", "filed": true },
+        { "type": "purgeNote", "actorId": "actor-b", "lamport": 4, "noteId": "n1" },
+        { "type": "purgeNote", "actorId": "actor-b", "lamport": 5, "noteId": "n2" },
+        { "type": "setFiled", "actorId": "actor-c", "lamport": 4, "noteId": "n1", "filed": false },
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "restoreNote", "actorId": "actor-c", "lamport": 6, "noteId": "n1", "purgedAtServerSeq": 4, "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "state": { "format": 1, "lamport": 1, "actors": ["actor-c"], "runs": [[0, 1, -1, 0, "kept", 1, 0, 0]], "deletedIds": [], "pending": [] } },
+        { "type": "purgeNote", "actorId": "actor-b", "lamport": 4, "noteId": "n1" }
+      ]
+    }
+  ],
+  "expected": {
+    "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": null, "filed": false, "trashed": true } },
+    "purged": ["n2"]
+  }
+}

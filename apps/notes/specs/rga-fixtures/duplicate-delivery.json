@@ -1,0 +1,25 @@
+{
+  "name": "duplicate-delivery",
+  "description": "Operations delivered multiple times (including resends after ack) must be idempotent and change nothing.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 },
+        { "type": "delete", "actorId": "actor-a", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 },
+        { "type": "delete", "actorId": "actor-a", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "delete", "actorId": "actor-a", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abc", "lamport": 1 },
+        { "type": "delete", "actorId": "actor-a", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 2 } ], "lamport": 2 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "ac"
+  }
+}

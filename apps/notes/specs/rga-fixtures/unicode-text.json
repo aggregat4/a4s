@@ -1,0 +1,24 @@
+{
+  "name": "unicode-text",
+  "description": "Combining marks, emoji with skin-tone modifiers, non-Latin scripts, and ZWJ family sequences are handled as code points (JSON \\u escapes use UTF-16 surrogate pairs for astral characters; both implementations must decode them identically).",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Café 👍🏽 日本 👨‍👩‍👧", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 5 }, "text": "ß", "lamport": 2 },
+        { "type": "delete", "actorId": "actor-a", "sequence": 18, "targets": [ { "actorId": "actor-a", "sequence": 13 }, { "actorId": "actor-a", "sequence": 14 }, { "actorId": "actor-a", "sequence": 15 }, { "actorId": "actor-a", "sequence": 16 }, { "actorId": "actor-a", "sequence": 17 } ], "lamport": 3 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "delete", "actorId": "actor-a", "sequence": 18, "targets": [ { "actorId": "actor-a", "sequence": 13 }, { "actorId": "actor-a", "sequence": 14 }, { "actorId": "actor-a", "sequence": 15 }, { "actorId": "actor-a", "sequence": 16 }, { "actorId": "actor-a", "sequence": 17 } ], "lamport": 3 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 5 }, "text": "ß", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "Café 👍🏽 日本 👨‍👩‍👧", "lamport": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "Caféß 👍🏽 日本 ",
+    "state": {"format": 1, "lamport": 3, "actors": ["actor-a", "actor-b"], "runs": [[0, 1, -1, 0, "Café", 1, 0, 0], [1, 1, 0, 5, "ß", 2, 0, 0], [0, 6, 0, 5, " 👍🏽 日本 ", 1, 0, 0], [0, 13, 0, 12, "👨‍👩‍👧", 1, 0, 1]], "deletedIds": [], "pending": []}
+  }
+}

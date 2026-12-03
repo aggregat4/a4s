@@ -1,0 +1,9 @@
+{
+  "description": "The word count is the number of maximal runs of letters, combining marks and digits in the whole text.",
+  "cases": [
+    { "name": "empty", "text": "", "expected": { "wordCount": 0 } },
+    { "name": "punctuation separates", "text": "# Hello, world! don't 2026-11-25", "expected": { "wordCount": 7 } },
+    { "name": "combining marks stay in the word", "text": "Café Mühle", "expected": { "wordCount": 2 } },
+    { "name": "tags and markup count", "text": "**bold** #tag/sub `code`", "expected": { "wordCount": 4 } }
+  ]
+}

@@ -62,7 +62,7 @@ remain plain text), end-to-end encryption (§13), a version history view
 
 | Source | What we reuse |
 |---|---|
-| `go-continuous-notes` (`specs/crdt-spec.md`) | RGA sequence CRDT for text, implemented in Go and TypeScript with shared JSON fixtures and seeded property tests; CodeMirror 6 adapter that maps editor changes to CRDT ops and remote ops back to the editor. |
+| `go-continuous-notes` (`specs/crdt-spec.md`, adapted as [`rga-spec.md`](rga-spec.md)) | RGA sequence CRDT for text, implemented in Go and TypeScript with shared JSON fixtures and seeded property tests; CodeMirror 6 adapter that maps editor changes to CRDT ops and remote ops back to the editor. |
 | `apps/tasklists` (`specs/protocol-spec.md`, `features/feature-backend-sync.md`) | Op-log sync envelope with opaque payloads, `(actor, clock, scope, resourceId)` dedupe, push/pull with server sequence cursors, client outbox, IndexedDB storage, OIDC sign-in with session cookie, dev-user cookie for parallel browser tests, Lit + TypeScript + esbuild client, service worker, sync status indicator. |
 | `apps/notes/prototype` | Layout and interactions, search ranking (BM25 + prefix matching + recency/open boost), query filter syntax, tag suggestions for triage, Obsidian vault extraction rules. Earlier exploration (concepts A–C) stays in `go-continuous-notes/prototypes` and is superseded. |
 
@@ -85,8 +85,9 @@ The note text is the canonical content. Everything derived from it is computed
 locally and never written back into the text or stored as a separate synced
 field:
 
-- **Title** — the first non-empty line, with leading `#` heading markers
-  removed. A note has no title field.
+- **Title** — the first line that is not empty once an ATX heading marker
+  (up to three spaces, one to six `#`, then whitespace or the end of the
+  line) and surrounding whitespace are removed. A note has no title field.
 - **Tags** — every inline tag in the body (§4.2).
 - **Modified time** — the latest op time applied to the note (§4.6).
 
@@ -96,8 +97,21 @@ re-parsed for rendering (§5.4).
 ### 4.2 Tags and hierarchy *(Decided)*
 
 **Syntax.** A tag is a `#` at the start of a line or after whitespace,
-followed by a letter in any script, then any number of letters, digits, `-`,
-`_` or `/`. Tags are compared lowercased; a trailing `/` is ignored.
+followed by a letter in any script, then any number of letters, combining
+marks, digits, `-`, `_` or `/`. Tags are stored lowercased and
+NFC-normalized, so `#Café` written with a combining accent and `#café` are one
+tag; a trailing `/` is ignored. The derivation fixtures pin the details that
+must agree between Go and TypeScript:
+
+- Whitespace is the space separators (Unicode `Zs`) plus tab, vertical tab,
+  form feed and carriage return.
+- Lowercasing uses Unicode's simple mapping one code point at a time
+  (`#İstanbul` → `istanbul`, `#ΟΔΟΣ` → `οδοσ`), not JavaScript's
+  context-dependent `toLowerCase` of the whole string.
+- A code span closes at the next run of as many backticks on the same line.
+  A fence is up to three spaces and at least three backticks or tildes; it
+  closes with a fence of the same character that is at least as long, and an
+  unclosed fence runs to the end of the note.
 
 - `#house/garden`, `#größe`, `#travel/2026` are tags.
 - `# Title` is a heading (space after `#`), not a tag.
@@ -349,14 +363,15 @@ All tabs on a device share one IndexedDB database:
 - `notes` — materialized view per note: `noteId`, `text`, derived `title` and
   `tags`, registry state, `modifiedAt`, `revision`, `derivationVersion`.
   Lists, search and the tag tree read only this store (§5.4).
-- `registry` — the registry CRDT state (§4.4).
+- `registry` — the registry CRDT state (§4.4, [`registry-spec.md`](registry-spec.md)).
 - `crdt` — serialized RGA state per note, loaded lazily when a note is opened
   or when remote ops for it arrive. An RGA element per code point is
   expensive in memory, so states are not all loaded at start-up. The saved
-  format differs from continuous-notes' export state (its `crdt-spec.md` §4):
-  actor ids are listed once in an `actors` table and elements and pending ops
-  refer to them by index, and there is no per-actor `vectorClock` (§4.6). The
-  same format is used for server snapshots.
+  format ([`rga-spec.md`](rga-spec.md) §4) differs from continuous-notes'
+  export state: actor ids are listed once in an `actors` table and elements
+  refer to them by index, consecutive elements are saved as runs, and there
+  is no per-actor `vectorClock` (§4.6). The same format is used for server
+  snapshots.
 - `outbox` — unacknowledged local ops, with their original actor and clock.
 - `meta` — the device's sync cursor (`lastServerSeq` of the ops this database
   contains) and the server generation it belongs to (§5.1), the account the
@@ -833,9 +848,10 @@ For each front-matter key the user picks what happens:
 
 ## 14. Testing
 
-- **RGA:** shared fixtures and seeded property tests in Go and TypeScript, as
-  in continuous-notes; fixtures are the contract and are never edited to make
-  an implementation pass.
+- **RGA:** shared fixtures (`specs/rga-fixtures/`) and seeded property tests
+  in Go and TypeScript, as in continuous-notes; fixtures are the contract and
+  are never edited to make an implementation pass. The fixtures also pin the
+  saved state format.
 - **Actor growth:** a test edits one note in 1,000 sessions (a fresh actor
   each) and checks that the saved state grows with the text, not with the
   number of sessions: the actor table holds 1,000 short entries and nothing
@@ -843,7 +859,8 @@ For each front-matter key the user picks what happens:
 - **Derivation:** shared fixtures in `specs/derive-fixtures/` for titles and
   tags (including the tag rules in §4.2), run by both the Go and TypeScript
   implementations.
-- **Registry CRDT:** unit and property tests for create, note date, filed and
+- **Registry CRDT:** shared fixtures (`specs/registry-fixtures/`) and unit
+  and property tests in Go and TypeScript for create, note date, filed and
   trash races, purge and restore, and idempotence.
 - **Server:** Go tests for push/pull/bootstrap, dedupe, cursors, snapshots,
   restore, user partitioning, cross-origin rejection.

@@ -1,0 +1,31 @@
+{
+  "name": "concurrent-deletion",
+  "description": "Two actors delete overlapping ranges of a shared text. Replica 2 receives the deletes before the inserted text (delete is order-independent via the deleted-ids set).",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abcdef", "lamport": 1 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 2 }, { "actorId": "actor-a", "sequence": 3 } ], "lamport": 2 },
+        { "type": "delete", "actorId": "actor-c", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 3 }, { "actorId": "actor-a", "sequence": 4 }, { "actorId": "actor-a", "sequence": 5 } ], "lamport": 2 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "delete", "actorId": "actor-c", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 3 }, { "actorId": "actor-a", "sequence": 4 }, { "actorId": "actor-a", "sequence": 5 } ], "lamport": 2 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 1, "targets": [ { "actorId": "actor-a", "sequence": 2 }, { "actorId": "actor-a", "sequence": 3 } ], "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "abcdef", "lamport": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "af",
+    "elements": [
+      { "actorId": "actor-a", "sequence": 1, "value": "a", "deleted": false },
+      { "actorId": "actor-a", "sequence": 2, "value": "b", "deleted": true },
+      { "actorId": "actor-a", "sequence": 3, "value": "c", "deleted": true },
+      { "actorId": "actor-a", "sequence": 4, "value": "d", "deleted": true },
+      { "actorId": "actor-a", "sequence": 5, "value": "e", "deleted": true },
+      { "actorId": "actor-a", "sequence": 6, "value": "f", "deleted": false }
+    ]
+  }
+}

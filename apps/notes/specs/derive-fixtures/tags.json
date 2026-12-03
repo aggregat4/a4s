@@ -1,0 +1,27 @@
+{
+  "description": "Inline tags (notes-spec §4.2): '#' at the start of a line or after whitespace, then a letter, then letters, combining marks, digits, '-', '_' or '/'. Lowercased per code point and NFC-normalized, a trailing '/' removed, listed once in order of first appearance. Code spans, fenced code blocks and hex colour codes are not scanned.",
+  "cases": [
+    { "name": "hierarchical tag", "text": "Garden\n#house/garden", "expected": { "tags": ["house/garden"] } },
+    { "name": "several tags, first appearance order, duplicates once", "text": "#b text #a\n#B #c", "expected": { "tags": ["b", "a", "c"] } },
+    { "name": "non-Latin letters", "text": "#größe #日本 #παράδειγμα", "expected": { "tags": ["größe", "日本", "παράδειγμα"] } },
+    { "name": "digits after the first letter", "text": "#travel/2026", "expected": { "tags": ["travel/2026"] } },
+    { "name": "must start with a letter", "text": "#2026 #_x #-y #/z", "expected": { "tags": [] } },
+    { "name": "heading is not a tag", "text": "# Title\n## Sub", "expected": { "tags": [] } },
+    { "name": "punctuation ends a tag", "text": "see #todo. and #next, (#not)", "expected": { "tags": ["todo", "next"] } },
+    { "name": "trailing slashes removed", "text": "#projects/ #a//", "expected": { "tags": ["projects", "a"] } },
+    { "name": "hash inside a word or URL", "text": "C# and https://example.org/#top and a#b", "expected": { "tags": [] } },
+    { "name": "after tab and no-break space", "text": "x\t#tab x #nbsp", "expected": { "tags": ["tab", "nbsp"] } },
+    { "name": "code span skipped", "text": "`#notag` and ``code #no` here`` and #yes", "expected": { "tags": ["yes"] } },
+    { "name": "unmatched backtick is literal", "text": "a ` #yes", "expected": { "tags": ["yes"] } },
+    { "name": "fenced code block skipped", "text": "#before\n```css\n#main { color: red }\n```\n#after", "expected": { "tags": ["before", "after"] } },
+    { "name": "tilde fence and longer closing fence", "text": "~~~\n#inside\n~~~~\n#outside", "expected": { "tags": ["outside"] } },
+    { "name": "closing fence must be as long as the opening one", "text": "````\n```\n#inside\n````\n#outside", "expected": { "tags": ["outside"] } },
+    { "name": "unclosed fence runs to the end", "text": "#before\n```\n#inside", "expected": { "tags": ["before"] } },
+    { "name": "backtick fence info may not contain backticks", "text": "``` a`b\n#yes", "expected": { "tags": ["yes"] } },
+    { "name": "hex colours are not tags", "text": "#F0C674 #fafafa80 #abc1 #e0e", "expected": { "tags": ["abc1"] } },
+    { "name": "hex-looking words without digits stay tags", "text": "#fff #add #facade", "expected": { "tags": ["fff", "add", "facade"] } },
+    { "name": "simple lowercase mapping per code point", "text": "#İstanbul #ΟΔΟΣ #Straße", "expected": { "tags": ["istanbul", "οδοσ", "straße"] } },
+    { "name": "tag line at the end", "text": "Title\nbody\n#one #two/three", "expected": { "tags": ["one", "two/three"] } },
+    { "name": "combining marks belong to the tag, which is NFC-normalized", "text": "#cafe\u0301 #caf\u00e9 #Mu\u0308hle", "expected": { "tags": ["caf\u00e9", "m\u00fchle"] } }
+  ]
+}

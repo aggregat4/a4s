@@ -1,0 +1,36 @@
+{
+  "name": "extended-offline-editing",
+  "description": "Two actors diverge from a shared base while offline (inserts and a delete at several positions), then merge in both directions.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "begin end", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 5 }, "text": "B1 ", "lamport": 2 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 6 } ], "lamport": 3 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "C1 ", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 4, "after": { "actorId": "actor-a", "sequence": 9 }, "text": "!", "lamport": 3 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 4, "after": { "actorId": "actor-a", "sequence": 9 }, "text": "!", "lamport": 3 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "C1 ", "lamport": 2 },
+        { "type": "delete", "actorId": "actor-b", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 6 } ], "lamport": 3 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 5 }, "text": "B1 ", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "begin end", "lamport": 1 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "delete", "actorId": "actor-b", "sequence": 4, "targets": [ { "actorId": "actor-a", "sequence": 6 } ], "lamport": 3 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "begin end", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "C1 ", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 5 }, "text": "B1 ", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 4, "after": { "actorId": "actor-a", "sequence": 9 }, "text": "!", "lamport": 3 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "bC1 eginB1 end!"
+  }
+}

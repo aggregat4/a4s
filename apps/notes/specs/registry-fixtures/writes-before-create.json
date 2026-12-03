@@ -1,0 +1,24 @@
+{
+  "name": "writes-before-create",
+  "description": "Register writes that arrive before the note's createNote are kept; the note appears once it is created. A second note's state is independent.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "setNoteDate", "actorId": "actor-b", "lamport": 2, "noteId": "n1", "date": "2026-01-02T03:04:05Z" },
+        { "type": "setTrashed", "actorId": "actor-b", "lamport": 3, "noteId": "n2", "trashed": true },
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "setNoteDate", "actorId": "actor-b", "lamport": 2, "noteId": "n1", "date": "2026-01-02T03:04:05Z" },
+        { "type": "setTrashed", "actorId": "actor-b", "lamport": 3, "noteId": "n2", "trashed": true }
+      ]
+    }
+  ],
+  "expected": {
+    "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": "2026-01-02T03:04:05Z", "filed": false, "trashed": false } },
+    "purged": []
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "concurrent-insert-same-position",
+  "description": "Two actors insert at the same anchor concurrently with equal lamports; the actorId tie-break (descending) pins the order. Both delivery orders converge.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "ab", "lamport": 1 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "X", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "Y", "lamport": 2 }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "insert", "actorId": "actor-c", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "Y", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-b", "sequenceStart": 1, "after": { "actorId": "actor-a", "sequence": 1 }, "text": "X", "lamport": 2 },
+        { "type": "insert", "actorId": "actor-a", "sequenceStart": 1, "after": null, "text": "ab", "lamport": 1 }
+      ]
+    }
+  ],
+  "expected": {
+    "text": "aYXb",
+    "elements": [
+      { "actorId": "actor-a", "sequence": 1, "value": "a", "deleted": false },
+      { "actorId": "actor-c", "sequence": 1, "value": "Y", "deleted": false },
+      { "actorId": "actor-b", "sequence": 1, "value": "X", "deleted": false },
+      { "actorId": "actor-a", "sequence": 2, "value": "b", "deleted": false }
+    ],
+    "state": {"format": 1, "lamport": 2, "actors": ["actor-a", "actor-c", "actor-b"], "runs": [[0, 1, -1, 0, "a", 1, 0, 0], [1, 1, 0, 1, "Y", 2, 0, 0], [2, 1, 0, 1, "X", 2, 0, 0], [0, 2, 0, 1, "b", 1, 0, 0]], "deletedIds": [], "pending": []}
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "last-writer-wins",
+  "description": "Concurrent writes to a register: the higher Lamport value wins, and equal values are decided by the higher actor id. Both delivery orders converge.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "setTrashed", "actorId": "actor-a", "lamport": 2, "noteId": "n1", "trashed": true },
+        { "type": "setTrashed", "actorId": "actor-b", "lamport": 2, "noteId": "n1", "trashed": false },
+        { "type": "setNoteDate", "actorId": "actor-b", "lamport": 3, "noteId": "n1", "date": "2026-11-20T08:00:00+01:00" },
+        { "type": "setNoteDate", "actorId": "actor-a", "lamport": 4, "noteId": "n1", "date": null },
+        { "type": "setFiled", "actorId": "actor-a", "lamport": 5, "noteId": "n1", "filed": true },
+        { "type": "setFiled", "actorId": "actor-c", "lamport": 3, "noteId": "n1", "filed": false }
+      ]
+    },
+    {
+      "operations": [
+        { "type": "setFiled", "actorId": "actor-c", "lamport": 3, "noteId": "n1", "filed": false },
+        { "type": "setFiled", "actorId": "actor-a", "lamport": 5, "noteId": "n1", "filed": true },
+        { "type": "setNoteDate", "actorId": "actor-a", "lamport": 4, "noteId": "n1", "date": null },
+        { "type": "setNoteDate", "actorId": "actor-b", "lamport": 3, "noteId": "n1", "date": "2026-11-20T08:00:00+01:00" },
+        { "type": "setTrashed", "actorId": "actor-b", "lamport": 2, "noteId": "n1", "trashed": false },
+        { "type": "setTrashed", "actorId": "actor-a", "lamport": 2, "noteId": "n1", "trashed": true },
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } }
+      ]
+    }
+  ],
+  "expected": {
+    "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": null, "filed": true, "trashed": false } },
+    "purged": []
+  }
+}

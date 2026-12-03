@@ -1,0 +1,19 @@
+{
+  "description": "The title is the first line that is not empty once heading markers and surrounding whitespace are removed (notes-spec §4.1).",
+  "cases": [
+    { "name": "plain first line", "text": "Shopping list\nmilk", "expected": { "title": "Shopping list" } },
+    { "name": "heading marker removed", "text": "# Hetzner servers\nbody", "expected": { "title": "Hetzner servers" } },
+    { "name": "deeper heading", "text": "###   Notes on Go  \n", "expected": { "title": "Notes on Go" } },
+    { "name": "leading empty lines skipped", "text": "\n  \n\nReal title", "expected": { "title": "Real title" } },
+    { "name": "empty heading skipped", "text": "#\n## \nAfter empty headings", "expected": { "title": "After empty headings" } },
+    { "name": "seven hashes is not a heading", "text": "####### seven", "expected": { "title": "####### seven" } },
+    { "name": "hash without space is a tag, not a heading", "text": "#idea\nmore", "expected": { "title": "#idea" } },
+    { "name": "heading indented up to three spaces", "text": "   # Indented", "expected": { "title": "Indented" } },
+    { "name": "four spaces keep the marker", "text": "    # Code", "expected": { "title": "# Code" } },
+    { "name": "carriage returns", "text": "\r\nWindows title\r\nbody", "expected": { "title": "Windows title" } },
+    { "name": "heading marker followed by tab", "text": "#\tTabbed", "expected": { "title": "Tabbed" } },
+    { "name": "no-break space trimmed", "text": " Title with nbsp ", "expected": { "title": "Title with nbsp" } },
+    { "name": "empty note", "text": "", "expected": { "title": "" } },
+    { "name": "only whitespace", "text": " \n\t\n", "expected": { "title": "" } }
+  ]
+}

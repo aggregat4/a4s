@@ -1,0 +1,18 @@
+{
+  "name": "create-and-duplicates",
+  "description": "createNote adds a note once; redelivered ops change nothing.",
+  "replicas": [
+    {
+      "operations": [
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "createNote", "actorId": "actor-a", "lamport": 1, "noteId": "n1", "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" } },
+        { "type": "setFiled", "actorId": "actor-a", "lamport": 2, "noteId": "n1", "filed": true },
+        { "type": "setFiled", "actorId": "actor-a", "lamport": 2, "noteId": "n1", "filed": true }
+      ]
+    }
+  ],
+  "expected": {
+    "notes": { "n1": { "metadata": { "createdAt": "2026-11-25T09:14:03+01:00", "timeZone": "Europe/Brussels", "device": "phone", "source": "typed", "context": "all" }, "noteDate": null, "filed": true, "trashed": false } },
+    "purged": []
+  }
+}
