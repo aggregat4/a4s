@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { derive } from "../../../src/domain/derive.js";
-import { exportNotes } from "../../../src/domain/markdown-export.js";
+import { exportAttachments, exportNotes, referencedHashes } from "../../../src/domain/markdown-export.js";
 import type { NoteRow } from "../../../src/storage/note-store.js";
 import { readFixtures } from "../helpers/fixtures.js";
 
@@ -25,6 +25,10 @@ type Fixture = {
     notes: FixtureNote[];
     expected?: { path: string; text: string }[];
     expectedPaths?: string[];
+    /** The attachments the exporter has, by hash. */
+    available?: string[];
+    expectedAttachments?: string[];
+    expectedMissing?: { note: string; path: string }[];
   }[];
 };
 
@@ -56,6 +60,19 @@ for (const { file, fixture } of readFixtures<Fixture>("export-fixtures")) {
           files.map((f) => f.path),
           c.expectedPaths,
         );
+      }
+      if (c.expectedAttachments !== undefined) {
+        const available = new Set(c.available ?? []);
+        const { attachments, missing } = exportAttachments(files, (hash) => available.has(hash));
+        assert.deepEqual(
+          attachments.map((a) => a.path),
+          c.expectedAttachments,
+        );
+        assert.ok(attachments.every((a) => a.path.startsWith(`attachments/${a.hash}`)));
+        assert.deepEqual(missing, c.expectedMissing ?? []);
+        // Every hash referred to is either written or missing.
+        const hashes = new Set([...attachments.map((a) => a.hash), ...missing.map((m) => m.path.slice(12, 76))]);
+        assert.deepEqual(new Set(referencedHashes(files)), hashes);
       }
     });
   }

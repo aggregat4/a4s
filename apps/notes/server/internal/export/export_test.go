@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/aggregat4/a4s/apps/notes/server/internal/registry"
@@ -29,6 +30,10 @@ type fixtureFile struct {
 		Notes         []fixtureNote `json:"notes"`
 		Expected      *[]File       `json:"expected"`
 		ExpectedPaths *[]string     `json:"expectedPaths"`
+		// The attachments the exporter has, by hash.
+		Available           []string   `json:"available"`
+		ExpectedAttachments *[]string  `json:"expectedAttachments"`
+		ExpectedMissing     *[]Missing `json:"expectedMissing"`
 	} `json:"cases"`
 }
 
@@ -88,6 +93,40 @@ func TestFixtures(t *testing.T) {
 						t.Errorf("paths = %q, want %q", paths, *c.ExpectedPaths)
 					}
 				}
+				if c.ExpectedAttachments != nil {
+					available := map[string]bool{}
+					for _, h := range c.Available {
+						available[h] = true
+					}
+					attachments, missing := Attachments(got, func(hash string) bool { return available[hash] })
+					paths := []string{}
+					referenced := map[string]bool{}
+					for _, a := range attachments {
+						paths = append(paths, a.Path)
+						if !strings.HasPrefix(a.Path, "attachments/"+a.Hash) {
+							t.Errorf("attachment %s is written at %s", a.Hash, a.Path)
+						}
+						referenced[a.Hash] = true
+					}
+					if !reflect.DeepEqual(paths, *c.ExpectedAttachments) {
+						t.Errorf("attachments = %q, want %q", paths, *c.ExpectedAttachments)
+					}
+					want := []Missing{}
+					if c.ExpectedMissing != nil {
+						want = *c.ExpectedMissing
+					}
+					if !reflect.DeepEqual(missing, want) {
+						t.Errorf("missing = %q, want %q", missing, want)
+					}
+					// Every hash referred to is either written or missing.
+					for _, m := range missing {
+						referenced[m.Path[len("attachments/"):len("attachments/")+64]] = true
+					}
+					hashes := ReferencedHashes(got)
+					if len(hashes) != len(referenced) {
+						t.Errorf("referenced hashes = %q, want those of %q and %q", hashes, attachments, missing)
+					}
+				}
 			})
 		}
 	}
@@ -96,7 +135,10 @@ func TestFixtures(t *testing.T) {
 func TestWriteMakesTheFoldersPathsName(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "export")
 	files := []File{{Path: "Plan.md", Text: "one\n"}, {Path: ".trash/Old.md", Text: "two\n"}}
-	if err := Write(dir, files); err != nil {
+	hash := strings.Repeat("a", 64)
+	attachments := []Attachment{{Path: "attachments/" + hash + ".png", Hash: hash}}
+	data := func(h string) ([]byte, error) { return []byte("bytes of " + h), nil }
+	if err := Write(dir, files, attachments, data); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range files {
@@ -105,7 +147,10 @@ func TestWriteMakesTheFoldersPathsName(t *testing.T) {
 			t.Errorf("%s = %q, %v; want %q", f.Path, got, err, f.Text)
 		}
 	}
-	if err := Write(dir, files); err == nil {
+	if got, err := os.ReadFile(filepath.Join(dir, "attachments", hash+".png")); err != nil || string(got) != "bytes of "+hash {
+		t.Errorf("attachment = %q, %v", got, err)
+	}
+	if err := Write(dir, files, nil, data); err == nil {
 		t.Error("writing into an existing folder succeeded")
 	}
 }

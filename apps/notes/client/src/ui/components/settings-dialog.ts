@@ -1,6 +1,7 @@
-import { html, nothing, render } from "lit";
+import { html, nothing, render, type TemplateResult } from "lit";
 import { signInUrl } from "../../app/account.js";
 import type { SyncEngine } from "../../app/sync.js";
+import type { MissingAttachment } from "../../domain/markdown-export.js";
 import { dateTimeLabel } from "../format.js";
 
 export type SettingsSetup = {
@@ -13,15 +14,22 @@ export type SettingsSetup = {
 
 type Info = { bound: string | undefined; lastSynced: string | undefined; persisted: boolean | undefined };
 
+/** How the last export went, as the app reports it. */
+export type ExportResult = { missing: MissingAttachment[] } | { error: string };
+
+type Exporting = { name: "idle" } | { name: "running" } | ({ name: "done" } & ExportResult);
+
 /**
  * Settings (notes-spec §5.6, §5.7): the account, when this device last
  * synced and what waits to sync, and whether the browser keeps the notes.
  * It also holds the rarely used Obsidian import and Markdown export (§10),
- * which it asks for with the `import-notes` and `export-notes` events.
+ * which it asks for with the `import-notes` and `export-notes` events. The
+ * app reports how an export went with exported().
  */
 export class SettingsDialogElement extends HTMLElement {
   private app!: SettingsSetup;
   private info: Info | null = null;
+  private exporting: Exporting = { name: "idle" };
 
   setup(app: SettingsSetup): void {
     this.app = app;
@@ -33,6 +41,7 @@ export class SettingsDialogElement extends HTMLElement {
   }
 
   async open(): Promise<void> {
+    if (this.exporting.name === "done") this.exporting = { name: "idle" };
     await this.refresh();
     if (!this.dialog.open) this.dialog.showModal();
   }
@@ -51,7 +60,30 @@ export class SettingsDialogElement extends HTMLElement {
   }
 
   private exportNotes(): void {
+    this.exporting = { name: "running" };
+    this.renderView();
     this.dispatchEvent(new CustomEvent("export-notes", { bubbles: true }));
+  }
+
+  /** Shows how the export went: what it could not include, or why it failed. */
+  exported(result: ExportResult): void {
+    this.exporting = { name: "done", ...result };
+    this.renderView();
+  }
+
+  private exportReport(): TemplateResult | typeof nothing {
+    const e = this.exporting;
+    if (e.name === "running") return html`<p role="status">Exporting…</p>`;
+    if (e.name !== "done") return nothing;
+    if ("error" in e) return html`<p class="export-error" role="alert">The export failed: ${e.error}</p>`;
+    if (e.missing.length === 0) return nothing;
+    return html`<p role="status">
+        ${e.missing.length === 1 ? "1 attachment is" : `${e.missing.length} attachments are`} missing from the export, as neither
+        this device nor the server has ${e.missing.length === 1 ? "it" : "them"}:
+      </p>
+      <ul class="export-missing">
+        ${e.missing.map((m) => html`<li>${m.note}: ${m.path}</li>`)}
+      </ul>`;
   }
 
   private async signOut(): Promise<void> {
@@ -96,8 +128,9 @@ export class SettingsDialogElement extends HTMLElement {
           <h3 id="settings-notes-title">Import and export</h3>
           <div class="settings-tools">
             <button type="button" @click=${() => this.importNotes()}>Import from Obsidian…</button>
-            <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
+            <button type="button" ?disabled=${this.exporting.name === "running"} @click=${() => this.exportNotes()}>Export all notes</button>
           </div>
+          ${this.exportReport()}
         </section>
         <div class="dialog-actions">
           <button type="button" @click=${() => this.app.sync.request()}>Sync now</button>

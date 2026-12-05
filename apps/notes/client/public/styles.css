@@ -890,7 +890,8 @@
     font-weight: var(--font-weight-bold);
 }
 
-.import-paths {
+.import-paths,
+.export-missing {
     color: var(--color-muted);
     font-size: var(--font-size-sm);
     max-height: 10em;
@@ -921,7 +922,8 @@
     color: var(--color-danger);
 }
 
-.import-error {
+.import-error,
+.export-error {
     color: var(--color-danger);
 }
 

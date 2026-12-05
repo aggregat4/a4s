@@ -7,6 +7,15 @@ import type { NoteRow } from "../storage/note-store.js";
 
 export type ExportedFile = { path: string; text: string };
 
+/** An attachment to write beside the notes, at the path they refer to it by. */
+type ExportedAttachment = { path: string; hash: string };
+
+/** An attachment a note refers to that the exporter does not have. */
+export type MissingAttachment = { note: string; path: string };
+
+/** A reference as notes write it: `](attachments/<sha256>.<ext>)`. */
+const REFERENCE = /\]\((attachments\/([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?)\)/g;
+
 /** Notes in Trash go in this folder, which Obsidian also uses and hides. */
 const TRASH_FOLDER = ".trash";
 const MAX_NAME_LENGTH = 100;
@@ -59,4 +68,34 @@ const RESERVED = /^(true|false|yes|no|on|off|null|y|n)$/i;
 /** A YAML string: plain when that cannot be read as anything else, else quoted. */
 function yamlString(s: string): string {
   return PLAIN.test(s) && !RESERVED.test(s) && s.trim() === s ? s : JSON.stringify(s);
+}
+
+/**
+ * The attachments exported notes refer to, each once at the path the notes
+ * use, so their links open (notes-spec §10). Those the exporter does not
+ * have are listed instead, once per note and path.
+ */
+export function exportAttachments(
+  files: readonly ExportedFile[],
+  has: (hash: string) => boolean,
+): { attachments: ExportedAttachment[]; missing: MissingAttachment[] } {
+  const attachments = new Map<string, ExportedAttachment>();
+  const missing: MissingAttachment[] = [];
+  for (const file of files) {
+    const missed = new Set<string>();
+    for (const [, path, hash] of file.text.matchAll(REFERENCE)) {
+      if (has(hash)) {
+        if (!attachments.has(path)) attachments.set(path, { path, hash });
+      } else if (!missed.has(path)) {
+        missed.add(path);
+        missing.push({ note: file.path, path });
+      }
+    }
+  }
+  return { attachments: [...attachments.values()], missing };
+}
+
+/** The distinct hashes of the attachments some exported notes refer to. */
+export function referencedHashes(files: readonly ExportedFile[]): string[] {
+  return [...new Set(files.flatMap((f) => Array.from(f.text.matchAll(REFERENCE), (m) => m[2])))];
 }

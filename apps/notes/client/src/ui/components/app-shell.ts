@@ -93,7 +93,7 @@ export class NotesAppElement extends HTMLElement {
       this.renderView();
     });
     this.addEventListener("import-notes", () => this.importDialog.open());
-    this.addEventListener("export-notes", () => this.exportNotes());
+    this.addEventListener("export-notes", () => void this.exportNotes());
     document.addEventListener("keydown", (e) => this.shortcut(e));
     // Saves are batched; these save at once (notes-spec §5.3).
     document.addEventListener("visibilitychange", () => {
@@ -165,10 +165,15 @@ export class NotesAppElement extends HTMLElement {
     return this.querySelector("a4-import-dialog")!;
   }
 
-  /** Downloads every note as Markdown in a zip (notes-spec §10). */
-  private exportNotes(): void {
-    const { fileName, blob } = exportArchive([...this.app.model.rows()], this.app.session.now());
-    download(fileName, blob);
+  /** Downloads every note as Markdown, with its attachments, in a zip (notes-spec §10). */
+  private async exportNotes(): Promise<void> {
+    try {
+      const { fileName, blob, missing } = await exportArchive([...this.app.model.rows()], this.app.session.now(), async (hash) => (await this.app.files.file(hash))?.bytes);
+      download(fileName, blob);
+      this.settingsDialog.exported({ missing });
+    } catch (err) {
+      this.settingsDialog.exported({ error: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   private get searchField(): HTMLInputElement {

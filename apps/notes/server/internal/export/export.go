@@ -33,6 +33,65 @@ type File struct {
 	Text string `json:"text"`
 }
 
+// Attachment is an attachment to write beside the notes, at the path they
+// refer to it by.
+type Attachment struct {
+	Path string
+	Hash string
+}
+
+// Missing is an attachment a note refers to that the exporter does not have.
+type Missing struct {
+	Note string `json:"note"`
+	Path string `json:"path"`
+}
+
+// reference is an attachment reference as notes write it:
+// `](attachments/<sha256>.<ext>)`.
+var reference = regexp.MustCompile(`\]\((attachments/([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?)\)`)
+
+// Attachments returns the attachments exported notes refer to, each once at
+// the path the notes use, so their links open (notes-spec §10). Those the
+// exporter does not have are listed instead, once per note and path.
+func Attachments(files []File, has func(hash string) bool) ([]Attachment, []Missing) {
+	attachments := []Attachment{}
+	missing := []Missing{}
+	written := map[string]bool{}
+	for _, f := range files {
+		missed := map[string]bool{}
+		for _, m := range reference.FindAllStringSubmatch(f.Text, -1) {
+			path, hash := m[1], m[2]
+			switch {
+			case has(hash):
+				if !written[path] {
+					written[path] = true
+					attachments = append(attachments, Attachment{Path: path, Hash: hash})
+				}
+			case !missed[path]:
+				missed[path] = true
+				missing = append(missing, Missing{Note: f.Path, Path: path})
+			}
+		}
+	}
+	return attachments, missing
+}
+
+// ReferencedHashes returns the distinct hashes of the attachments exported
+// notes refer to, in order.
+func ReferencedHashes(files []File) []string {
+	var hashes []string
+	seen := map[string]bool{}
+	for _, f := range files {
+		for _, m := range reference.FindAllStringSubmatch(f.Text, -1) {
+			if !seen[m[2]] {
+				seen[m[2]] = true
+				hashes = append(hashes, m[2])
+			}
+		}
+	}
+	return hashes
+}
+
 // Notes in Trash go in this folder, which Obsidian also uses and hides.
 const trashFolder = ".trash"
 
@@ -139,8 +198,9 @@ func yamlString(s string) string {
 }
 
 // Write writes files into dir, which must not exist yet, creating the
-// folders their paths name. Files and folders are only for their owner.
-func Write(dir string, files []File) error {
+// folders their paths name, and then the attachments, with the bytes data
+// gives for each. Files and folders are only for their owner.
+func Write(dir string, files []File, attachments []Attachment, data func(hash string) ([]byte, error)) error {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return err
 	}
@@ -157,6 +217,18 @@ func Write(dir string, files []File) error {
 		}
 		if err := root.WriteFile(f.Path, []byte(f.Text), 0o600); err != nil {
 			return fmt.Errorf("write %s: %w", f.Path, err)
+		}
+	}
+	for _, a := range attachments {
+		if err := root.MkdirAll(path.Dir(a.Path), 0o700); err != nil {
+			return err
+		}
+		b, err := data(a.Hash)
+		if err != nil {
+			return fmt.Errorf("read attachment %s: %w", a.Hash, err)
+		}
+		if err := root.WriteFile(a.Path, b, 0o600); err != nil {
+			return fmt.Errorf("write %s: %w", a.Path, err)
 		}
 	}
 	return nil

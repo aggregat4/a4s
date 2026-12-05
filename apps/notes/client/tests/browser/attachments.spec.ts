@@ -4,13 +4,9 @@
  */
 
 import { expect, test } from "./fixtures";
-import { card, editor, newNote, openApp, pushed } from "./helpers";
+import { card, editor, newNote, noteImages as image, openApp, PNG, pushed } from "./helpers";
 import type { Page } from "@playwright/test";
 
-/** A real 1×1 PNG. */
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-
-const image = (page: Page) => page.locator(".note-editor .cm-attachment img");
 const placeholder = (page: Page) => page.locator(".note-editor .cm-attachment-missing");
 
 /** Pastes (or drops) a file into the editor, as the browser does from the clipboard. */

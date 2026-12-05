@@ -1,27 +1,26 @@
 /**
  * Recovery after the server is restored from a backup (notes-spec §5.8,
- * the milestone 2 acceptance tests in §14). The dev-mode server simulates
+ * the milestone 2 and 3 acceptance tests in §14). The dev-mode server simulates
  * a restore for the test's own user.
  */
 
-import { expect, test, type Page } from "./fixtures";
-import { card, editor, newNote, openApp, pushed, storedMeta, syncNow, typeAtEnd } from "./helpers";
-
-/** The server's latest sequence for the signed-in user. */
-function latest(page: Page): Promise<number> {
-  return page.evaluate(async () => ((await (await fetch("/sync/pull?since=0")).json()) as { latest: number }).latest);
-}
-
-/** Restores the user's data from a backup taken at server sequence `keep`. */
-async function restore(page: Page, keep: number): Promise<void> {
-  const status = await page.evaluate(async (keep) => (await fetch(`/dev/restore?keep=${keep}`, { method: "POST" })).status, keep);
-  expect(status).toBe(204);
-}
-
-/** Waits until the device has recovered and synced in the server's new generation. */
-async function recovered(page: Page, oldGeneration: string): Promise<void> {
-  await expect.poll(async () => ((await storedMeta(page, "syncCursor")) as { generation: string } | undefined)?.generation).not.toBe(oldGeneration);
-}
+import { expect, test } from "./fixtures";
+import {
+  attach,
+  card,
+  editor,
+  imageOpens,
+  latest,
+  newNote,
+  openApp,
+  PNG,
+  pushed,
+  recovered,
+  restore,
+  storedMeta,
+  syncNow,
+  typeAtEnd,
+} from "./helpers";
 
 test("edits the server acknowledged and then lost in a restore come back from a device that has them", async ({ newDevice }) => {
   const a = await newDevice();
@@ -77,4 +76,26 @@ test("an interrupted recovery completes when it runs again", async ({ page, newD
   await openApp(other);
   await expect(card(other, "One")).toBeVisible();
   await expect(card(other, "Two")).toBeVisible();
+});
+
+test("an image a restore lost comes back from a device that has it, and opens on another device", async ({ page, newDevice }) => {
+  await openApp(page);
+  const backup = await latest(page);
+  await newNote(page, "Garden plans\n");
+  await attach(page, { name: "rose.png", mimeType: "image/png", buffer: PNG });
+  await pushed(page);
+  const hash = /attachments\/([0-9a-f]{64})\.png/.exec((await editor(page).textContent()) ?? "")![1];
+  const { generation } = (await storedMeta(page, "syncCursor")) as { generation: string };
+
+  // The backup is older than the note and its image.
+  await restore(page, backup);
+  expect(await page.evaluate(async (hash) => (await fetch(`/attachments/${hash}`)).status, hash)).toBe(404);
+
+  await syncNow(page);
+  await recovered(page, generation);
+  await pushed(page);
+  const other = await newDevice();
+  await openApp(other);
+  await card(other, "Garden plans").click();
+  await imageOpens(other);
 });

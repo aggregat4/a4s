@@ -34,10 +34,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -75,8 +77,14 @@ func run(args []string) error {
 			return err
 		}
 		defer func() { _ = db.Close() }()
-		if err := backup.Run(context.Background(), db, args[0]); err != nil {
+		report, err := backup.Run(context.Background(), db, args[0])
+		if err != nil {
 			return fmt.Errorf("backup: %w", err)
+		}
+		for _, subject := range slices.Sorted(maps.Keys(report.Missing)) {
+			for _, m := range report.Missing[subject] {
+				log.Printf("backup: %s's note %s refers to %s, which the server does not have", subject, m.Note, m.Path)
+			}
 		}
 		log.Printf("backed up into %s", args[0])
 		return nil

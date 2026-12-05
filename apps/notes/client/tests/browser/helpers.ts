@@ -78,3 +78,41 @@ export async function pushed(page: Page): Promise<void> {
 export async function syncNow(page: Page): Promise<void> {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 }
+
+/** A real 1×1 PNG. */
+export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+/** Adds a file to the open note with the Attach control, and waits until the note is saved. */
+export async function attach(page: Page, file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach" }).click();
+  await (await chooser).setFiles(file);
+  await expect(editor(page)).toContainText(`](attachments/`);
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+}
+
+/** The images shown in the open note. */
+export function noteImages(page: Page) {
+  return page.locator(".note-editor .cm-attachment img");
+}
+
+/** Waits until the open note shows its image, decoded: an image that actually opens. */
+export async function imageOpens(page: Page): Promise<void> {
+  await expect.poll(() => noteImages(page).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+}
+
+/** The server's latest sequence for the signed-in user. */
+export function latest(page: Page): Promise<number> {
+  return page.evaluate(async () => ((await (await fetch("/sync/pull?since=0")).json()) as { latest: number }).latest);
+}
+
+/** Restores the user's data from a backup taken at server sequence `keep`, as the dev-mode server simulates it. */
+export async function restore(page: Page, keep: number): Promise<void> {
+  const status = await page.evaluate(async (keep) => (await fetch(`/dev/restore?keep=${keep}`, { method: "POST" })).status, keep);
+  expect(status).toBe(204);
+}
+
+/** Waits until the device has recovered and synced in the server's new generation. */
+export async function recovered(page: Page, oldGeneration: string): Promise<void> {
+  await expect.poll(async () => ((await storedMeta(page, "syncCursor")) as { generation: string } | undefined)?.generation).not.toBe(oldGeneration);
+}

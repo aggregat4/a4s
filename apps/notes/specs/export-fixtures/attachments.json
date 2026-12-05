@@ -1,0 +1,104 @@
+{
+  "description": "Attachments in the Markdown export (notes-spec §10, §11): every attachment a created note refers to, with `](attachments/<sha256>.<ext>)` as the notes write it, is written once at that path, beside the notes, in the order the notes first refer to it. One the exporter does not have (`available` lists those it has) is listed in the report, once per note and path. Notes are as in markdown-export.json.",
+  "cases": [
+    {
+      "name": "the attachments notes refer to are written beside them, each once",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Garden\n![rose](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png)\n[plan.pdf](attachments/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf)\n![rose again](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png)",
+          "createdAt": "2026-11-25T09:14:03+01:00"
+        },
+        {
+          "noteId": "b",
+          "text": "Shed\n![rose](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png)",
+          "createdAt": "2026-11-26T09:14:03+01:00"
+        }
+      ],
+      "available": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "expectedPaths": [
+        "Garden.md",
+        "Shed.md"
+      ],
+      "expectedAttachments": [
+        "attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+        "attachments/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf"
+      ],
+      "expectedMissing": []
+    },
+    {
+      "name": "an attachment referred to by two names is written under both, and one without an extension under its hash",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Photos\n![one](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png) ![two](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg) [file](attachments/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+          "createdAt": "2026-11-25T09:14:03+01:00"
+        }
+      ],
+      "available": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ],
+      "expectedAttachments": [
+        "attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+        "attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg",
+        "attachments/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ],
+      "expectedMissing": []
+    },
+    {
+      "name": "attachments the exporter does not have are listed with the notes that refer to them",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Trip\n![map](attachments/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.png) ![map](attachments/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.png) ![rose](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png)",
+          "createdAt": "2026-11-25T09:14:03+01:00"
+        },
+        {
+          "noteId": "b",
+          "text": "Old trip\n![map](attachments/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.png)",
+          "createdAt": "2026-11-26T09:14:03+01:00",
+          "trashed": true
+        }
+      ],
+      "available": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "expectedPaths": [
+        "Trip.md",
+        ".trash/Old trip.md"
+      ],
+      "expectedAttachments": [
+        "attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
+      ],
+      "expectedMissing": [
+        {
+          "note": "Trip.md",
+          "path": "attachments/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.png"
+        },
+        {
+          "note": ".trash/Old trip.md",
+          "path": "attachments/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.png"
+        }
+      ]
+    },
+    {
+      "name": "text that only looks like an attachment reference is not one",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Links\n![x](attachments/photo.png) ![y](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png) ![z](Attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png) ![w](attachments/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.PNG)",
+          "createdAt": "2026-11-25T09:14:03+01:00"
+        }
+      ],
+      "available": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "expectedAttachments": [],
+      "expectedMissing": []
+    }
+  ]
+}

@@ -5,7 +5,7 @@
 import { cp, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "./fixtures";
-import { card, editor, newNote, openApp, pushed } from "./helpers";
+import { card, editor, imageOpens, newNote, openApp, pushed } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");
 
@@ -20,8 +20,6 @@ async function chooseVault(page: Page, vault = VAULT): Promise<void> {
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden();
   await page.getByLabel("Vault folder").setInputFiles(vault);
 }
-
-const image = (page: Page) => page.locator(".note-editor .cm-attachment img");
 
 test("a vault is imported after its report is checked, and importing again skips what came in", async ({ page }) => {
   await openApp(page);
@@ -55,7 +53,7 @@ test("a vault is imported after its report is checked, and importing again skips
   await expect(editor(page)).toContainText("#sysadmin/hetzner-servers");
   // The embedded image is an attachment, shown below its line.
   await expect(editor(page)).toContainText(/!\[diagram\]\(attachments\/[0-9a-f]{64}\.png\)/);
-  await expect.poll(() => image(page).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await imageOpens(page);
   const meta = page.locator(".note-meta");
   await expect(meta).toContainText(/Created\s*Mon,? 10 May 2021,? 17:32/);
   await expect(meta).toContainText("Sysadmin/Hetzner Servers/Backups.md");
@@ -108,7 +106,7 @@ test("importing again adds the files that notes imported before embed, by an edi
   // The open note shows the image, and keeps the edit made in Notes.
   await expect(editor(page)).toContainText("Checked.");
   await expect(editor(page)).not.toContainText("![[diagram.png]]");
-  await expect.poll(() => image(page).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await imageOpens(page);
 
   // Another device gets the edit and the image.
   await page.context().setOffline(false);
@@ -116,7 +114,7 @@ test("importing again adds the files that notes imported before embed, by an edi
   const other = await newDevice();
   await openApp(other);
   await card(other, "Backups").click();
-  await expect.poll(() => image(other).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await imageOpens(other);
 
   // A third import finds nothing left to do.
   await chooseVault(page);
@@ -197,8 +195,8 @@ test("an import stopped halfway and run again has every note exactly once", asyn
 });
 
 /** The files of a stored zip archive, read from its central directory. */
-function unzip(archive: Buffer): Map<string, string> {
-  const files = new Map<string, string>();
+function unzip(archive: Buffer): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
   const end = archive.length - 22;
   expect(archive.readUInt32LE(end)).toBe(0x06054b50);
   let at = archive.readUInt32LE(end + 16);
@@ -208,7 +206,7 @@ function unzip(archive: Buffer): Map<string, string> {
     const local = archive.readUInt32LE(at + 42);
     const name = archive.toString("utf8", at + 46, at + 46 + nameLength);
     const data = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
-    files.set(name, archive.toString("utf8", data, data + size));
+    files.set(name, archive.subarray(data, data + size));
     at += 46 + nameLength + archive.readUInt16LE(at + 30) + archive.readUInt16LE(at + 32);
   }
   return files;
@@ -226,7 +224,7 @@ test("all notes are exported as Markdown files with front matter in a zip", asyn
   expect(download.suggestedFilename()).toBe("notes-2026-11-25.zip");
   const files = unzip(await readFile((await download.path())!));
   expect([...files.keys()].sort()).toEqual(["Garden plans.md", "Größe 42.md"]);
-  expect(files.get("Garden plans.md")).toBe(
+  expect(files.get("Garden plans.md")?.toString()).toBe(
     [
       "---",
       "created: 2026-11-25T09:14:00+01:00",
@@ -240,4 +238,15 @@ test("all notes are exported as Markdown files with front matter in a zip", asyn
       "",
     ].join("\n"),
   );
+});
+
+test("the export lists the attachments neither the device nor the server has", async ({ page }) => {
+  await openApp(page);
+  const lost = "0".repeat(64);
+  await newNote(page, `Trip\n![map](attachments/${lost}.png)`);
+  const downloading = page.waitForEvent("download");
+  await fromSettings(page, "Export all notes");
+  const files = unzip(await readFile((await (await downloading).path())!));
+  expect([...files.keys()]).toEqual(["Trip.md"]);
+  await expect(page.getByRole("dialog", { name: "Settings" }).getByText(`Trip.md: attachments/${lost}.png`)).toBeVisible();
 });
