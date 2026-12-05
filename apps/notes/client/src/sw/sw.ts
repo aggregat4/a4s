@@ -48,12 +48,15 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(dropOldCaches().then(() => self.clients.claim()));
 });
 
+const SERVER_PATHS = ["/healthz", "/version", "/auth", "/api", "/sync"];
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  // The server's own endpoints are never cached.
-  if (url.pathname === "/healthz" || url.pathname === "/version") return;
+  // The server's own pages and endpoints, signing in among them, always
+  // go to the server and are never cached.
+  if (SERVER_PATHS.some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`))) return;
   event.respondWith(fromCache(request));
 });
 
