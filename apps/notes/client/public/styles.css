@@ -107,15 +107,30 @@
     padding: var(--space-sm) var(--space-md);
     border-bottom: 1px solid var(--color-border);
 
+    /* The head of the sidebar's column: as wide, the same color, and as
+       padded, so the search field starts over the list. It covers the top
+       bar's border, so the column runs on unbroken. */
     .wordmark {
-        margin: 0;
-        font-size: var(--font-size-2xl);
+        flex: none;
+        align-self: stretch;
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        width: var(--sidebar-width);
+        margin: calc(-1 * var(--space-sm)) 0 calc(-1 * var(--space-sm) - 1px) calc(-1 * var(--space-md));
+        padding: 0 var(--space-lg);
+        background-color: var(--color-sidebar);
+        border-right: 1px solid var(--color-border);
     }
 
     .search {
         flex: 1;
         max-width: var(--note-width);
         margin: 0 auto;
+
+        .wordmark + & {
+            margin-left: var(--space-sm);
+        }
     }
 
     .search-field {
