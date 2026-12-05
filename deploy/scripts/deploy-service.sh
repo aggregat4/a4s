@@ -4,7 +4,7 @@
 #
 # Usage: sudo deploy-service.sh <app> <version> [options]
 #
-#   app        bookmarks | idp | rssgrid | tasklists
+#   app        bookmarks | idp | rssgrid | tasklists | notes
 #   version    v1.9.2 or 1.9.2 (the leading "v" is optional)
 #
 # Options:
@@ -90,11 +90,17 @@ case $app in
     SERVICE=tasklists; PREFIX=tasklists
     BINARIES=(tasklists); ENTRY=tasklists; DATA_DIR=data; DB_GLOB='*.db'
     PORT=9085; PROBE=/healthz; EXPECT=200 ;;
+  notes)
+    # No database until sync arrives (milestone 2); the backup step then
+    # finds nothing to copy and says so.
+    SERVICE=notes; PREFIX=notes
+    BINARIES=(notes); ENTRY=notes; DATA_DIR=data; DB_GLOB='*.db'
+    PORT=9086; PROBE=/healthz; EXPECT=200 ;;
   comments)
     die "comments is not deployed on this host: it has no unit, no /etc/a4s \
 configuration and no DNS record. See deploy/README.md before enabling it." ;;
   *)
-    die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists)" ;;
+    die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists|notes)" ;;
 esac
 
 version=${version#v}

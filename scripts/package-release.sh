@@ -5,7 +5,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: scripts/package-release.sh <app> <version> [goos] [goarch] [output-dir]
 
-Apps: rssgrid, bookmarks, comments, idp, tasklists
+Apps: rssgrid, bookmarks, comments, idp, tasklists, notes
 Version: vMAJOR.MINOR.PATCH or an app-qualified tag such as rssgrid/v1.5.0
 Defaults: goos=linux, goarch=amd64, output-dir=dist/releases
 EOF
@@ -53,6 +53,20 @@ go build -trimpath -ldflags="-s -w" -o /out/createkey ./apps/idp/cmd/createkey'
     release_artifact_name=tasklists
     release_binaries=(tasklists)
     release_build_commands=
+    # A static binary with its client embedded.
+    release_client_dir=apps/tasklists/client
+    release_client_dist=dist
+    release_static_dir=apps/tasklists/server/cmd/server/static
+    release_go_package=./apps/tasklists/server/cmd/server
+    ;;
+  notes)
+    release_artifact_name=notes
+    release_binaries=(notes)
+    release_build_commands=
+    release_client_dir=apps/notes/client
+    release_client_dist=dist/app
+    release_static_dir=apps/notes/server/internal/web/static
+    release_go_package=./apps/notes/server/cmd/server
     ;;
   *)
     echo "unknown app: ${release_app}" >&2
@@ -81,13 +95,13 @@ if [ "${release_goos}" != linux ]; then
   exit 1
 fi
 
-if [ "${release_app}" != tasklists ] && [ "${release_goarch}" != amd64 ]; then
+if [ -z "${release_static_dir:-}" ] && [ "${release_goarch}" != amd64 ]; then
   echo "${release_app} currently supports deployment packages for linux/amd64 only (CGO build)" >&2
   exit 1
 fi
 
-if [ "${release_app}" = tasklists ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
-  echo "tasklists currently supports deployment packages for linux/amd64 and linux/arm64" >&2
+if [ -n "${release_static_dir:-}" ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
+  echo "${release_app} currently supports deployment packages for linux/amd64 and linux/arm64" >&2
   exit 1
 fi
 
@@ -105,57 +119,58 @@ fi
 release_tmp=$(mktemp -d)
 release_payload_dir="${release_tmp}/payload"
 mkdir -p "${release_payload_dir}"
-release_tasklists_static_dir=
-release_tasklists_static_backup=
+release_static_backup=
+release_static_path=
 
 cleanup() {
-  if [ -n "${release_tasklists_static_dir}" ]; then
-    rm -rf "${release_tasklists_static_dir}"
-    mkdir -p "${release_tasklists_static_dir}"
-    if [ -d "${release_tasklists_static_backup}" ]; then
-      cp -a "${release_tasklists_static_backup}"/. \
-        "${release_tasklists_static_dir}/" 2>/dev/null || true
+  # Put back what the embedded client folder held before packaging.
+  if [ -n "${release_static_path}" ]; then
+    rm -rf "${release_static_path}"
+    mkdir -p "${release_static_path}"
+    if [ -d "${release_static_backup}" ]; then
+      cp -a "${release_static_backup}"/. \
+        "${release_static_path}/" 2>/dev/null || true
     fi
   fi
   rm -rf "${release_tmp}"
 }
 trap cleanup EXIT
 
-if [ "${release_app}" = tasklists ]; then
-  release_tasklists_root="${release_repo_root}/apps/tasklists"
-  release_tasklists_static_dir="${release_tasklists_root}/server/cmd/server/static"
-  release_tasklists_static_backup="${release_tmp}/tasklists-static-backup"
-  mkdir -p "${release_tasklists_static_backup}"
-  if [ -d "${release_tasklists_static_dir}" ]; then
-    cp -a "${release_tasklists_static_dir}"/. \
-      "${release_tasklists_static_backup}/" 2>/dev/null || true
+if [ -n "${release_static_dir:-}" ]; then
+  release_client_root="${release_repo_root}/${release_client_dir}"
+  release_static_path="${release_repo_root}/${release_static_dir}"
+  release_static_backup="${release_tmp}/static-backup"
+  mkdir -p "${release_static_backup}"
+  if [ -d "${release_static_path}" ]; then
+    cp -a "${release_static_path}"/. \
+      "${release_static_backup}/" 2>/dev/null || true
   fi
 
   pnpm --dir "${release_repo_root}" install --frozen-lockfile
   A4_TASKLISTS_VERSION="${release_version}" \
-    pnpm --dir "${release_tasklists_root}/client" run build
+    pnpm --dir "${release_client_root}" run build
 
-  mkdir -p "${release_tasklists_static_dir}"
-  find "${release_tasklists_static_dir}" -mindepth 1 -maxdepth 1 \
-    -exec rm -rf {} +
-  cp -r "${release_tasklists_root}/client/dist"/. \
-    "${release_tasklists_static_dir}/"
+  mkdir -p "${release_static_path}"
+  find "${release_static_path}" -mindepth 1 -maxdepth 1 \
+    ! -name .gitignore ! -name .gitkeep -exec rm -rf {} +
+  cp -r "${release_client_root}/${release_client_dist}"/. \
+    "${release_static_path}/"
 
   release_go_version=$(awk '$1 == "go" { print $2; exit }' "${release_repo_root}/go.mod")
   release_cache_dir=${A4S_RELEASE_CACHE_DIR:-"${release_repo_root}/.cache/release"}
-  mkdir -p "${release_cache_dir}/tasklists-go-build" \
+  mkdir -p "${release_cache_dir}/${release_app}-go-build" \
     "${release_cache_dir}/go-mod"
   release_cache_dir=$(cd "${release_cache_dir}" && pwd)
   (
     cd "${release_repo_root}"
     GOTOOLCHAIN="go${release_go_version}" \
-      GOCACHE="${release_cache_dir}/tasklists-go-build" \
+      GOCACHE="${release_cache_dir}/${release_app}-go-build" \
       GOMODCACHE="${release_cache_dir}/go-mod" \
       GOOS="${release_goos}" GOARCH="${release_goarch}" CGO_ENABLED=0 \
       go build -trimpath \
       -ldflags="-s -w -X main.version=${release_version}" \
-      -o "${release_payload_dir}/tasklists" \
-      ./apps/tasklists/server/cmd/server
+      -o "${release_payload_dir}/${release_binaries[0]}" \
+      "${release_go_package}"
   )
 else
   if ! command -v docker >/dev/null 2>&1; then

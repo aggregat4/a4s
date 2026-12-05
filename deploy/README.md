@@ -29,6 +29,7 @@ can write only its state directory:
 | OpenID Provider | `a4-openidprovider` | `/opt/a4services/openidprovider/data` | 1301 |
 | RSSGrid | `a4-rssgrid` | `/opt/a4services/rssgrid/data` | 1400 |
 | Tasklists | `a4-tasklists` | `/opt/a4services/tasklists/data` | 9085 |
+| Notes | `a4-notes` | `/opt/a4services/notes/data` | 9086 |
 | Comments | `a4-comments` | `/opt/a4services/comments/data` | 1333 |
 
 The canonical Tasklists directory, unit, executable, and release archive prefix
@@ -53,13 +54,15 @@ sudo useradd --system --user-group --no-create-home \
 sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-tasklists
 sudo useradd --system --user-group --no-create-home \
+  --home-dir /nonexistent --shell /usr/sbin/nologin a4-notes
+sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-comments
 ```
 
 Verify the records and their non-login shells with:
 
 ```bash
-getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-comments
+getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-notes a4-comments
 ```
 
 Create the service roots as `root:root` and only the persistent state
@@ -71,6 +74,7 @@ sudo install -d -o root -g root -m 0755 /opt/a4services/bookmarks
 sudo install -d -o root -g root -m 0755 /opt/a4services/openidprovider
 sudo install -d -o root -g root -m 0755 /opt/a4services/rssgrid
 sudo install -d -o root -g root -m 0755 /opt/a4services/tasklists
+sudo install -d -o root -g root -m 0755 /opt/a4services/notes
 sudo install -d -o root -g root -m 0755 /opt/a4services/comments
 
 sudo install -d -o a4-bookmarks -g a4-bookmarks -m 0750 \
@@ -81,6 +85,8 @@ sudo install -d -o a4-rssgrid -g a4-rssgrid -m 0750 \
   /opt/a4services/rssgrid/data
 sudo install -d -o a4-tasklists -g a4-tasklists -m 0750 \
   /opt/a4services/tasklists/data
+sudo install -d -o a4-notes -g a4-notes -m 0750 \
+  /opt/a4services/notes/data
 sudo install -d -o a4-comments -g a4-comments -m 0750 \
   /opt/a4services/comments/data
 ```
@@ -98,6 +104,7 @@ Runtime configuration lives under `/etc/a4s`, outside release directories:
 | `env/bookmarks.env.example` | `/etc/a4s/bookmarks.env` | `root:a4-bookmarks`, `0640` |
 | `env/rssgrid.env.example` | `/etc/a4s/rssgrid.env` | `root:a4-rssgrid`, `0640` |
 | `env/tasklists.env.example` | `/etc/a4s/tasklists.env` | `root:a4-tasklists`, `0640` |
+| `env/notes.env.example` | `/etc/a4s/notes.env` | `root:a4-notes`, `0640` |
 | `config/comments/commentservice.json` | `/etc/a4s/comments/commentservice.json` | `root:a4-comments`, `0640` |
 | `env/comments.env.example` | `/etc/a4s/comments.env` | `root:a4-comments`, `0640` |
 | `config/rssgrid/rssgrid.json` | `/etc/a4s/rssgrid/rssgrid.json` | `root:a4-rssgrid`, `0644` |
@@ -152,7 +159,7 @@ unexpected key replacement changes the provider's signing identity.
 
 ## systemd
 
-Install the units in `/etc/systemd/system`, verify all five, and reload the
+Install the units in `/etc/systemd/system`, verify all six, and reload the
 manager configuration:
 
 ```bash
@@ -161,7 +168,8 @@ sudo systemd-analyze verify /etc/systemd/system/bookmarks.service \
   /etc/systemd/system/comments.service \
   /etc/systemd/system/openidprovider.service \
   /etc/systemd/system/rssgrid.service \
-  /etc/systemd/system/tasklists.service
+  /etc/systemd/system/tasklists.service \
+  /etc/systemd/system/notes.service
 sudo systemctl daemon-reload
 ```
 
@@ -173,7 +181,7 @@ sudo systemctl status bookmarks.service
 sudo journalctl -u bookmarks.service --since today
 ```
 
-OpenID Provider exposes `/status`, Tasklists exposes `/healthz`, and Comments
+OpenID Provider exposes `/status`, Tasklists and Notes expose `/healthz`, and Comments
 exposes `/status`. Bookmarks and RSSGrid do not have unauthenticated health
 endpoints, so use unit state, logs, and an authenticated smoke test for them.
 
@@ -192,6 +200,7 @@ sudo certbot certonly --nginx --cert-name a4services \
   -d bookmarks.aggregat4.net \
   -d rssgrid.aggregat4.net \
   -d tasklists.aggregat4.net \
+  -d notes.aggregat4.net \
   -d comments.aggregat4.net
 ```
 
@@ -208,6 +217,7 @@ sudo ln -s /etc/nginx/sites-available/comments.conf /etc/nginx/sites-enabled/com
 sudo ln -s /etc/nginx/sites-available/openidprovider.conf /etc/nginx/sites-enabled/openidprovider.conf
 sudo ln -s /etc/nginx/sites-available/rssgrid.conf /etc/nginx/sites-enabled/rssgrid.conf
 sudo ln -s /etc/nginx/sites-available/tasklists.conf /etc/nginx/sites-enabled/tasklists.conf
+sudo ln -s /etc/nginx/sites-available/notes.conf /etc/nginx/sites-enabled/notes.conf
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -224,7 +234,7 @@ Build one application package from the repository root:
 task package APP=rssgrid VERSION=v1.5.0
 ```
 
-`APP` accepts `rssgrid`, `bookmarks`, `comments`, `idp`, or `tasklists`.
+`APP` accepts `rssgrid`, `bookmarks`, `comments`, `idp`, `tasklists`, or `notes`.
 `VERSION` accepts either a plain semantic version or its matching namespaced
 tag, such as `rssgrid/v1.5.0`. Linux and amd64 are the default target; override
 the ignored output directory with `OUTPUT_DIR=...` when needed.
@@ -236,15 +246,16 @@ the ignored output directory with `OUTPUT_DIR=...` when needed.
 | `comments` | `comments` | `gocomments-createencryptionkey`, `gocomments-createservice`, `gocomments-server` |
 | `idp` | `openidprovider` | `createkey`, `createuser`, `server` |
 | `tasklists` | `tasklists` | `tasklists` |
+| `notes` | `notes` | `notes` |
 
 Archive prefixes match the canonical deployed service-directory names. Binary
 names remain part of each application's runtime interface and can differ from
 the archive prefix when an application ships multiple commands.
 
 The CGO/SQLite applications are compiled inside the Go-version-matched Debian
-Bookworm image. Tasklists is a static binary with its frontend embedded. Every
-archive has an adjacent `.sha256` file and contains binaries directly at its
-root, matching the version-directory layout used by systemd.
+Bookworm image. Tasklists and Notes are static binaries with their frontends
+embedded. Every archive has an adjacent `.sha256` file and contains binaries
+directly at its root, matching the version-directory layout used by systemd.
 
 Never unpack over `current`. Put each release in a new immutable version
 directory, verify its checksum and ownership, then switch the relative symlink
@@ -276,7 +287,7 @@ Do not deploy by hand. Use the deployer in this directory:
 ```bash
 # with the archive and its .sha256 already in the archive directory
 sudo deploy/scripts/deploy-service.sh <app> <version> --archive-dir <dir> [--dry-run]
-# app: bookmarks | idp | rssgrid | tasklists, version: v1.9.2 or 1.9.2
+# app: bookmarks | idp | rssgrid | tasklists | notes, version: v1.9.2 or 1.9.2
 ```
 
 | App | Unit | Archive prefix | Entry binary | State dir | Port | Health probe |
@@ -285,6 +296,7 @@ sudo deploy/scripts/deploy-service.sh <app> <version> --archive-dir <dir> [--dry
 | `idp` | `openidprovider.service` | `openidprovider` | `server` | `data` | 1301 | `/status` → 200 |
 | `rssgrid` | `rssgrid.service` | `rssgrid` | `rssgrid` | `data` | 1400 | `/` → 302 |
 | `tasklists` | `tasklists.service` | `tasklists` | `tasklists` | `data` | 9085 | `/healthz` → 200 |
+| `notes` | `notes.service` | `notes` | `notes` | `data` | 9086 | `/healthz` → 200 |
 
 The deployer enforces the rules in this file: it verifies the published
 SHA-256 file, refuses to overwrite an existing version directory, copies the
