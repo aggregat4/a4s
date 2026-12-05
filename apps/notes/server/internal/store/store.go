@@ -355,7 +355,8 @@ func (s *Store) Bootstrap(ctx context.Context, subject, after string, limit int)
 		snap.Notes = snap.Notes[:limit]
 		snap.Next = snap.Notes[limit-1].NoteID
 	}
-	return snap, nil
+	// The user may be new: keep the generation just made for them.
+	return snap, tx.Commit()
 }
 
 // Page is a part of a user's log.

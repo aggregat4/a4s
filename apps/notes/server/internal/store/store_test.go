@@ -119,3 +119,23 @@ func TestABootstrapComesInPagesThatCoverEveryNote(t *testing.T) {
 		t.Fatalf("notes = %v", seen)
 	}
 }
+
+func TestANewUsersFirstBootstrapKeepsItsGeneration(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snap, err := s.Bootstrap(ctx, "ann", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.Pull(ctx, "ann", "", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Generation != snap.Generation {
+		t.Fatalf("pull generation %q, bootstrap %q", page.Generation, snap.Generation)
+	}
+}
