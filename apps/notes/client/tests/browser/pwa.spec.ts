@@ -4,7 +4,7 @@
  */
 
 import { expect, test, type Page } from "@playwright/test";
-import { capture, card, openApp, storedMeta } from "./helpers";
+import { card, newNote, openApp, storedMeta } from "./helpers";
 
 test("the manifest makes the app installable", async ({ page }) => {
   const response = await page.goto("/manifest.json");
@@ -26,14 +26,14 @@ async function controlledBySw(page: Page): Promise<void> {
 
 test("the app opens without a network connection", async ({ page, context }) => {
   await openApp(page);
-  await capture(page, "Written online");
+  await newNote(page, "Written online");
   await controlledBySw(page);
   expect(await page.evaluate(() => caches.keys())).toEqual([expect.stringMatching(/^a4-notes-[0-9a-f]{16}$/)]);
 
   await context.setOffline(true);
   await page.reload();
   await expect(card(page, "Written online")).toBeVisible();
-  await capture(page, "Written offline");
+  await newNote(page, "Written offline");
   await expect(card(page, "Written offline")).toBeVisible();
 });
 

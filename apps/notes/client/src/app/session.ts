@@ -3,7 +3,7 @@
  * of its own (notes-spec §4.6), editing notes in the shared database.
  */
 
-import { RgaDocument, ROOT_ID, type ElementId, type Operation } from "../crdt/rga.js";
+import { RgaDocument, ROOT_ID, type ElementId, type Operation, type RgaState } from "../crdt/rga.js";
 import type { LocalRegistryOperation, Metadata } from "../crdt/registry.js";
 import { newActorId, newNoteId } from "../shared/ids.js";
 import { localTimestamp } from "../shared/time.js";
@@ -52,9 +52,22 @@ export class Session {
   /** Opens a note for editing, with what the database holds for it. */
   async openNote(noteId: string): Promise<OpenNote> {
     const state = await this.store.crdtState(noteId);
+    return new OpenNote(this, noteId, this.document(noteId, state), null);
+  }
+
+  /**
+   * Starts a new note. Nothing is saved until it has text: its first save
+   * creates it, with the capture metadata `metadataAt` gives for the time
+   * of its first edit. A new note left empty leaves nothing behind.
+   */
+  newNote(metadataAt: (now: Date) => Metadata): OpenNote {
+    const noteId = newNoteId(this.now().getTime());
+    return new OpenNote(this, noteId, this.document(noteId, undefined), metadataAt);
+  }
+
+  private document(noteId: string, state: RgaState | undefined): RgaDocument {
     const next = this.nextSequences.get(noteId) ?? 1;
-    const doc = RgaDocument.loadState(this.actorId, state ?? new RgaDocument("").exportState(), next);
-    return new OpenNote(this, noteId, doc);
+    return RgaDocument.loadState(this.actorId, state ?? new RgaDocument("").exportState(), next);
   }
 
   /** Records how far a note's sequence numbers got in this session. */
@@ -62,11 +75,8 @@ export class Session {
     this.nextSequences.set(noteId, Math.max(next, this.nextSequences.get(noteId) ?? 1));
   }
 
-  /**
-   * Creates a note with its capture metadata and text in one save. With a
-   * draft id, the draft is deleted in the same transaction.
-   */
-  async createNote(metadata: Metadata, text: string, draftId?: string): Promise<NoteRow> {
+  /** Creates a note with its capture metadata and text in one save. */
+  async createNote(metadata: Metadata, text: string): Promise<NoteRow> {
     const noteId = newNoteId(this.now().getTime());
     const doc = new RgaDocument(this.actorId);
     const ops = text === "" ? [] : [doc.insert(ROOT_ID, text)];
@@ -75,7 +85,6 @@ export class Session {
       notes: [{ noteId, ops }],
       registry: [{ type: "createNote", noteId, metadata }],
       wallTime: this.wallTime(),
-      removeDraft: draftId,
     });
     this.rememberSequence(noteId, doc.nextSequenceNumber());
     this.onSaved(rows);
@@ -102,11 +111,23 @@ export class OpenNote {
   private statusValue: SaveStatus = "saved";
   private readonly listeners = new Set<(s: SaveStatus) => void>();
 
+  // For a new note that is not saved yet: its capture metadata, fixed at
+  // its first edit. Null once the note exists.
+  private create: { metadataAt: (now: Date) => Metadata; metadata: Metadata | null } | null;
+
   constructor(
     private readonly session: Session,
     readonly noteId: string,
     private readonly doc: RgaDocument,
-  ) {}
+    metadataAt: ((now: Date) => Metadata) | null,
+  ) {
+    this.create = metadataAt ? { metadataAt, metadata: null } : null;
+  }
+
+  /** Whether this is a new note that has not been saved yet. */
+  isNew(): boolean {
+    return this.create !== null;
+  }
 
   text(): string {
     return this.doc.visibleText();
@@ -147,6 +168,7 @@ export class OpenNote {
       ops.push(this.doc.insert(after, insert));
     }
     if (ops.length > 0) {
+      if (this.create && this.create.metadata === null) this.create.metadata = this.create.metadataAt(this.session.now());
       this.session.rememberSequence(this.noteId, this.doc.nextSequenceNumber());
       this.queued.push(...ops);
       this.setStatus("unsaved");
@@ -181,12 +203,17 @@ export class OpenNote {
 
   private async saveQueued(): Promise<void> {
     if (this.queued.length === 0) return;
+    const create = this.create;
+    // A new note is created only once it has text. Its edits so far stay
+    // queued, as later edits refer to them.
+    if (create && this.doc.visibleText() === "") return;
     const batch = this.queued.slice();
     let saved: { rows: NoteRow[] };
     try {
       saved = await this.session.store.saveLocal({
         actorId: this.session.actorId,
         notes: [{ noteId: this.noteId, ops: batch }],
+        registry: create ? [{ type: "createNote", noteId: this.noteId, metadata: create.metadata! }] : undefined,
         wallTime: this.session.wallTime(),
       });
     } catch (err) {
@@ -194,6 +221,7 @@ export class OpenNote {
       throw err;
     }
     this.queued.splice(0, batch.length);
+    this.create = null;
     this.setStatus(this.queued.length === 0 ? "saved" : "unsaved");
     this.session.onSaved(saved.rows);
   }

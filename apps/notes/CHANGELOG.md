@@ -12,10 +12,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Added
 
-- Notes, a notes app that keeps its notes on the device. Write a note in the
-  capture sheet (`n`, or ＋ on a phone): it records when, where and on which
-  device it was written, and a note without tags goes to the Inbox. An
-  unsaved capture is kept as a draft, also across restarts.
+- Notes, a notes app that keeps its notes on the device. New note (`n`, or ＋
+  on a phone) opens an empty note in the note pane; it is saved once you
+  write, and records when, where and on which device it was written. A note
+  without tags goes to the Inbox, and a new note left empty leaves nothing
+  behind.
 - The list of notes is grouped by month and day, in the time zone each note
   was written in, newest or oldest first, or by when it was last edited.
 - Search as you type over titles, tags and text, with or without accents

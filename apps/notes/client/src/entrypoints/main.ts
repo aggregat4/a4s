@@ -45,7 +45,6 @@ async function start(): Promise<void> {
   const app = document.createElement("a4-notes-app") as NotesAppElement;
   app.setup({
     session,
-    store,
     model,
     device,
     homeScreenHint,

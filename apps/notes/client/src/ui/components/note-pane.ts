@@ -1,6 +1,7 @@
 import { html, nothing, render } from "lit";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { OpenNote, SaveStatus, Session } from "../../app/session.js";
+import type { Metadata } from "../../crdt/registry.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
 import { NoteEditor } from "../editor/note-editor.js";
 import { contextLabel, dateTimeLabel } from "../format.js";
@@ -34,6 +35,8 @@ export class NotePaneElement extends HTMLElement {
   private opening = 0;
   /** Focus asked for while the note was still opening. */
   private focusWanted: "start" | "end" | null = null;
+  /** For a new note: the metadata it will get, to show before it exists. */
+  private newPreview: Metadata | null = null;
 
   /** Called once, after the element is in the page. */
   setup(session: Session, model: NotesModel): void {
@@ -62,6 +65,8 @@ export class NotePaneElement extends HTMLElement {
       return;
     }
     const request = ++this.opening;
+    // Opening reads the stored note, so it waits for the previous note's
+    // edits: they may be to this note.
     await this.close();
     if (noteId === null) {
       this.focusWanted = null;
@@ -70,6 +75,26 @@ export class NotePaneElement extends HTMLElement {
     }
     const note = await this.session.openNote(noteId);
     if (request !== this.opening) return;
+    this.attach(note, terms);
+    void this.model.markOpened(noteId, Date.now());
+  }
+
+  /**
+   * Shows a new, empty note with the cursor in it, at once, so a phone
+   * keyboard opens with it. Returns its id. The note is saved, and so
+   * created, once it has text (notes-spec §8).
+   */
+  startNew(metadataAt: (now: Date) => Metadata): string {
+    ++this.opening;
+    void this.close();
+    const note = this.session.newNote(metadataAt);
+    this.newPreview = metadataAt(this.session.now());
+    this.attach(note, []);
+    this.focusEditor();
+    return note.noteId;
+  }
+
+  private attach(note: OpenNote, terms: string[]): void {
     this.note = note;
     this.status = null;
     note.onStatus((s) => this.statusChanged(note, s));
@@ -94,7 +119,6 @@ export class NotePaneElement extends HTMLElement {
       onBlur: () => void this.flush(),
     });
     if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
-    void this.model.markOpened(noteId, Date.now());
   }
 
   /** Focuses the editor, now or as soon as the note being opened is shown. */
@@ -120,6 +144,7 @@ export class NotePaneElement extends HTMLElement {
     if (note === this.note) this.editor?.setText(note.text());
   }
 
+  /** Closes the note shown; resolves once its edits are saved. */
   private async close(): Promise<void> {
     clearTimeout(this.retry);
     const note = this.note;
@@ -127,6 +152,7 @@ export class NotePaneElement extends HTMLElement {
     this.editor = null;
     this.note = null;
     this.link = null;
+    this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
   }
 
@@ -167,6 +193,9 @@ export class NotePaneElement extends HTMLElement {
   private renderView(): void {
     const row = this.note ? this.model.row(this.note.noteId) : undefined;
     const meta = row?.metadata;
+    // A new note says nothing about saving until it exists.
+    const status = this.note && !this.note.isNew() ? this.status : null;
+    const preview = meta ? null : this.newPreview;
     const large = row !== undefined && row.text.length * 3 > LARGE_NOTE_BYTES && new TextEncoder().encode(row.text).length > LARGE_NOTE_BYTES;
     render(
       html`
@@ -176,7 +205,7 @@ export class NotePaneElement extends HTMLElement {
         <article class="note" ?hidden=${this.note === null} aria-label="Note">
           <div class="note-bar">
             <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
-            <p class="save-status" role="status" data-status=${this.status ?? "none"}>${this.status ? STATUS[this.status] : ""}</p>
+            <p class="save-status" role="status" data-status=${status ?? "none"}>${status ? STATUS[status] : ""}</p>
             ${this.link
               ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
               : nothing}
@@ -215,7 +244,12 @@ export class NotePaneElement extends HTMLElement {
                   ${meta.context ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>` : nothing}
                   <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>
                 </dl>`
-              : nothing}
+              : preview
+                ? html`<p class="note-meta">
+                    New note, saved once you write. ${preview.timeZone} · ${preview.device} · Without tags it goes to the
+                    Inbox.
+                  </p>`
+                : nothing}
           </footer>
         </article>
       `,

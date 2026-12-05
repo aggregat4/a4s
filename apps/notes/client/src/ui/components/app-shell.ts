@@ -3,10 +3,9 @@ import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
-import type { NoteRow, NoteStore } from "../../storage/note-store.js";
+import { captureMetadata } from "../../domain/capture.js";
+import type { NoteRow } from "../../storage/note-store.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
-import "./capture-dialog.js";
-import type { CaptureDialogElement } from "./capture-dialog.js";
 import "./note-pane.js";
 import type { NotePaneElement } from "./note-pane.js";
 
@@ -18,7 +17,6 @@ const PAGE = 200;
 
 export type AppSetup = {
   session: Session;
-  store: NoteStore;
   model: NotesModel;
   device: string;
   /** Suggest adding the app to the Home Screen (notes-spec §5.7). */
@@ -57,16 +55,8 @@ export class NotesAppElement extends HTMLElement {
   connectedCallback(): void {
     this.classList.add("notes-app");
     this.renderView();
-    // The pane and the capture sheet are in the page now.
+    // The pane is in the page now.
     this.pane.setup(this.app.session, this.app.model);
-    this.capture.setup({
-      session: this.app.session,
-      store: this.app.store,
-      device: this.app.device,
-      // notes-spec §4.3: where capture was started.
-      context: () => (this.query.trim() !== "" ? "search" : this.scope),
-      onCreated: (row) => this.created(row),
-    });
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
@@ -95,10 +85,6 @@ export class NotesAppElement extends HTMLElement {
 
   private get pane(): NotePaneElement {
     return this.querySelector("a4-note-pane")!;
-  }
-
-  private get capture(): CaptureDialogElement {
-    return this.querySelector("a4-capture-dialog")!;
   }
 
   private get searchField(): HTMLInputElement {
@@ -150,16 +136,20 @@ export class NotesAppElement extends HTMLElement {
     this.select(this.shown[next], false);
   }
 
-  private created(row: NoteRow): void {
-    if (this.scope === "inbox" && !inInbox(row)) this.scope = "all";
-    this.query = "";
-    this.select(row.noteId, true);
+  /** Opens a new note in the note pane (notes-spec §8). */
+  private newNote(): void {
+    // notes-spec §4.3: where the note was started.
+    const context = this.query.trim() !== "" ? "search" : this.scope;
+    const { device } = this.app;
+    this.selected = this.pane.startNew((now) => captureMetadata({ now, device, context }));
+    this.view = "note";
+    this.renderView();
   }
 
   private shortcut(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
-    const typing = target.closest("input, textarea, select, [contenteditable]") !== null || this.capture.isOpen;
+    const typing = target.closest("input, textarea, select, [contenteditable]") !== null;
     if (typing) {
       if (target === this.searchField) this.searchKey(e);
       return;
@@ -170,7 +160,7 @@ export class NotesAppElement extends HTMLElement {
       this.searchField.select();
     } else if (e.key === "n") {
       e.preventDefault();
-      void this.capture.open();
+      this.newNote();
     } else if (e.key === "j") {
       this.move(1);
     } else if (e.key === "k") {
@@ -232,7 +222,7 @@ export class NotesAppElement extends HTMLElement {
               @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
             />
           </form>
-          <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => void this.capture.open()}>
+          <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => this.newNote()}>
             New note <kbd>n</kbd>
           </button>
         </header>
@@ -277,9 +267,8 @@ export class NotesAppElement extends HTMLElement {
           <button type="button" aria-current=${this.scope === "inbox" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("inbox")}>
             Inbox <span class="badge">${inboxCount}</span>
           </button>
-          <button type="button" class="primary capture-button" aria-label="New note" @click=${() => void this.capture.open()}>＋</button>
+          <button type="button" class="primary new-note-button" aria-label="New note" @click=${() => this.newNote()}>＋</button>
         </nav>
-        <a4-capture-dialog></a4-capture-dialog>
       `,
       this,
     );

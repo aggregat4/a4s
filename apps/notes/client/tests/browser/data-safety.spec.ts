@@ -3,12 +3,12 @@
  */
 
 import { expect, test, type Page } from "@playwright/test";
-import { capture, card, editor, openApp, typeAtEnd } from "./helpers";
+import { newNote, card, editor, openApp, typeAtEnd } from "./helpers";
 
 test("an edit the app said was saved is there after closing the page", async ({ context }) => {
   const page = await context.newPage();
   await openApp(page);
-  await capture(page, "Keep this");
+  await newNote(page, "Keep this");
   await card(page, "Keep this").click();
   await typeAtEnd(page, "\nevery word");
   // Closed right after the app said "Saved".
@@ -24,7 +24,7 @@ test("an edit the app said was saved is there after closing the page", async ({ 
 async function twoTabs(pages: [Page, Page]): Promise<void> {
   const [a, b] = pages;
   await openApp(a);
-  await capture(a, "Shared\nline one\nline two");
+  await newNote(a, "Shared\nline one\nline two");
   await openApp(b);
   await card(b, "Shared").click();
   await card(a, "Shared").click();

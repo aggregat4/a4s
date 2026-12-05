@@ -192,19 +192,53 @@ test("a note opened again in the same session gives its deletes fresh ids", asyn
   store.close();
 });
 
-test("saving a capture deletes its draft in the same transaction", async () => {
-  const { store, session } = await openTab(newDbName());
-  await store.saveDraft({ id: "capture", text: "idea", context: "all", updatedAt: session.wallTime() });
-  await session.createNote(metadata, "idea", "capture");
-  assert.equal(await store.draft("capture"), undefined);
-  assert.equal((await store.rows()).length, 1);
+test("a new note is created by its first save, with the time of its first edit", async () => {
+  const store = await NoteStore.open(newDbName());
+  const times = [new Date("2026-11-25T09:14:03+01:00"), new Date("2026-11-25T09:20:00+01:00")];
+  let clock = times[0];
+  const session = new Session(store, { saveDelayMs: 0, now: () => clock });
+  const metadataAt = (now: Date): Metadata => ({ ...metadata, createdAt: now.toISOString() });
+  const note = session.newNote(metadataAt);
+  assert.equal(note.isNew(), true);
+  await note.flush();
+  assert.deepEqual(await store.rows(), []);
+
+  note.replace(0, 0, "Idea");
+  clock = times[1];
+  await note.flush();
+  assert.equal(note.isNew(), false);
+  const row = (await store.row(note.noteId))!;
+  assert.equal(row.text, "Idea");
+  assert.equal(row.metadata?.createdAt, times[0].toISOString());
+
+  // Later saves only add text.
+  note.replace(4, 4, "s");
+  await note.flush();
+  const registry = (await store.outbox()).filter((e) => e.scope === "registry");
+  assert.equal(registry.length, 1);
+  assert.equal((await store.row(note.noteId))?.text, "Ideas");
   store.close();
 });
 
-test("a save that fails saves nothing, not even the draft removal", async () => {
+test("a new note left empty is never saved", async () => {
+  const { store, session } = await openTab(newDbName());
+  const note = session.newNote(() => metadata);
+  note.replace(0, 0, "x");
+  note.replace(0, 1, "");
+  await note.flush();
+  assert.deepEqual(await store.rows(), []);
+  assert.deepEqual(await store.outbox(), []);
+
+  // Text typed after it was emptied creates it, with every edit.
+  note.replace(0, 0, "y");
+  await note.flush();
+  assert.equal((await store.row(note.noteId))?.text, "y");
+  store.close();
+});
+
+test("a save that fails saves nothing", async () => {
   const dbName = newDbName();
   const { store, session } = await openTab(dbName);
-  await store.saveDraft({ id: "capture", text: "idea", context: "all", updatedAt: session.wallTime() });
   await putRaw(dbName, "crdt", { format: 9 }, "broken");
   await assert.rejects(
     store.saveLocal({
@@ -212,11 +246,9 @@ test("a save that fails saves nothing, not even the draft removal", async () => 
       registry: [{ type: "createNote", noteId: "fresh", metadata }],
       notes: [{ noteId: "broken", ops: [{ type: "insert", actorId: session.actorId, sequenceStart: 1, text: "y", lamport: 1 }] }],
       wallTime: session.wallTime(),
-      removeDraft: "capture",
     }),
     /unsupported format/,
   );
-  assert.equal((await store.draft("capture"))?.text, "idea");
   assert.deepEqual(await store.outbox(), []);
   assert.deepEqual(await store.rows(), []);
   assert.equal(await store.registryState(), undefined);

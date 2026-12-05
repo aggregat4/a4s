@@ -376,7 +376,6 @@ All tabs on a device share one IndexedDB database:
 - `meta` — the device's sync cursor (`lastServerSeq` of the ops this database
   contains) and the server generation it belongs to (§5.1), the account the
   database is bound to (§5.6), and the device label.
-- `drafts` — the capture draft (§8).
 
 `navigator.storage.persist()` is requested at every start-up (§5.7).
 
@@ -410,8 +409,8 @@ the note is closed and opened again.
 **Registry ops** are made inside the save transaction: it reads the stored
 registry and gives each op the session's actor and the next Lamport value of
 the stored registry. A tab keeps no registry in memory, and no two of its ops
-can share a clock. Saving a capture deletes its draft in the same
-transaction.
+can share a clock. A new note's first save also makes its `createNote` op
+(§8), so a note never exists without its text or its text without the note.
 
 **Remote ops** are saved the same way: one transaction reads each affected
 state, applies the pulled ops, writes the `crdt` and `notes` rows and
@@ -629,14 +628,21 @@ after the backup comes back on devices that still have it, as in §4.5.
 
 ## 8. Capture
 
-- Opening capture focuses an empty editor immediately: `n` on desktop, the ＋
-  button on phones, and a "New note" shortcut in the web app manifest
-  (milestone 5).
-- The capture sheet shows the metadata it will record (§4.3) and the tags
-  found in the text so far. Notes without tags go to the Inbox.
-- If capture starts while a tag is selected, that tag is offered as a
-  one-click suggestion, not applied automatically.
-- A draft survives closing the sheet and app restarts (stored in IndexedDB).
+- A new note opens in the note pane, the same editor as every other note,
+  with the cursor in it: `n` on desktop, the ＋ button on phones, and a "New
+  note" shortcut in the web app manifest (milestone 5). There is no separate
+  capture sheet.
+- **A note exists once it has text.** Nothing is saved while a new note is
+  empty: its first save, like any save at most ~300 ms after typing (§5.3),
+  makes the `createNote` op with the capture metadata (§4.3), and
+  `createdAt` is the time of its first edit. A new note left empty leaves
+  nothing behind, so there is nothing to delete or purge, and no draft is
+  needed: what is typed is saved as the note.
+- Until the note exists, its footer shows the metadata it will get and that
+  a note without tags goes to the Inbox. Once saved, it is in the list like
+  any other note.
+- If a new note is started while a tag is selected, that tag is offered in
+  the footer as a one-click suggestion, not applied automatically.
 
 ### Sharing into Notes *(Planned, milestone 5)*
 
@@ -646,9 +652,9 @@ Other apps can share text, links and photos into Notes. Shared notes record
 **Web share target (Android, desktop Chrome and Edge).** The manifest
 declares a `share_target` that accepts a title, text, a URL and image files
 as a `multipart/form-data` POST. The service worker handles the POST, so
-sharing works offline: it stores the shared content as a capture draft
-and opens the capture sheet with it filled in, so tags can be added before
-saving. Images are stored as attachments (§11).
+sharing works offline: it keeps the shared content in IndexedDB and opens
+the app, which starts a new note with it (`source: share`), so tags can be
+added right away. Images are stored as attachments (§11).
 
 **iOS and iPadOS: a Shortcut.** Safari does not support web share targets,
 so a web app cannot appear in the iOS share sheet. Instead, an iOS Shortcut
@@ -694,15 +700,18 @@ production code.
   before acting.
 - **Inbox triage:** when the Inbox is selected, the note pane shows the triage
   controls above the note: a tag field, Tag & next, File without tag (`f`),
-  and Skip (`s`), with suggested tags (from similar notes) below them; keys
-  `1`–`5` apply a suggestion, `t` focuses the tag field. Tagging or filing
-  moves to the next note. The Inbox is worked oldest first.
+  Skip (`s`) and Move to Trash (`d`), with suggested tags (from similar
+  notes) below them; keys `1`–`5` apply a suggestion, `t` focuses the tag
+  field. Tagging, filing or moving to Trash moves to the next note. Moving
+  to Trash from triage does not ask first, because a note in Trash can be
+  restored; removing it for good stays a Trash action (§4.5). The Inbox is
+  worked oldest first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
   show one pane at a time. Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the triage header has a "← List" control
   to see the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and a prominent
-  ＋. Capture opens full screen. Keyboard hints are hidden.
+  ＋, which opens a new note in the note view. Keyboard hints are hidden.
 - **Keyboard shortcuts** are listed in a shortcuts dialog opened with `?`, as
   in Tasklists.
 - a4s UI rules apply: semantic HTML, CSS custom properties and nesting, no
@@ -890,7 +899,7 @@ For each front-matter key the user picks what happens:
 - **Share:** Go tests for `POST /api/share` (text, URL, image, comment,
   token checks and revocation), and a Playwright test that submits the
   share target form to the service worker while offline and checks the
-  filled-in capture sheet.
+  new note it opens.
 - **Browser (Playwright):** run in Chromium and WebKit; capture, search, tag
   browsing, triage, and multi-client scenarios:
   - two devices editing the same note offline, then reconnecting and

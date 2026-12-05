@@ -20,7 +20,6 @@ const CRDT = "crdt";
 const REGISTRY = "registry";
 const OUTBOX = "outbox";
 const META = "meta";
-const DRAFTS = "drafts";
 
 const REGISTRY_KEY = "registry";
 const OUTBOX_KEY_INDEX = "key";
@@ -50,9 +49,6 @@ export type OutboxEntry =
   | { scope: "note"; resourceId: string; actor: string; clock: number; wallTime: string; payload: Operation }
   | { scope: "registry"; resourceId: "registry"; actor: string; clock: number; wallTime: string; payload: RegistryOperation };
 
-/** A capture that has not been saved as a note yet (notes-spec §8). */
-export type Draft = { id: string; text: string; context: string; updatedAt: string };
-
 export type LocalChange = {
   /** The session's actor id. */
   actorId: string;
@@ -65,11 +61,6 @@ export type LocalChange = {
    */
   registry?: LocalRegistryOperation[];
   wallTime: string;
-  /**
-   * A draft to delete in the same transaction, when a capture is saved as a
-   * note: the capture is then neither lost nor saved twice.
-   */
-  removeDraft?: string;
 };
 
 function request<T>(r: IDBRequest<T>): Promise<T> {
@@ -134,7 +125,6 @@ export class NoteStore {
       const outbox = db.createObjectStore(OUTBOX, { autoIncrement: true });
       outbox.createIndex(OUTBOX_KEY_INDEX, ["actor", "clock", "scope", "resourceId"], { unique: true });
       db.createObjectStore(META);
-      db.createObjectStore(DRAFTS, { keyPath: "id" });
     };
     return request(open).then((db) => {
       // Another tab may upgrade the database later; let it.
@@ -170,11 +160,8 @@ export class NoteStore {
    * registry operations it made.
    */
   async saveLocal(change: LocalChange): Promise<{ rows: NoteRow[]; registryOps: RegistryOperation[] }> {
-    const stores = [NOTES, CRDT, REGISTRY, OUTBOX];
-    if (change.removeDraft !== undefined) stores.push(DRAFTS);
-    const tx = this.db.transaction(stores, "readwrite");
+    const tx = this.db.transaction([NOTES, CRDT, REGISTRY, OUTBOX], "readwrite");
     const committed = done(tx);
-    if (change.removeDraft !== undefined) tx.objectStore(DRAFTS).delete(change.removeDraft);
     const rows = new Map<string, NoteRow>();
     const row = async (noteId: string): Promise<NoteRow> => {
       let r = rows.get(noteId);
@@ -270,16 +257,6 @@ export class NoteStore {
   async setMeta(key: string, value: unknown): Promise<void> {
     const tx = this.db.transaction(META, "readwrite");
     tx.objectStore(META).put(value, key);
-    await done(tx);
-  }
-
-  async draft(id: string): Promise<Draft | undefined> {
-    return request(this.db.transaction(DRAFTS).objectStore(DRAFTS).get(id) as IDBRequest<Draft | undefined>);
-  }
-
-  async saveDraft(draft: Draft): Promise<void> {
-    const tx = this.db.transaction(DRAFTS, "readwrite");
-    tx.objectStore(DRAFTS).put(draft);
     await done(tx);
   }
 }
