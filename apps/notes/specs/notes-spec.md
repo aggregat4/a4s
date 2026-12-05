@@ -318,8 +318,10 @@ Adopt the tasklists protocol shape:
   stored between the last pull and the push would otherwise be skipped.
   The device's own pushed ops come back in the next pull and are applied
   idempotently.
-- **Server generation.** The server database has a random `generation` id,
-  created with it and replaced on every restore from backup (§13). Every
+- **Server generation.** Each user's data on the server has a random
+  `generation` id, created with it and replaced on every restore from
+  backup (§13), which replaces every user's. Keeping it per user lets
+  tests simulate a restore for one user while others run in parallel. Every
   sync response carries it, and the device stores it next to its cursor. A
   cursor is only meaningful within one generation: after a restore the
   server hands out sequence numbers again from the backup's last value, so
@@ -817,7 +819,7 @@ For each front-matter key the user picks what happens:
 | Keep as text | Written at the top of the note as a plain `key: value` line. |
 | Drop | Not imported (default for all other keys, except suspicious ones, which are kept as text). |
 
-### Export *(Planned, milestones 1 and 3)*
+### Export *(Planned, milestones 1 to 3)*
 
 - A zip of Markdown files, one per note, with YAML front matter (`created`,
   `date` if corrected, `timeZone`, `device`, `tags`) so the export opens in
@@ -828,8 +830,8 @@ For each front-matter key the user picks what happens:
   match. Notes in Trash go in a `.trash` folder, as in Obsidian, which the
   import skips.
 - The client export comes in milestone 1, before any note exists only in
-  Notes; the server export and attachments in the export follow in
-  milestone 3.
+  Notes; the server export follows in milestone 2, written with every
+  backup (§13), and attachments in the export in milestone 3.
 
 ## 11. Attachments *(Planned, milestone 3)*
 
@@ -876,7 +878,8 @@ For each front-matter key the user picks what happens:
   the server (restic to a storage box). A Markdown export is written alongside
   as a human-readable fallback.
 - **Restore runbook** in `deploy/`: keep a copy of the current database,
-  restore the backup, give it a new server generation (§5.1), start the
+  restore the backup, give every user a new server generation (§5.1) with
+  the server's admin command, start the
   service, and let devices sync. Each device then recovers the edits it
   holds (§5.8). Edits that reached the server after the backup and that no
   device still holds are lost; the runbook says so.
@@ -911,15 +914,16 @@ For each front-matter key the user picks what happens:
   token checks and revocation), and a Playwright test that submits the
   share target form to the service worker while offline and checks the
   new note it opens.
-- **Browser (Playwright):** run in Chromium and WebKit; capture, search, tag
+- **Browser (Playwright):** run in Chromium only, and kept fast: every test
+  is its own user and they all run in parallel. Capture, search, tag
   browsing, triage, and multi-client scenarios:
   - two devices editing the same note offline, then reconnecting and
     converging;
   - two tabs on one device editing at the same time, with a third client
     seeing both tabs' edits;
   - editing offline across an expired session, then signing in.
-- **iPhone and iPad:** Playwright's WebKit is not iOS Safari, so each
-  milestone ends with a short manual check on a real iPhone and iPad:
+- **iPhone and iPad:** there are no WebKit-specific tests; Playwright's
+  WebKit is not iOS Safari anyway. Each milestone ends with a short manual check on a real iPhone and iPad:
   install to the Home Screen, open and edit offline, sync after coming
   back to the foreground, and (from milestone 5) share from another app.
 - **Data safety acceptance tests**, written before the milestone that needs
@@ -953,9 +957,12 @@ For each front-matter key the user picks what happens:
    safe to rerun) with the pre-import report, so development and testing
    use real notes from day one.
 2. **Sync and sign-in:** sync protocol and server, snapshots, sign-in and
-   account binding, sync status, deployment, backups and restore recovery
-   (§5.8). From here it is used daily alongside Obsidian.
-3. **Migration:** attachments, full Obsidian import, server export.
+   account binding, sync status, deployment, backups with the server's
+   Markdown export, and restore recovery (§5.8). Purging and the
+   `restoreRequired` answer (§4.5) come with Trash in milestone 4. From
+   here it is used daily alongside Obsidian.
+3. **Migration:** attachments, full Obsidian import, attachments in the
+   server export.
 4. **Organization:** tag tree, Inbox triage with suggestions and filing, note
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
