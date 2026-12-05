@@ -91,8 +91,6 @@ case $app in
     BINARIES=(tasklists); ENTRY=tasklists; DATA_DIR=data; DB_GLOB='*.db'
     PORT=9085; PROBE=/healthz; EXPECT=200 ;;
   notes)
-    # No database until sync arrives (milestone 2); the backup step then
-    # finds nothing to copy and says so.
     SERVICE=notes; PREFIX=notes
     BINARIES=(notes); ENTRY=notes; DATA_DIR=data; DB_GLOB='*.db'
     PORT=9086; PROBE=/healthz; EXPECT=200 ;;

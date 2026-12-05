@@ -23,6 +23,11 @@
       "redirecturis": ["https://tasklists.aggregat4.net/auth/callback"]
     },
     {
+      "id": "notes",
+      "basicauthsecret": "replace-with-notes-client-secret",
+      "redirecturis": ["https://notes.aggregat4.net/auth/callback"]
+    },
+    {
       "id": "comments",
       "basicauthsecret": "replace-with-comments-client-secret",
       "redirecturis": ["https://comments.aggregat4.net/oidccallback"]

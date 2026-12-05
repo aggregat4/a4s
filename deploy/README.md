@@ -157,9 +157,18 @@ secrets directly from its JSON configuration, so that file must remain
 non-world-readable. Its signing key must remain stable across deployments;
 unexpected key replacement changes the provider's signing identity.
 
+## Sign-in clients
+
+Every application that signs in through the OpenID Provider is a registered
+client in its configuration, with its own secret, which the application's
+configuration repeats as `OIDC_CLIENT_SECRET`. Generate the secret with
+`openssl rand -base64 32` and restart `openidprovider.service` after adding a
+client. Notes is the client `notes`, with the redirect URI
+`https://notes.aggregat4.net/auth/callback`.
+
 ## systemd
 
-Install the units in `/etc/systemd/system`, verify all six, and reload the
+Install the units in `/etc/systemd/system`, verify the six services, and reload the
 manager configuration:
 
 ```bash
@@ -180,6 +189,10 @@ sudo systemctl enable --now bookmarks.service
 sudo systemctl status bookmarks.service
 sudo journalctl -u bookmarks.service --since today
 ```
+
+For backing up and restoring Notes, see
+[`notes-backups.md`](notes-backups.md): a restored database needs one more
+step before Notes starts again.
 
 OpenID Provider exposes `/status`, Tasklists and Notes expose `/healthz`, and Comments
 exposes `/status`. Bookmarks and RSSGrid do not have unauthenticated health
