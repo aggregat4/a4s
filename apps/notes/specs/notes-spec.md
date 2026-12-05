@@ -844,7 +844,10 @@ production code.
   (`[report.pdf](attachments/<sha256>.pdf)`). An embed that cannot be
   resolved, or whose file is larger than an attachment can be, stays
   unchanged as text and is listed in the report. Embeds of other notes,
-  of web addresses and inside code stay as text.
+  of web addresses and inside code stay as text. A reference already
+  written as `attachments/<sha256>.<ext>`, as in a Notes export, is resolved
+  the same way, also as a plain link to a file; one whose file has those
+  very bytes stays as written, so an export imports back unchanged.
 - Notes imported before attachments existed keep their embeds as text.
   Rerunning the import converts them: a note found by `importedFrom` whose
   file has not changed since gets its embeds rewritten by an ordinary edit,

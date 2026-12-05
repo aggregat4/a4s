@@ -96,11 +96,13 @@ export function embedResolver(notePaths: readonly string[], files: readonly Vaul
 
 const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g;
 const MARKDOWN_EMBED = /!\[([^\]\n]*)\]\(([^)\n]+)\)/g;
+/** A link to an attachment, as a Notes export writes one for a file other than an image. */
+const ATTACHMENT_LINK = /(?<!!)\[([^\]\n]*)\]\((attachments\/[0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
 
 /** An Obsidian size, as in `|300` or `|300x200`, which the rewrite drops. */
 const SIZE = /^\d+(?:x\d+)?$/;
 
-type Found = { from: number; to: number; target: string; label: string | undefined };
+type Found = { from: number; to: number; written: string; target: string; label: string | undefined };
 
 /** The embeds of a text outside code, with their code point ranges. */
 function findEmbeds(text: string): Found[] {
@@ -108,24 +110,27 @@ function findEmbeds(text: string): Found[] {
   let offset = 0;
   for (const { line, prose } of proseLines(text.split("\n"))) {
     if (prose !== null) {
-      const at = (index: number, length: number) => {
+      const at = (index: number, written: string) => {
         const from = offset + Array.from(prose.slice(0, index)).length;
-        return { from, to: from + Array.from(prose.slice(index, index + length)).length };
+        return { from, to: from + Array.from(written).length, written };
       };
       for (const m of prose.matchAll(WIKI_EMBED)) {
         // In a table the "|" is escaped, which leaves a "\" on the target.
         const [target, ...alias] = m[1].split("|");
         const label = alias.join("|").trim();
-        out.push({ ...at(m.index, m[0].length), target: target.split("#")[0].replace(/\\$/, "").trim(), label: label === "" || SIZE.test(label) ? undefined : label });
+        out.push({ ...at(m.index, m[0]), target: target.split("#")[0].replace(/\\$/, "").trim(), label: label === "" || SIZE.test(label) ? undefined : label });
       }
       for (const m of prose.matchAll(MARKDOWN_EMBED)) {
         // A target in angle brackets may hold spaces; either may have a title after it.
         const written = m[2].trim();
         const target = written.startsWith("<") ? (/^<([^>]*)>/.exec(written)?.[1] ?? written.slice(1)) : written.split(/\s+["']/)[0];
-        // Web addresses and attachments already converted stay as they are.
-        if (/^[a-z][a-z0-9+.-]*:/i.test(target) || isAttachmentTarget(target)) continue;
+        // Web addresses stay as they are.
+        if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
         const label = m[1].replace(/\|\s*\d+(?:x\d+)?\s*$/, "").trim();
-        out.push({ ...at(m.index, m[0].length), target: decodeTarget(target), label: label === "" ? undefined : label });
+        out.push({ ...at(m.index, m[0]), target: decodeTarget(target), label: label === "" ? undefined : label });
+      }
+      for (const m of prose.matchAll(ATTACHMENT_LINK)) {
+        out.push({ ...at(m.index, m[0]), target: m[2], label: m[1].trim() === "" ? undefined : m[1].trim() });
       }
     }
     offset += Array.from(line).length + 1;
@@ -146,11 +151,19 @@ export function noteEmbeds(text: string, path: string, resolve: EmbedResolver): 
       result.tooLarge.push(target.file.path);
     } else {
       const { path: filePath, sha256, type, size } = target.file;
-      const insert = attachmentReference(sha256, type, baseName(filePath), e.label);
+      // A reference to these very bytes, as in a Notes export, stays as written.
+      const same = isAttachmentTarget(e.target) && e.target.startsWith(`attachments/${sha256}`);
+      const insert = same ? e.written : attachmentReference(sha256, type, baseName(filePath), e.label);
       result.conversions.push({ from: e.from, to: e.to, insert, file: { path: filePath, sha256, type, size } });
     }
   }
   return result;
+}
+
+/** The conversions that change the text: those whose reference differs from what is written. */
+export function changing<T extends TextEdit>(text: string, conversions: readonly T[]): T[] {
+  const chars = Array.from(text);
+  return conversions.filter((c) => chars.slice(c.from, c.to).join("") !== c.insert);
 }
 
 /** Applies non-overlapping edits, in code points, to a text. */

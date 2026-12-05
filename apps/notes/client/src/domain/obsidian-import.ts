@@ -9,7 +9,7 @@
 import { isImage } from "./attachments.js";
 import { zonedInstant, zonedTimestamp } from "../shared/time.js";
 import { derive, tagOccurrences } from "./derive.js";
-import { applyEdits, baseName, embeddedFiles, embedResolver, folderOf, hidden, noteEmbeds, type EmbeddedFile, type VaultFile } from "./obsidian-embeds.js";
+import { applyEdits, baseName, changing, embeddedFiles, embedResolver, folderOf, hidden, noteEmbeds, type EmbeddedFile, type VaultFile } from "./obsidian-embeds.js";
 import { addTagEdit, cleanTag, type TextEdit } from "./tag-edits.js";
 
 /** A Markdown file of the vault. */
@@ -333,9 +333,9 @@ export function planImport(vault: Vault, options: ImportOptions, before: readonl
       report.alreadyImported++;
       // Its notes get the embeds they still have as text.
       for (const b of same) {
-        const found = noteEmbeds(b.text, n.path, resolve);
-        if (found.conversions.length === 0) continue;
-        const files = embeddedFiles(found.conversions);
+        const edits = changing(b.text, noteEmbeds(b.text, n.path, resolve).conversions);
+        if (edits.length === 0) continue;
+        const files = embeddedFiles(edits);
         conversions.push({ noteId: b.noteId, path: n.path, attachments: files });
         for (const f of files) attachments.set(f.sha256, f);
       }

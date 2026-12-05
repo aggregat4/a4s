@@ -6,7 +6,7 @@
 
 import type { Metadata } from "../crdt/registry.js";
 import { MAX_ATTACHMENT_BYTES, sha256Hex } from "../domain/attachments.js";
-import { embedResolver, noteEmbeds, type EmbeddedFile } from "../domain/obsidian-embeds.js";
+import { changing, embedResolver, noteEmbeds, type EmbeddedFile } from "../domain/obsidian-embeds.js";
 import type { ImportedBefore, ImportPlan, Vault } from "../domain/obsidian-import.js";
 import type { NoteRow } from "../storage/note-store.js";
 import type { Session } from "./session.js";
@@ -108,7 +108,7 @@ export async function importNotes(
     // The edits are made on the note's text as saved, which may differ from
     // the report's; only files read above are embedded.
     await session.editNote(c.noteId, (text) => {
-      const conversions = noteEmbeds(text, c.path, resolve).conversions.filter((e) => files.has(e.file.sha256));
+      const conversions = changing(text, noteEmbeds(text, c.path, resolve).conversions).filter((e) => files.has(e.file.sha256));
       return { edits: conversions, attachments: [...new Set(conversions.map((e) => files.get(e.file.sha256)!))] };
     });
     options.progress(++done);

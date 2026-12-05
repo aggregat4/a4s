@@ -296,3 +296,28 @@ test("a rerun converts the embeds of unchanged notes imported before attachments
   assert.deepEqual(report.changedSinceImport, ["Changed.md"]);
   assert.deepEqual(report.attachments, { images: 1, others: 0, bytes: 1000 });
 });
+
+test("a Notes export imports again as it was, with its attachments", () => {
+  const image = sha("rose bytes");
+  const pdf = sha("plan bytes");
+  const files: VaultFile[] = [
+    { path: `attachments/${image}.png`, size: 10, type: "image/png", sha256: image },
+    { path: `attachments/${pdf}.pdf`, size: 20, type: "application/pdf", sha256: pdf },
+    // A file changed since it was exported is stored under its new hash.
+    { path: `attachments/${sha("old")}.png`, size: 30, type: "image/png", sha256: sha("new") },
+  ];
+  const text = `Garden\n![rose](attachments/${image}.png)\n[plan.pdf](attachments/${pdf}.pdf)\n![old](attachments/${sha("old")}.png)`;
+  const planned = plan([note("Garden.md", text)], {}, [], files);
+  assert.equal(
+    planned.notes[0].text,
+    `Garden\n![rose](attachments/${image}.png)\n[plan.pdf](attachments/${pdf}.pdf)\n![old](attachments/${sha("new")}.png)`,
+  );
+  assert.deepEqual(
+    planned.notes[0].attachments.map((a) => a.sha256),
+    [image, pdf, sha("new")],
+  );
+  assert.deepEqual(planned.report.attachments, { images: 2, others: 1, bytes: 60 });
+  // One whose file is not in the vault is listed.
+  const lost = plan([note("Lost.md", `Lost\n[plan.pdf](attachments/${pdf}.pdf)`)]);
+  assert.deepEqual(lost.report.unresolvedEmbeds, [`Lost.md: attachments/${pdf}.pdf`]);
+});

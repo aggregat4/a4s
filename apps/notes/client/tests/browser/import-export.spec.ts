@@ -2,10 +2,10 @@
  * Importing an Obsidian vault and exporting all notes (notes-spec §10).
  */
 
-import { cp, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { expect, test, type Page } from "./fixtures";
-import { card, editor, imageOpens, newNote, openApp, pushed } from "./helpers";
+import { attach, card, editor, imageOpens, newNote, openApp, PNG, pushed } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");
 
@@ -238,6 +238,52 @@ test("all notes are exported as Markdown files with front matter in a zip", asyn
       "",
     ].join("\n"),
   );
+});
+
+test("an export imported into another account keeps its images and files, which open", async ({ page, browser, baseURL, userCookie }) => {
+  await openApp(page);
+  await newNote(page, "Garden plans\n");
+  await attach(page, { name: "rose.png", mimeType: "image/png", buffer: PNG });
+  const pdf = Buffer.from("%PDF-1.4 the plan");
+  await attach(page, { name: "Plan.pdf", mimeType: "application/pdf", buffer: pdf });
+  await imageOpens(page);
+  const lines = await editor(page).evaluate((el) => [...el.querySelectorAll(".cm-line")].map((l) => l.textContent ?? ""));
+
+  const downloading = page.waitForEvent("download");
+  await fromSettings(page, "Export all notes");
+  const files = unzip(await readFile((await (await downloading).path())!));
+  expect([...files.keys()].sort()).toEqual([
+    "Garden plans.md",
+    expect.stringMatching(/^attachments\/[0-9a-f]{64}\.pdf$/),
+    expect.stringMatching(/^attachments\/[0-9a-f]{64}\.png$/),
+  ]);
+  const folder = test.info().outputPath("export");
+  for (const [path, data] of files) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), data);
+  }
+
+  // Another account imports the export.
+  const context = await browser.newContext({ baseURL, storageState: { cookies: [{ ...userCookie, value: `${userCookie.value}-other` }], origins: [] } });
+  const other = await context.newPage();
+  await openApp(other);
+  await chooseVault(other, folder);
+  const dialog = other.getByRole("dialog", { name: "Import from Obsidian" });
+  await expect(dialog.getByText("1 image and 1 other file become attachments")).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 1 note" }).click();
+  await expect(dialog.getByText("Imported 1 of 1 note.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  // The note refers to its files as it did, and they open.
+  await card(other, "Garden plans").click();
+  await imageOpens(other);
+  for (const line of lines) await expect(editor(other)).toContainText(line);
+  await context.setOffline(true);
+  await editor(other).getByText("Plan.pdf").click();
+  const opened = other.waitForEvent("download");
+  await other.getByRole("button", { name: "Open Plan.pdf" }).click();
+  expect(await readFile((await (await opened).path())!)).toEqual(pdf);
+  await context.close();
 });
 
 test("the export lists the attachments neither the device nor the server has", async ({ page }) => {
