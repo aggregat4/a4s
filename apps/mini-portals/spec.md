@@ -26,7 +26,13 @@ Mini Portals is an A4S service for publishing curated indexes on focused topics.
 - **Monitoring** runs on a schedule with a smaller budget. Start with a few targeted queries for `Tadao Ando` and `安藤忠雄`, supplemented by feeds from trusted sources where available. A new essay usually belongs on an existing page. A commission or a correction can be proposed as a catalog change once those review actions are needed.
 - Bound image imports with configurable limits on the number of downloads attempted and total bytes downloaded per source and per run, plus a maximum size per image. Enforce the byte limits while reading the response, stop when the applicable limit is reached, and discard incomplete images. A gallery can remain a link when only a few of its images are worth importing.
 - Deduplicate results before sending relevant source text to a hosted model. Have it propose a catalog match and a short, source-backed annotation, with uncertainty visible to the curator.
-- Start with Brave for search and compare Exa on the same queries. Try GPT-6.2 Sol or Claude Sonnet 5.5 as the default draft model, with GPT-6.2 Astra as a comparison. Judge search by distinct links worth publishing and judge drafts by correct catalog matches, support from the source, and editing time on English and Japanese examples.
+- Start with Brave for search and compare Exa on the same queries. Trial GLM 5.3 Flash on the Hetzner Inference API, with full GLM 5.3 as a comparison on harder examples. Judge search by distinct links worth publishing and judge drafts by correct catalog matches, support from the source, and editing time on the same English and Japanese examples.
+
+## Reprocessing and corpus review
+
+- Keep source inputs separate from published text. Record the source URL, fetch time, and the text or excerpts used for each generated draft, along with the model and prompt version. Keep enough input to rerun a draft when the source, prompt, or model changes.
+- Let the curator rerun a summary, post, or annotation for one entry or a selected batch within the existing spending limits. Show the proposed revision as a diff against the current published text. Apply it only after curator approval so existing copy and hand edits remain in place during review.
+- Show counts of published entries, approved resources, and pending proposals. Flag entries without sources, broken links, and summaries whose source has changed so the curator can see what needs attention.
 
 ## Spending limits
 
