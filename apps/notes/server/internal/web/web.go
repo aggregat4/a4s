@@ -1,0 +1,157 @@
+// Package web serves the Notes client: the app shell and its assets, and the
+// health and version endpoints. In milestone 1 Notes keeps every note on the
+// device, so the server holds no data.
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"mime"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+)
+
+// The built client, copied here when a release is packaged.
+//
+//go:embed all:static
+var embedded embed.FS
+
+// Embedded returns the client built into the binary. It holds no assets when
+// the binary was built without them; NewHandler then reports what is missing.
+func Embedded() fs.FS {
+	sub, err := fs.Sub(embedded, "static")
+	if err != nil {
+		panic(err) // The directory is part of the source tree.
+	}
+	return sub
+}
+
+// RequiredAssets are the files the app cannot start or install without.
+var RequiredAssets = []string{
+	"index.html",
+	"main.js",
+	"styles.css",
+	"sw.js",
+	"asset-manifest.json",
+	"manifest.json",
+	"icons/icon.svg",
+	"icons/icon-192.png",
+	"icons/icon-512.png",
+	"icons/apple-touch-icon.png",
+}
+
+// The page may load scripts, styles and images only from its own origin.
+// CodeMirror adds its base styles as style elements, so styles may be inline.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+type asset struct {
+	body        []byte
+	etag        string
+	contentType string
+}
+
+// MissingAssetError says that the client lacks a file it needs.
+type MissingAssetError struct{ Path string }
+
+func (e *MissingAssetError) Error() string {
+	return fmt.Sprintf("client asset not found: %s (build the client, or set NOTES_STATIC_DIR)", e.Path)
+}
+
+// NewHandler serves the client in `client` and the server's own endpoints.
+// The client is read once, so every response has a strong ETag and an
+// unchanged file is answered with 304 Not Modified.
+func NewHandler(client fs.FS, version string) (http.Handler, error) {
+	assets, err := loadAssets(client)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range RequiredAssets {
+		if _, ok := assets[p]; !ok {
+			return nil, &MissingAssetError{Path: p}
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	versionBody, err := json.Marshal(map[string]string{"version": version})
+	if err != nil {
+		return nil, err
+	}
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(versionBody)
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		a, ok := assets[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		h := w.Header()
+		// The service worker keeps the app for offline use; the browser
+		// cache revalidates, so a new release is picked up at once.
+		h.Set("Cache-Control", "no-cache")
+		h.Set("Content-Type", a.contentType)
+		h.Set("ETag", a.etag)
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(a.body))
+	})
+
+	// No endpoint is called by other sites, so every cross-origin request
+	// that is not safe (POST and so on) is rejected.
+	return securityHeaders(http.NewCrossOriginProtection().Handler(mux)), nil
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func loadAssets(client fs.FS) (map[string]asset, error) {
+	assets := map[string]asset{}
+	err := fs.WalkDir(client, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+			return nil
+		}
+		body, err := fs.ReadFile(client, p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(body)
+		contentType := mime.TypeByExtension(path.Ext(p))
+		if contentType == "" {
+			contentType = http.DetectContentType(body)
+		}
+		assets[p] = asset{body: body, etag: `"` + hex.EncodeToString(sum[:16]) + `"`, contentType: contentType}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, &MissingAssetError{Path: "index.html"}
+	}
+	return assets, err
+}

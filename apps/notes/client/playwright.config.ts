@@ -1,4 +1,5 @@
 import type { PlaywrightTestConfig } from "@playwright/test";
+import { resolve } from "node:path";
 
 const port = 8011;
 
@@ -15,10 +16,13 @@ const config: PlaywrightTestConfig = {
     actionTimeout: 15_000,
     trace: process.env.CI ? "retain-on-failure" : "off",
   },
-  // Milestone 1 is a local app: the built files are served as they are.
+  // The Notes server, serving the client just built.
   webServer: {
-    command: `pnpm exec http-server dist/app -p ${port} -a 127.0.0.1 -c-1 --silent`,
-    url: `http://127.0.0.1:${port}`,
+    command: "go run ./apps/notes/server/cmd/server",
+    cwd: resolve(__dirname, "..", "..", ".."),
+    env: { PORT: String(port), NOTES_STATIC_DIR: resolve(__dirname, "dist", "app") },
+    url: `http://127.0.0.1:${port}/healthz`,
+    timeout: 120_000,
     reuseExistingServer: false,
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],

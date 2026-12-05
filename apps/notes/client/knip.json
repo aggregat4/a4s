@@ -1,5 +1,16 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
-  "entry": ["src/entrypoints/main.ts!", "tests/unit/**/*.spec.ts"],
-  "project": ["src/**/*.ts!", "tests/**/*.ts"]
+  "entry": [
+    "src/entrypoints/main.ts!",
+    "src/sw/sw.ts!",
+    "tests/unit/**/*.spec.ts",
+    "tools/icons/render-icons.mjs"
+  ],
+  "project": [
+    "src/**/*.ts!",
+    "tests/**/*.ts"
+  ],
+  "ignoreBinaries": [
+    "go"
+  ]
 }

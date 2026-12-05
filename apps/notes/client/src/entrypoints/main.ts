@@ -3,6 +3,7 @@
  * the app. Each page load is one session with an actor id of its own.
  */
 
+import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
 import { Session } from "../app/session.js";
 import { TabChannel } from "../app/tab-channel.js";
@@ -30,11 +31,36 @@ async function start(): Promise<void> {
     await store.setMeta("device", device);
   }
 
+  // Asked at every start-up (notes-spec §5.3); the result is kept for settings.
+  void navigator.storage
+    ?.persist?.()
+    .then((granted) => store.setMeta("storagePersisted", granted))
+    .catch(() => undefined);
+
+  const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  const homeScreenHint =
+    needsHomeScreenHint({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone }) &&
+    (await store.meta<boolean>(HINT_DISMISSED)) !== true;
+
   const app = document.createElement("a4-notes-app") as NotesAppElement;
-  app.setup({ session, store, model, device });
+  app.setup({
+    session,
+    store,
+    model,
+    device,
+    homeScreenHint,
+    dismissHomeScreenHint: () => void store.setMeta(HINT_DISMISSED, true),
+  });
   channel.onSaved((noteIds) => void app.othersSaved(noteIds));
   document.body.replaceChildren(app);
+
+  // The app shell for offline use (notes-spec §5.6).
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch((err: unknown) => console.error("service worker not registered", err));
+  }
 }
+
+const HINT_DISMISSED = "homeScreenHintDismissed";
 
 start().catch((err: unknown) => {
   console.error(err);

@@ -16,7 +16,15 @@ type OrderChoice = "auto" | Order;
 /** The list shows this many notes, and more on request, so typing stays fast. */
 const PAGE = 200;
 
-export type AppSetup = { session: Session; store: NoteStore; model: NotesModel; device: string };
+export type AppSetup = {
+  session: Session;
+  store: NoteStore;
+  model: NotesModel;
+  device: string;
+  /** Suggest adding the app to the Home Screen (notes-spec §5.7). */
+  homeScreenHint: boolean;
+  dismissHomeScreenHint: () => void;
+};
 
 /**
  * The Notes app (notes-spec §9): a top bar with search and New note, a
@@ -33,9 +41,17 @@ export class NotesAppElement extends HTMLElement {
   private limit = PAGE;
   private shown: string[] = [];
   private renderQueued = false;
+  private homeScreenHint = false;
 
   setup(app: AppSetup): void {
     this.app = app;
+    this.homeScreenHint = app.homeScreenHint;
+  }
+
+  private dismissHomeScreenHint(): void {
+    this.homeScreenHint = false;
+    this.app.dismissHomeScreenHint();
+    this.renderView();
   }
 
   connectedCallback(): void {
@@ -220,6 +236,15 @@ export class NotesAppElement extends HTMLElement {
             New note <kbd>n</kbd>
           </button>
         </header>
+        ${this.homeScreenHint
+          ? html`<aside class="home-screen-hint" aria-label="Keep your notes on this device">
+              <p>
+                Safari may clear notes kept in a browser tab after a week without a visit. Add Notes to your Home Screen to
+                keep them: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
+              </p>
+              <button type="button" @click=${() => this.dismissHomeScreenHint()}>Dismiss</button>
+            </aside>`
+          : nothing}
         <main class="panes" data-view=${this.view}>
           <nav class="sidebar" aria-label="Notes">
             <h1 class="wordmark"><span>Notes</span></h1>

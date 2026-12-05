@@ -4,8 +4,8 @@
   "private": true,
   "packageManager": "pnpm@11.3.0",
   "scripts": {
-    "build": "node tools/build/clean-dist.mjs && tsc -p tsconfig.app.json --noEmit && node tools/build/esbuild.mjs && tsc -p tsconfig.tests.json && pnpm run lint:deps && pnpm run lint:css && node tools/build/copy-static.mjs",
-    "start": "pnpm run build && http-server dist/app -p 8010 -c-1",
+    "build": "node tools/build/clean-dist.mjs && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.sw.json && node tools/build/esbuild.mjs && tsc -p tsconfig.tests.json && pnpm run lint:deps && pnpm run lint:css && node tools/build/copy-static.mjs",
+    "start": "pnpm run build && cd ../../.. && NOTES_STATIC_DIR=apps/notes/client/dist/app PORT=8010 go run ./apps/notes/server/cmd/server",
     "lint:deps": "knip && knip --production --exclude binaries",
     "lint:css": "stylelint \"public/**/*.css\"",
     "test": "pnpm run build && pnpm run test:built",
@@ -22,7 +22,6 @@
     "@types/node": "26.6.6",
     "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.7",
-    "http-server": "14.1.1",
     "knip": "6.44.2",
     "stylelint": "18.0.0",
     "stylelint-config-standard": "41.0.0",

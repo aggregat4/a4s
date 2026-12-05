@@ -50,3 +50,22 @@ export function storedDraft(page: Page): Promise<string | null> {
       }),
   );
 }
+
+/** A value the app keeps in its IndexedDB `meta` store, as stored. */
+export function storedMeta(page: Page, key: string): Promise<unknown> {
+  return page.evaluate(
+    (key) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open("a4-notes");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction("meta").objectStore("meta").get(key);
+          get.onsuccess = () => {
+            open.result.close();
+            resolve(get.result);
+          };
+        };
+      }),
+    key,
+  );
+}

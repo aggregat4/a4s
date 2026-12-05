@@ -5,6 +5,14 @@ tasks:
     desc: Build the Notes client
     cmds:
       - pnpm --dir client run build
+  run:
+    desc: Build the client and serve it with the Notes server on port 8010
+    cmds:
+      - pnpm --dir client run build
+      - go run ./server/cmd/server
+    env:
+      PORT: '8010'
+      NOTES_STATIC_DIR: client/dist/app
   test:
     desc: Run the Notes Go and client tests
     cmds:
