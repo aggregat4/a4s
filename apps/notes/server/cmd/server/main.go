@@ -1,4 +1,14 @@
-// Command server serves the Notes app and syncs its notes.
+// Command server serves the Notes app and syncs its notes. Released as
+// `notes`, it also runs the operator's commands (notes-spec §13):
+//
+//	notes [serve]            serve the app
+//	notes backup DIR         write a consistent copy of the database and
+//	                         every user's notes as Markdown into DIR
+//	notes new-generations    after restoring the database from a backup,
+//	                         give every user a new server generation, so
+//	                         their devices send back what the backup lacks
+//
+// The commands other than serve need the database to exist.
 //
 // Configuration comes from the environment:
 //
@@ -33,6 +43,7 @@ import (
 	"time"
 
 	"github.com/aggregat4/a4s/apps/notes/server/internal/app"
+	"github.com/aggregat4/a4s/apps/notes/server/internal/backup"
 	"github.com/aggregat4/a4s/apps/notes/server/internal/store"
 	"github.com/aggregat4/a4s/apps/notes/server/internal/web"
 	"github.com/aggregat4/a4s/pkg/auth/session"
@@ -43,26 +54,73 @@ import (
 var version = "dev"
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run() error {
+const usage = "usage: notes [serve] | notes backup DIR | notes new-generations"
+
+func run(args []string) error {
+	command := "serve"
+	if len(args) > 0 {
+		command, args = args[0], args[1:]
+	}
+	switch {
+	case command == "serve" && len(args) == 0:
+		return runServer()
+	case command == "backup" && len(args) == 1:
+		db, err := openStore(false)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = db.Close() }()
+		if err := backup.Run(context.Background(), db, args[0]); err != nil {
+			return fmt.Errorf("backup: %w", err)
+		}
+		log.Printf("backed up into %s", args[0])
+		return nil
+	case command == "new-generations" && len(args) == 0:
+		db, err := openStore(false)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = db.Close() }()
+		n, err := db.NewGenerations(context.Background())
+		if err != nil {
+			return fmt.Errorf("new generations: %w", err)
+		}
+		log.Printf("gave %d users a new generation", n)
+		return nil
+	default:
+		return errors.New(usage)
+	}
+}
+
+// openStore opens the database at NOTES_DB_PATH. Only the server creates
+// it: a command given the wrong path must not make an empty database.
+func openStore(create bool) (*store.Store, error) {
+	dbPath := env.GetStringFromEnv("NOTES_DB_PATH", filepath.Join("data", "notes.db"))
+	if dbPath != ":memory:" {
+		if create {
+			if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+				return nil, err
+			}
+		} else if _, err := os.Stat(dbPath); err != nil {
+			return nil, fmt.Errorf("database: %w", err)
+		}
+	}
+	return store.Open(dbPath)
+}
+
+func runServer() error {
 	port := env.GetIntFromEnv("PORT", 8080)
 	client := web.Embedded()
 	if dir := os.Getenv("NOTES_STATIC_DIR"); dir != "" {
 		client = os.DirFS(dir)
 		log.Printf("serving the client from %s", dir)
 	}
-
-	dbPath := env.GetStringFromEnv("NOTES_DB_PATH", filepath.Join("data", "notes.db"))
-	if dbPath != ":memory:" {
-		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
-			return err
-		}
-	}
-	db, err := store.Open(dbPath)
+	db, err := openStore(true)
 	if err != nil {
 		return err
 	}

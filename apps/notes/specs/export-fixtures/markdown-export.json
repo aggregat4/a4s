@@ -1,0 +1,153 @@
+{
+  "description": "The Markdown export (notes-spec §10): one file per created note, oldest first, named after its title, with YAML front matter. Notes in Trash go in a .trash folder. Each note's title and tags are derived from its text (§4.1, §4.2). timeZone defaults to Europe/Brussels and device to desktop.",
+  "cases": [
+    {
+      "name": "front matter and text",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Garden plans\nRoses #house/garden #todo",
+          "createdAt": "2026-11-25T09:14:03+01:00"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Garden plans.md",
+          "text": "---\ncreated: 2026-11-25T09:14:03+01:00\ntimeZone: Europe/Brussels\ndevice: desktop\ntags:\n  - house/garden\n  - todo\n---\nGarden plans\nRoses #house/garden #todo\n"
+        }
+      ]
+    },
+    {
+      "name": "a corrected date, a quoted device and text that already ends a line",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Note\n",
+          "createdAt": "2026-11-25T09:14:03+01:00",
+          "noteDate": "2020-01-02T10:00:00+01:00",
+          "device": "Kitchen's: phone"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Note.md",
+          "text": "---\ncreated: 2026-11-25T09:14:03+01:00\ndate: 2020-01-02T10:00:00+01:00\ntimeZone: Europe/Brussels\ndevice: \"Kitchen's: phone\"\n---\nNote\n"
+        }
+      ]
+    },
+    {
+      "name": "values that YAML would read as something else are quoted",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Quoted\n#yes",
+          "createdAt": "2026-11-25T09:14:03+01:00",
+          "timeZone": "UTC",
+          "device": "on"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Quoted.md",
+          "text": "---\ncreated: 2026-11-25T09:14:03+01:00\ntimeZone: UTC\ndevice: \"on\"\ntags:\n  - \"yes\"\n---\nQuoted\n#yes\n"
+        }
+      ]
+    },
+    {
+      "name": "safe and unique file names, oldest note first, and a Trash folder",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Plan",
+          "createdAt": "2026-11-26T09:00:00+01:00"
+        },
+        {
+          "noteId": "b",
+          "text": "plan",
+          "createdAt": "2026-11-25T09:00:00+01:00"
+        },
+        {
+          "noteId": "c",
+          "text": "a/b: c? #x",
+          "createdAt": "2026-11-27T09:00:00+01:00"
+        },
+        {
+          "noteId": "d",
+          "text": "",
+          "createdAt": "2026-11-28T09:00:00+01:00"
+        },
+        {
+          "noteId": "e",
+          "text": "...hidden.",
+          "createdAt": "2026-11-29T09:00:00+01:00"
+        },
+        {
+          "noteId": "f",
+          "text": "Thrown away",
+          "createdAt": "2026-11-30T09:00:00+01:00",
+          "trashed": true
+        },
+        {
+          "noteId": "g",
+          "text": "Not created",
+          "createdAt": null
+        }
+      ],
+      "expectedPaths": [
+        "plan.md",
+        "Plan 2.md",
+        "a b c x.md",
+        "Untitled.md",
+        "hidden.md",
+        ".trash/Thrown away.md"
+      ]
+    },
+    {
+      "name": "notes made at the same instant follow their ids, and offsets are compared as instants",
+      "notes": [
+        {
+          "noteId": "b",
+          "text": "Same\nb",
+          "createdAt": "2026-11-25T09:00:00+01:00"
+        },
+        {
+          "noteId": "a",
+          "text": "Same\na",
+          "createdAt": "2026-11-25T08:00:00Z"
+        },
+        {
+          "noteId": "c",
+          "text": "Same\nc",
+          "createdAt": "2026-11-25T08:30:00+00:00"
+        }
+      ],
+      "expected": [
+        {
+          "path": "Same.md",
+          "text": "---\ncreated: 2026-11-25T08:00:00Z\ntimeZone: Europe/Brussels\ndevice: desktop\n---\nSame\na\n"
+        },
+        {
+          "path": "Same 2.md",
+          "text": "---\ncreated: 2026-11-25T09:00:00+01:00\ntimeZone: Europe/Brussels\ndevice: desktop\n---\nSame\nb\n"
+        },
+        {
+          "path": "Same 3.md",
+          "text": "---\ncreated: 2026-11-25T08:30:00+00:00\ntimeZone: Europe/Brussels\ndevice: desktop\n---\nSame\nc\n"
+        }
+      ]
+    },
+    {
+      "name": "long titles are cut at 100 code points, and spaces of every kind become one",
+      "notes": [
+        {
+          "noteId": "a",
+          "text": "Größe 　und\ttabs ăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăă",
+          "createdAt": "2026-11-25T09:00:00+01:00"
+        }
+      ],
+      "expectedPaths": [
+        "Größe und tabs ăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăăă.md"
+      ]
+    }
+  ]
+}

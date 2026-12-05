@@ -182,3 +182,32 @@ func TestANewUsersFirstBootstrapKeepsItsGeneration(t *testing.T) {
 		t.Fatalf("pull generation %q, bootstrap %q", page.Generation, snap.Generation)
 	}
 }
+
+func TestNewGenerationsReplaceEveryUsersGenerationAndKeepTheirData(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	users := []string{"ann", "bob"}
+	before := map[string]string{}
+	for _, u := range users {
+		payload, _ := json.Marshal(rga.NewDocument(u).Insert(rga.RootID(), "text"))
+		if before[u], err = s.Push(ctx, u, []Op{{Scope: ScopeNote, ResourceID: "n", Actor: u, Clock: 1, WallTime: "w", Payload: payload}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.NewGenerations(ctx); err != nil || n != len(users) {
+		t.Fatalf("NewGenerations = %d, %v; want %d users", n, err, len(users))
+	}
+	for _, u := range users {
+		page, err := s.Pull(ctx, u, "", 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page.Generation == before[u] || len(page.Ops) != 1 {
+			t.Errorf("%s: generation %q (was %q), %d ops; want a new generation and 1 op", u, page.Generation, before[u], len(page.Ops))
+		}
+	}
+}

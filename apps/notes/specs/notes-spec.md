@@ -844,6 +844,10 @@ For each front-matter key the user picks what happens:
 - The client export comes in milestone 1, before any note exists only in
   Notes; the server export follows in milestone 2, written with every
   backup (§13), and attachments in the export in milestone 3.
+- The server writes the same files as the client, in a folder per user
+  rather than a zip, so a backup copies only the notes that changed. Both
+  exports pass the shared fixtures in
+  [`export-fixtures`](export-fixtures).
 
 ## 11. Attachments *(Planned, milestone 3)*
 
@@ -882,16 +886,18 @@ For each front-matter key the user picks what happens:
   via `task package APP=notes`.
 - **No end-to-end encryption for now.** The server can read notes, which is
   what makes snapshots, export and backups work without a client. Notes are
-  protected by HTTPS in transit, an encrypted disk (or encrypted database
-  volume) at rest, and encrypted backups. Revisit if the server should no
+  protected by HTTPS in transit and an encrypted disk (or encrypted
+  database volume) at rest, and backups are kept off the server. Revisit if the server should no
   longer be trusted with plain text.
-- **Backups:** the SQLite database is backed up daily with a consistent
-  snapshot (SQLite online backup, not a file copy), encrypted, and copied off
-  the server (restic to a storage box). A Markdown export is written alongside
-  as a human-readable fallback.
-- **Restore runbook** in `deploy/`: keep a copy of the current database,
-  restore the backup, give every user a new server generation (§5.1) with
-  the server's admin command, start the
+- **Backups:** for now, a home server's cron job pulls a consistent copy
+  of the SQLite database (SQLite's backup or `VACUUM INTO`, not a file
+  copy) and keeps it off the server, as for the other services; the server
+  schedules no backup of its own. Its `notes backup` command writes such a
+  copy together with a Markdown export (§10) made from it, as a fallback a
+  person can read, for that job to fetch.
+- **Restore runbook** in [`deploy/notes-backups.md`](../../../deploy/notes-backups.md):
+  keep a copy of the current database, restore the backup, give every user
+  a new server generation (§5.1) with `notes new-generations`, start the
   service, and let devices sync. Each device then recovers the edits it
   holds (§5.8). Edits that reached the server after the backup and that no
   device still holds are lost; the runbook says so.

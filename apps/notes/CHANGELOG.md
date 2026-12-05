@@ -51,3 +51,7 @@ Release notes for a tag are taken from the matching version section, so the
 - After the server is restored from a backup, each device sends back the
   notes and edits it has that the server lost, edits the server had
   already received included.
+- `notes backup` writes a consistent copy of the server's database and
+  every user's notes as Markdown, and `notes new-generations` prepares a
+  restored database so that devices send back what it lacks.
+  `deploy/notes-backups.md` describes backing up and restoring.
