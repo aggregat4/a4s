@@ -379,6 +379,8 @@ All tabs on a device share one IndexedDB database:
   is no per-actor `vectorClock` (§4.6). The same format is used for server
   snapshots.
 - `outbox` — unacknowledged local ops, with their original actor and clock.
+- `attachments` — attachment blobs by hash, with their media type and
+  whether the server has acknowledged them (§11).
 - `meta` — the device's sync cursor (`lastServerSeq` of the ops this database
   contains) and the server generation it belongs to (§5.1), the account the
   database is bound to (§5.6), and the device label.
@@ -563,7 +565,8 @@ devices' states, not from their outboxes:
    so an op the server still has is stored once; deletes, whose authors a
    state does not record, are stored as one delete per note by an actor of
    that recovery's own (rga-spec §5). Merging is idempotent, so an
-   interrupted recovery simply starts again.
+   interrupted recovery simply starts again. It also uploads the
+   attachments it holds that the server reports missing (§11).
 3. Only after the server has acknowledged every batch does the device
    forget its cursor and take in the server's snapshot like a new device
    (§5.2), merging it into its local state, and pull from there.
@@ -832,10 +835,18 @@ production code.
 - Front-matter lines that are not `key: value` fields or their list items
   are kept as text below the title, like fields kept as text, so nothing in
   a malformed block is lost.
-- Wikilinks stay as text. Before attachments exist (§11), embeds such as
-  `![[photo.png]]` are kept unchanged as text, so nothing is lost; the full
-  import in milestone 3 converts them in already imported notes, found by
-  `importedFrom`.
+- Wikilinks stay as text. Embeds become attachments (§11): `![[photo.png]]`,
+  `![[photo.png|300]]` and `![alt](path/photo.png)` are resolved as
+  Obsidian does (a path relative to the note, else a file of that name
+  anywhere in the vault, preferring the shortest path), stored as
+  attachments with the note in its transaction, and rewritten as
+  `![photo](attachments/<sha256>.png)`. Embeds of other files become links
+  (`[report.pdf](attachments/<sha256>.pdf)`). An embed that cannot be
+  resolved stays unchanged as text and is listed in the report.
+- Notes imported before attachments existed keep their embeds as text.
+  Rerunning the import converts them: a note found by `importedFrom` whose
+  file has not changed since gets its embeds rewritten by an ordinary edit,
+  so the change syncs and merges like typing.
 - Folders can be excluded (e.g. private ones) at import time.
 - The prototype's `extract-vault.mjs` implements a simplified version of
   these rules.
@@ -844,8 +855,8 @@ production code.
 
 Before anything is written, the importer scans the vault and shows a report;
 the import runs only after the user confirms the choices in it. The report
-before confirming is the dry run; a command-line import with `--dry-run`
-can follow with the server import (milestone 3).
+before confirming is the dry run. The import runs in the browser only;
+there is no server-side import.
 
 The report lists:
 
@@ -862,7 +873,8 @@ The report lists:
   time.
 - **Links and embeds:** number of wikilinks and of notes containing them
   (they stay plain text; the current vault has 5 in 3 notes), embedded images
-  and attachments, and those that cannot be resolved.
+  and attachments, with their total size, and those that cannot be
+  resolved.
 - **Other content:** empty notes, and notes above the size warning (§5.5).
 
 For each front-matter key the user picks what happens:
@@ -892,22 +904,69 @@ For each front-matter key the user picks what happens:
   rather than a zip, so a backup copies only the notes that changed. Both
   exports pass the shared fixtures in
   [`export-fixtures`](export-fixtures).
+- Attachments are written to an `attachments` folder beside the notes,
+  named `<sha256>.<ext>` as the notes refer to them, so the links in the
+  exported notes open in Obsidian and other Markdown tools. Attachments a
+  note refers to that the exporting device or server does not have are
+  listed in the report (the server's backup logs them).
 
-## 11. Attachments *(Planned, milestone 3)*
+## 11. Attachments *(Decided, milestone 3)*
 
 - Immutable, content-addressed blobs (SHA-256), uploaded and downloaded
-  separately from ops; no CRDT needed.
-- Referenced from Markdown as `![alt](attachments/<sha256>.<ext>)`.
-- Cached on each device for offline viewing (Cache API or IndexedDB).
-- **Blob before note.** A device uploads an attachment before it pushes the
-  ops that refer to it; the outbox holds those ops back until the upload is
-  acknowledged. A blob is stored locally before the edit that embeds it is
-  saved.
+  separately from ops; no CRDT needed. An attachment is the same file on
+  every device and never changes, so it needs no merging.
+- Referenced from Markdown as `![alt](attachments/<sha256>.<ext>)` for
+  images and `[name](attachments/<sha256>.<ext>)` for other files. The
+  reference is ordinary text in the note, so it syncs, merges and exports
+  like any other text. The extension is lower case and comes from the
+  file's type or name; the hash alone names the blob.
+- **On the server** attachments are rows of the user's data in the SQLite
+  database: hash, media type, size and bytes. One file keeps notes and
+  attachments together, so the backup of §13 stays one consistent copy.
+  An attachment is at most 16 MiB, the server's request limit.
+  - `PUT /attachments/<sha256>` stores one. The server checks the hash of
+    the body and refuses a mismatch; storing one it has is a no-op.
+  - `GET /attachments/<sha256>` serves one to its owner, cached as
+    immutable.
+  - `POST /attachments/missing` takes a list of hashes and answers the ones
+    the server does not have.
+  - Uploads are served safely: with `X-Content-Type-Options: nosniff` and a
+    `Content-Security-Policy: sandbox`, images (PNG, JPEG, GIF, WebP, AVIF)
+    inline and every other type as a download, so an uploaded HTML or SVG
+    file cannot run in the app's origin.
+- **On a device** attachments are kept in an `attachments` store in
+  IndexedDB (§5.3), with whether the server has acknowledged them. The app
+  reads images from there, as object URLs, so they show offline. IndexedDB
+  rather than the Cache API, because an attachment and the edit that embeds
+  it are saved in one transaction, and the store shares the note database's
+  persistence (§5.7).
+- **Blob before note.** A blob is stored locally in the same transaction as
+  the edit that embeds it. A push first uploads every attachment the server
+  has not acknowledged, then pushes the outbox; ops never reach the server
+  before the attachments they refer to.
 - **Note before blob.** A device can still receive a note whose attachment
   it does not have yet (or that is missing on the server). It shows a
   visible placeholder in place of the image, fetches the blob when the note
-  is shown, and retries later; the text itself is unaffected. Export lists
-  missing attachments in its report.
+  is shown, and retries later; the text itself is unaffected. After a pull
+  the device also fetches, a few at a time, the attachments its notes refer
+  to and it lacks, so they are there offline. Export lists missing
+  attachments in its report.
+- **After a server restore** a device's recovery (§5.8) also asks the
+  server which of its attachments are missing and uploads them.
+- **In the editor** an embedded image is shown below the line that embeds
+  it, scaled to the text column; the line itself stays as faded Markdown
+  (§7). While the image loads, or when no device has uploaded it, a
+  placeholder of the same place says so. A link to another attachment opens
+  the file.
+- **Adding attachments.** Pasting or dropping a file into a note, or the
+  Attach control in the note's footer (which opens the photo picker on a
+  phone), stores the file and inserts its reference on a line of its own at
+  the cursor. A file over 16 MiB is refused with a message in the note
+  pane. Images are kept as they are, not resized. Sharing files into Notes
+  from other apps comes in milestone 5 (§8).
+- **Deleting.** An attachment no note refers to stays until purging
+  (milestone 4, §4.5) removes attachments that no note, in Trash or not,
+  refers to.
 - Required for a complete Obsidian import: the current vault has 60 embeds.
 
 ## 12. Authentication and server
@@ -1023,8 +1082,10 @@ For each front-matter key the user picks what happens:
    Markdown export, and restore recovery (§5.8). Purging and the
    `restoreRequired` answer (§4.5) come with Trash in milestone 4. From
    here it is used daily alongside Obsidian.
-3. **Migration:** attachments, full Obsidian import, attachments in the
-   server export.
+3. **Migration:** attachments (stored in SQLite on the server and in
+   IndexedDB on devices, shown below their line in the editor, added by
+   paste, drop or the Attach control), the full Obsidian import with
+   embeds, and attachments in both exports.
 4. **Organization:** tag tree, Inbox triage with suggestions and filing, note
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
