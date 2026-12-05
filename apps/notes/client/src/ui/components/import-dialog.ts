@@ -139,7 +139,7 @@ export class ImportDialogElement extends HTMLElement {
 
   private renderView(): void {
     render(
-      html`<dialog class="import-dialog" aria-labelledby="import-title" @cancel=${(e: Event) => this.cancel(e)}>
+      html`<dialog class="dialog import-dialog" aria-labelledby="import-title" @cancel=${(e: Event) => this.cancel(e)}>
         <h2 id="import-title">Import from Obsidian</h2>
         ${this.body()}
       </dialog>`,

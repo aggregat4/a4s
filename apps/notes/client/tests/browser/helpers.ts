@@ -52,7 +52,7 @@ export function storedMeta(page: Page, key: string): Promise<unknown> {
 }
 
 /** The number of saved changes waiting to be pushed. */
-function outboxCount(page: Page): Promise<number> {
+export function outboxCount(page: Page): Promise<number> {
   return page.evaluate(
     () =>
       new Promise<number>((resolve, reject) => {

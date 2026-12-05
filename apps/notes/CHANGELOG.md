@@ -43,3 +43,8 @@ Release notes for a tag are taken from the matching version section, so the
   made to one note on several devices at once all end up in it. A device's
   first sync keeps the notes it already has and adds the account's notes. A
   line at the top says when changes are not synced yet and why.
+- Signing in is only needed to sync. A device's notes belong to the account
+  that first syncs them; signed in as another account, nothing is synced,
+  and the app offers to sign in with the notes' account. Settings show the account, when
+  the device last synced, what waits to sync, and whether the browser keeps
+  the notes.

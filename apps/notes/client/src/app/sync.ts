@@ -26,6 +26,8 @@ export type SyncStatus = {
   state: SyncState;
   /** Changes saved on this device that the server does not have yet. */
   pending: number;
+  /** For otherAccount: who is signed in, and whose notes this database holds. */
+  accounts?: { signedIn: string; bound: string };
 };
 
 export type SyncOptions = {
@@ -43,6 +45,7 @@ export type SyncOptions = {
 
 /** The bound account of a database, in `meta` (notes-spec §5.6). */
 const ACCOUNT = "account";
+const LAST_SYNCED = "lastSynced";
 const LOCK = "a4-notes-sync";
 const INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -51,7 +54,10 @@ const PUSH_BATCH = 500;
 
 /** A sync step stopped: sync stands at `state` until the next try. */
 class Stopped extends Error {
-  constructor(readonly state: SyncState) {
+  constructor(
+    readonly state: SyncState,
+    readonly accounts?: SyncStatus["accounts"],
+  ) {
     super(state);
   }
 }
@@ -104,6 +110,21 @@ export class SyncEngine {
     clearInterval(this.timer);
   }
 
+  /** The account signed in, as the last sync found it; null when signed out or not known yet. */
+  signedInAccount(): string | null {
+    return this.account;
+  }
+
+  /** Whose notes the database holds; undefined until its first sync. */
+  boundAccount(): Promise<string | undefined> {
+    return this.store.meta<string>(ACCOUNT);
+  }
+
+  /** When this database last synced, by any tab: an ISO time, or undefined. */
+  lastSynced(): Promise<string | undefined> {
+    return this.store.meta<string>(LAST_SYNCED);
+  }
+
   /** Called after a local save: pushes it, or counts it while sync is stopped. */
   localSaved(): void {
     if (this.statusValue.state === "synced") this.request();
@@ -143,19 +164,21 @@ export class SyncEngine {
     if (navigator.onLine === false) return this.stopAt("offline");
     try {
       await this.locks.request(LOCK, () => this.sync());
+      await this.store.setMeta(LAST_SYNCED, new Date().toISOString());
       this.setStatus({ state: "synced", pending: await this.store.outboxCount() });
     } catch (err) {
       if (!(err instanceof Stopped)) console.error("sync failed", err);
-      await this.stopAt(err instanceof Stopped ? err.state : "unreachable");
+      await this.stopAt(err instanceof Stopped ? err.state : "unreachable", err instanceof Stopped ? err.accounts : undefined);
     }
   }
 
-  private async stopAt(state: SyncState): Promise<void> {
-    this.setStatus({ state, pending: await this.store.outboxCount() });
+  private async stopAt(state: SyncState, accounts?: SyncStatus["accounts"]): Promise<void> {
+    const pending = await this.store.outboxCount();
+    this.setStatus(accounts ? { state, pending, accounts } : { state, pending });
   }
 
   private async sync(): Promise<void> {
-    const account = await this.boundAccount();
+    const account = await this.bindAccount();
     await this.push(account);
     const cursor = await this.store.syncCursor();
     await this.pull(cursor ?? (await this.bootstrap()));
@@ -163,16 +186,19 @@ export class SyncEngine {
 
   /**
    * The account signed in, once this database is bound to it. The first
-   * sync binds the database; notes made before it join the account.
+   * sync binds the database; notes made before it join the account. Asked
+   * at every sync: the session may have changed to another account since
+   * the last one, and pulls would then bring that account's notes.
    */
-  private async boundAccount(): Promise<string> {
-    if (this.account === null) {
-      const { account } = await this.call<{ account: string }>("/api/session");
-      this.account = account;
-    }
+  private async bindAccount(): Promise<string> {
+    const { account } = await this.call<{ account: string }>("/api/session");
+    this.account = account;
     const bound = await this.store.meta<string>(ACCOUNT);
-    if (bound === undefined) await this.store.setMeta(ACCOUNT, this.account);
-    else if (bound !== this.account) throw new Stopped("otherAccount");
+    if (bound === undefined) {
+      await this.store.setMeta(ACCOUNT, this.account);
+    } else if (bound !== this.account) {
+      throw new Stopped("otherAccount", { signedIn: this.account, bound });
+    }
     return this.account;
   }
 
@@ -237,8 +263,8 @@ export class SyncEngine {
       throw new Stopped("signedOut");
     }
     if (body.error === "accountMismatch") {
-      // Signed in as someone else since the session started.
-      this.account = null;
+      // Signed in as someone else since this sync began: ask who.
+      this.again = true;
       throw new Stopped("otherAccount");
     }
     if (body.error === "generationMismatch") throw new Stopped("restored");
@@ -247,7 +273,8 @@ export class SyncEngine {
   }
 
   private setStatus(status: SyncStatus): void {
-    if (status.state === this.statusValue.state && status.pending === this.statusValue.pending) return;
+    const same = (a: SyncStatus["accounts"], b: SyncStatus["accounts"]) => a?.signedIn === b?.signedIn && a?.bound === b?.bound;
+    if (status.state === this.statusValue.state && status.pending === this.statusValue.pending && same(status.accounts, this.statusValue.accounts)) return;
     this.statusValue = status;
     this.options.onStatus(status);
   }

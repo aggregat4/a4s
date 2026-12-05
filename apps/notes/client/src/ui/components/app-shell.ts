@@ -2,6 +2,7 @@ import { html, nothing, render, type TemplateResult } from "lit";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import type { SyncStatus } from "../../app/sync.js";
+import { signInUrl } from "../../app/account.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
 import { captureMetadata } from "../../domain/capture.js";
@@ -11,29 +12,12 @@ import { download, exportArchive } from "../../app/export.js";
 import "./import-dialog.js";
 import type { ImportDialogElement } from "./import-dialog.js";
 import "./note-pane.js";
+import "./settings-dialog.js";
+import type { SettingsDialogElement, SettingsSetup } from "./settings-dialog.js";
 import type { NotePaneElement } from "./note-pane.js";
 
 type Scope = "all" | "inbox";
 type OrderChoice = "auto" | Order;
-
-/** What the sync status line says; nothing while sync is fine. */
-function syncMessage({ state, pending }: SyncStatus): TemplateResult | typeof nothing {
-  const waiting = pending === 0 ? "" : pending === 1 ? " 1 change waits to sync." : ` ${pending} changes wait to sync.`;
-  switch (state) {
-    case "synced":
-      return nothing;
-    case "offline":
-      return html`Offline. Changes are saved on this device.${waiting}`;
-    case "unreachable":
-      return html`Can't reach the server. Changes are saved on this device.${waiting}`;
-    case "signedOut":
-      return html`<a href="/auth/login">Sign in to sync</a>. Changes are saved on this device.${waiting}`;
-    case "otherAccount":
-      return html`This device holds the notes of another account than the one signed in, so nothing is synced.`;
-    case "restored":
-      return html`The server was restored from a backup. Sync is paused.${waiting}`;
-  }
-}
 
 /** The list shows this many notes, and more on request, so typing stays fast. */
 const PAGE = 200;
@@ -45,6 +29,9 @@ export type AppSetup = {
   /** Suggest adding the app to the Home Screen (notes-spec §5.7). */
   homeScreenHint: boolean;
   dismissHomeScreenHint: () => void;
+  settings: SettingsSetup;
+  /** For notes of another account (notes-spec §5.6): sign in with that account. */
+  signInAgain: () => void;
 };
 
 /**
@@ -82,6 +69,7 @@ export class NotesAppElement extends HTMLElement {
     // The pane and the import dialog are in the page now.
     this.pane.setup(this.app.session, this.app.model);
     this.importDialog.setup({ session: this.app.session, model: this.app.model, device: this.app.device });
+    this.settingsDialog.setup(this.app.settings);
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
@@ -100,6 +88,31 @@ export class NotesAppElement extends HTMLElement {
   syncStatus(status: SyncStatus): void {
     this.sync = status;
     this.queueRender();
+    void this.settingsDialog.refresh();
+  }
+
+  /** What the sync status line says; nothing while sync is fine. */
+  private syncMessage(): TemplateResult | typeof nothing {
+    const { state, pending, accounts } = this.sync;
+    const waiting = pending === 0 ? "" : pending === 1 ? " 1 change waits to sync." : ` ${pending} changes wait to sync.`;
+    switch (state) {
+      case "synced":
+        return nothing;
+      case "offline":
+        return html`Offline. Changes are saved on this device.${waiting}`;
+      case "unreachable":
+        return html`Can't reach the server. Changes are saved on this device.${waiting}`;
+      case "signedOut":
+        return html`<a href=${signInUrl}>Sign in to sync</a>. Changes are saved on this device.${waiting}`;
+      case "otherAccount":
+        return accounts
+          ? html`The notes on this device belong to ${accounts.bound}, and you are signed in as ${accounts.signedIn}, so nothing is
+              synced.
+              <button type="button" @click=${() => this.app.signInAgain()}>Sign in as ${accounts.bound}</button>`
+          : html`The notes on this device belong to another account, so nothing is synced.`;
+      case "restored":
+        return html`The server was restored from a backup. Sync is paused.${waiting}`;
+    }
   }
 
   /** A sync saved these rows, pulled from the server. */
@@ -122,6 +135,10 @@ export class NotesAppElement extends HTMLElement {
 
   private get pane(): NotePaneElement {
     return this.querySelector("a4-note-pane")!;
+  }
+
+  private get settingsDialog(): SettingsDialogElement {
+    return this.querySelector("a4-settings-dialog")!;
   }
 
   private get importDialog(): ImportDialogElement {
@@ -284,16 +301,17 @@ export class NotesAppElement extends HTMLElement {
               <button type="button" @click=${() => this.dismissHomeScreenHint()}>Dismiss</button>
             </aside>`
           : nothing}
-        <p class="sync-status" role="status">${syncMessage(this.sync)}</p>
+        <p class="sync-status" role="status">${this.syncMessage()}</p>
         <main class="panes" data-view=${this.view}>
           <nav class="sidebar" aria-label="Notes">
             <h1 class="wordmark"><span>Notes</span></h1>
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
-            <section class="sidebar-tools" aria-label="Import and export">
+            <section class="sidebar-tools" aria-label="Tools">
               <button type="button" @click=${() => this.importDialog.open()}>Import from Obsidian…</button>
               <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
+              <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
             </section>
           </nav>
           <section class="list-pane" aria-label=${scopeLabel}>
@@ -321,9 +339,11 @@ export class NotesAppElement extends HTMLElement {
           <button type="button" aria-current=${this.scope === "inbox" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("inbox")}>
             Inbox <span class="badge">${inboxCount}</span>
           </button>
+          <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
           <button type="button" class="primary new-note-button" aria-label="New note" @click=${() => this.newNote()}>＋</button>
         </nav>
         <a4-import-dialog></a4-import-dialog>
+        <a4-settings-dialog></a4-settings-dialog>
       `,
       this,
     );

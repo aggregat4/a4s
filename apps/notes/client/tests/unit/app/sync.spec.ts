@@ -144,7 +144,7 @@ test("a device bound to another account pushes and pulls nothing", async () => {
   await d.session.createNote(metadata, "Bob's note");
   server.writeNote("01JDE2Q7K0000000000000000A", "Ann's note");
   await d.syncNow();
-  assert.deepEqual(d.sync.status(), { state: "otherAccount", pending: 2 });
+  assert.deepEqual(d.sync.status(), { state: "otherAccount", pending: 2, accounts: { signedIn: "ann", bound: "bob" } });
   assert.equal(server.pushes, 0);
   assert.deepEqual((await d.store.rows()).map((r) => r.text), ["Bob's note"]);
 });
@@ -173,4 +173,15 @@ test("after the server was restored, the device stops before pulling and keeps i
   await d.syncNow();
   assert.equal(d.sync.status().state, "restored");
   assert.deepEqual(await d.store.syncCursor(), { generation: "g1", serverSeq: 2 });
+});
+
+test("after the session changes to another account, the device pulls nothing of it", async () => {
+  const server = new FakeServer();
+  const d = await device(server);
+  await d.syncNow();
+  server.account = "bob";
+  server.writeNote("01JDE2Q7K0000000000000000A", "Bob's note");
+  await d.syncNow();
+  assert.deepEqual(d.sync.status(), { state: "otherAccount", pending: 0, accounts: { signedIn: "bob", bound: "ann" } });
+  assert.equal((await d.store.rows()).length, 0);
 });

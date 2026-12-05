@@ -4,6 +4,7 @@
  * its own.
  */
 
+import { signInAgain, signOut } from "../app/account.js";
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
 import { Session } from "../app/session.js";
@@ -62,6 +63,13 @@ async function start(): Promise<void> {
     device,
     homeScreenHint,
     dismissHomeScreenHint: () => void store.setMeta(HINT_DISMISSED, true),
+    settings: {
+      sync,
+      device,
+      storagePersisted: () => store.meta<boolean>("storagePersisted"),
+      signOut,
+    },
+    signInAgain: () => void signInAgain(),
   });
   channel.onSaved((noteIds) => void app.othersSaved(noteIds));
   document.body.replaceChildren(app);

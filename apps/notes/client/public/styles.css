@@ -137,6 +137,10 @@
     &:empty {
         display: none;
     }
+
+    button {
+        margin-left: var(--space-xs);
+    }
 }
 
 /* Shown in an iOS or iPadOS browser tab (notes-spec §5.7). */
@@ -564,10 +568,9 @@
     }
 }
 
-/* ---------- Import ---------- */
+/* ---------- Dialogs ---------- */
 
-.import-dialog {
-    width: min(760px, calc(100vw - 2 * var(--space-md)));
+.dialog {
     max-height: calc(100dvh - 2 * var(--space-xl));
     padding: var(--space-xl);
     border: 1px solid var(--color-border);
@@ -584,6 +587,31 @@
     h2 {
         margin-top: 0;
     }
+}
+
+.settings-dialog {
+    width: min(520px, calc(100vw - 2 * var(--space-md)));
+}
+
+.settings-list {
+    display: grid;
+    gap: var(--space-sm);
+    margin: 0;
+
+    dt {
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+    }
+
+    dd {
+        margin: 0;
+    }
+}
+
+/* ---------- Import ---------- */
+
+.import-dialog {
+    width: min(760px, calc(100vw - 2 * var(--space-md)));
 
     h3 {
         font-size: var(--font-size-md);

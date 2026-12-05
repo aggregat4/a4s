@@ -505,8 +505,8 @@ from the registry and the RGA states.
   created before it join that account. On every later sign-in the client
   compares the account. If it differs, nothing is pushed or pulled: the app
   says that this device holds another account's notes and offers to sign in
-  with that account or to open a separate local database for the new one,
-  keeping the existing data. Each push also names the bound account, and
+  with that account, keeping the existing data. One browser holds the notes
+  of one account: there is no second local database for another one. Each push also names the bound account, and
   the server rejects a push whose account differs from the session's.
 - **Offline app shell.** A service worker caches the app shell from the first
   milestone, so the app opens without a network connection.
