@@ -1,13 +1,15 @@
 /**
- * Syncs this device's database with the server (notes-spec §5): pushes the
- * outbox, takes in a snapshot on a device's first sync, and pulls what
- * other devices pushed. Every tab runs an engine; a Web Lock lets one sync
- * at a time, so tabs never pull the same page twice or move the cursor
- * past each other.
+ * Syncs this device's database with the server (notes-spec §5): uploads
+ * attachments and then pushes the outbox, takes in a snapshot on a device's
+ * first sync, and pulls what other devices pushed. Every tab runs an
+ * engine; a Web Lock lets one sync at a time, so tabs never pull the same
+ * page twice or move the cursor past each other. After a sync it fetches
+ * the attachments its notes refer to and it does not have (notes-spec §11).
  */
 
 import type { RegistryState } from "../crdt/registry.js";
-import type { NoteRow, NoteStore, RemoteEntry, SnapshotNote, SyncCursor } from "../storage/note-store.js";
+import { attachmentHashes } from "../domain/attachments.js";
+import type { AttachmentRecord, NoteRow, NoteStore, RemoteEntry, SnapshotNote, SyncCursor } from "../storage/note-store.js";
 
 /**
  * Where sync stands:
@@ -36,6 +38,8 @@ export type SyncOptions = {
   clientId: string;
   /** Called with the rows a pull or snapshot changed, once saved. */
   onRemote: (rows: NoteRow[]) => void;
+  /** Called once an attachment fetched from the server is saved. */
+  onAttachment?: (hash: string) => void;
   onStatus: (status: SyncStatus) => void;
   fetch?: typeof fetch;
   locks?: LockManager;
@@ -54,6 +58,14 @@ const PUSH_BATCH = 500;
 /** At most this many notes, and about this many bytes, per recovery request. */
 const RECOVER_NOTES = 200;
 const RECOVER_BYTES = 4 << 20;
+/** At most this many hashes per missing check; the server takes 1000. */
+const MISSING_BATCH = 500;
+/** Attachments fetched at the same time. */
+const FETCHES = 3;
+/** How long an attachment the server did not have waits before it is asked for again. */
+const FETCH_RETRY_MS = 5 * 60_000;
+/** Attachments upload with more time than other requests: they are up to 16 MiB. */
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 /** A sync step stopped: sync stands at `state` until the next try. */
 class Stopped extends Error {
@@ -86,6 +98,12 @@ export class SyncEngine {
   private timer: ReturnType<typeof setInterval> | undefined;
   private account: string | null = null;
   private statusValue: SyncStatus = { state: "synced", pending: 0 };
+  /** Notes whose attachments to look for after the next sync; null for every note. */
+  private toScan: Set<string> | null = null;
+  /** Attachments being fetched, so each is fetched once at a time. */
+  private readonly fetching = new Map<string, Promise<boolean>>();
+  /** When an attachment the server did not have was last asked for. */
+  private readonly notOnServer = new Map<string, number>();
 
   constructor(private readonly options: SyncOptions) {
     this.store = options.store;
@@ -174,7 +192,68 @@ export class SyncEngine {
     } catch (err) {
       if (!(err instanceof Stopped)) console.error("sync failed", err);
       await this.stopAt(err instanceof Stopped ? err.state : "unreachable", err instanceof Stopped ? err.accounts : undefined);
+      return;
     }
+    // The notes are synced; their attachments follow, without holding sync up.
+    await this.fetchReferenced().catch((err: unknown) => console.error("fetching attachments failed", err));
+  }
+
+  /**
+   * Fetches the attachments the notes refer to and this device does not
+   * have: of every note after the first sync of this session, then of the
+   * notes later syncs changed.
+   */
+  private async fetchReferenced(): Promise<void> {
+    const scan = this.toScan;
+    this.toScan = new Set();
+    const rows = scan === null ? await this.store.rows() : (await Promise.all([...scan].map((id) => this.store.row(id)))).filter((r) => r !== undefined);
+    const wanted = [...new Set(rows.flatMap((r) => attachmentHashes(r.text)))];
+    const have = await this.store.hasAttachments(wanted);
+    const now = Date.now();
+    const missing = wanted.filter((h) => !have.has(h) && now - (this.notOnServer.get(h) ?? -Infinity) >= FETCH_RETRY_MS);
+    const workers = Array.from({ length: Math.min(FETCHES, missing.length) }, async () => {
+      for (let h = missing.pop(); h !== undefined; h = missing.pop()) {
+        if (await this.fetchAttachment(h)) continue;
+        // Out of reach: look at every note again after the next sync.
+        this.toScan = null;
+        return;
+      }
+    });
+    await Promise.all(workers);
+  }
+
+  /**
+   * Fetches an attachment from the server and keeps it on this device.
+   * Resolves to whether the server could be asked: false when it is out of
+   * reach, true when it answered, with the attachment or without it.
+   */
+  fetchAttachment(hash: string): Promise<boolean> {
+    let fetching = this.fetching.get(hash);
+    if (!fetching) {
+      fetching = this.download(hash).finally(() => this.fetching.delete(hash));
+      this.fetching.set(hash, fetching);
+    }
+    return fetching;
+  }
+
+  private async download(hash: string): Promise<boolean> {
+    let response: Response;
+    try {
+      response = await this.fetch(`/attachments/${hash}`, { credentials: "same-origin", signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+    } catch {
+      return false;
+    }
+    if (response.status === 404) {
+      // No device has uploaded it yet; ask again later.
+      this.notOnServer.set(hash, Date.now());
+      return true;
+    }
+    if (!response.ok) return false;
+    const type = response.headers.get("Content-Type") ?? "application/octet-stream";
+    await this.store.keepFetchedAttachment({ hash, type, bytes: await response.arrayBuffer() });
+    this.notOnServer.delete(hash);
+    this.options.onAttachment?.(hash);
+    return true;
   }
 
   private async stopAt(state: SyncState, accounts?: SyncStatus["accounts"]): Promise<void> {
@@ -232,7 +311,29 @@ export class SyncEngine {
       after = page[page.length - 1].noteId;
     }
     await flush();
+    await this.uploadMissing();
     await this.store.forgetSyncCursor();
+  }
+
+  /** Uploads the attachments this device has that the server lost (notes-spec §11). */
+  private async uploadMissing(): Promise<void> {
+    const hashes = await this.store.attachmentHashes();
+    for (let i = 0; i < hashes.length; i += MISSING_BATCH) {
+      const { missing } = await this.call<{ missing: string[] }>("/attachments/missing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hashes: hashes.slice(i, i + MISSING_BATCH) }),
+      });
+      for (const hash of missing) {
+        const a = await this.store.attachment(hash);
+        if (a) await this.upload(a);
+      }
+    }
+  }
+
+  private async upload(a: AttachmentRecord): Promise<void> {
+    await this.call(`/attachments/${a.hash}`, { method: "PUT", headers: { "Content-Type": a.type }, body: a.bytes }, UPLOAD_TIMEOUT_MS);
+    await this.store.markUploaded(a.hash);
   }
 
   /**
@@ -253,8 +354,18 @@ export class SyncEngine {
     return this.account;
   }
 
-  /** Pushes the outbox in batches; the server keeps what it has already. */
+  /**
+   * Uploads the attachments the server has not acknowledged, then pushes the
+   * outbox in batches, so no operation reaches the server before the
+   * attachments it refers to (notes-spec §11). The server keeps what it has
+   * already.
+   */
   private async push(account: string): Promise<void> {
+    for (;;) {
+      const pending = await this.store.pendingAttachments(10);
+      for (const a of pending) await this.upload(a);
+      if (pending.length < 10) break;
+    }
     for (;;) {
       const { keys, entries } = await this.store.outboxPage(PUSH_BATCH);
       if (entries.length === 0) return;
@@ -273,7 +384,7 @@ export class SyncEngine {
     const cursor = { generation: first.generation, serverSeq: first.latest };
     for (let page = first; ; ) {
       const rows = await this.store.applySnapshot({ registry: page.registry, notes: page.notes });
-      this.options.onRemote(rows);
+      this.remoteRows(rows);
       if (page.next === "") break;
       page = await this.call<SnapshotBody>(`/sync/bootstrap?after=${encodeURIComponent(page.next)}&generation=${encodeURIComponent(cursor.generation)}`);
     }
@@ -294,19 +405,29 @@ export class SyncEngine {
       if (page.ops.length === 0) return;
       since = page.ops[page.ops.length - 1].serverSeq;
       const rows = await this.store.applyRemote(page.ops, { generation: cursor.generation, serverSeq: since });
-      this.options.onRemote(rows);
+      this.remoteRows(rows);
       if (!page.more) return;
     }
   }
 
-  /** Calls the server and returns its JSON answer; throws Stopped when it refuses. */
-  private async call<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  /** Rows a sync changed: shown, and their attachments looked for after it. */
+  private remoteRows(rows: NoteRow[]): void {
+    for (const r of rows) this.toScan?.add(r.noteId);
+    this.options.onRemote(rows);
+  }
+
+  /**
+   * Calls the server and returns its JSON answer, or undefined for an answer
+   * without a body; throws Stopped when it refuses.
+   */
+  private async call<T = unknown>(path: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetch(path, { ...init, credentials: "same-origin", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      response = await this.fetch(path, { ...init, credentials: "same-origin", signal: AbortSignal.timeout(timeoutMs) });
     } catch {
       throw new Stopped(navigator.onLine === false ? "offline" : "unreachable");
     }
+    if (response.status === 204) return undefined as T;
     if (response.ok) return (await response.json()) as T;
     const body = (await response.json().catch(() => ({}))) as ErrorBody;
     if (response.status === 401) {

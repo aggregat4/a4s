@@ -13,17 +13,19 @@ import { Registry, type LocalRegistryOperation, type Metadata, type RegistryOper
 import { derive, DERIVATION_VERSION } from "../domain/derive.js";
 
 const DB_NAME = "a4-notes";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const NOTES = "notes";
 const CRDT = "crdt";
 const REGISTRY = "registry";
 const OUTBOX = "outbox";
 const META = "meta";
+const ATTACHMENTS = "attachments";
 
 const REGISTRY_KEY = "registry";
 const SYNC_CURSOR = "syncCursor";
 const OUTBOX_KEY_INDEX = "key";
+const UPLOADED_INDEX = "uploaded";
 
 /** The materialized view of one note that lists, search and the tag tree read. */
 export type NoteRow = {
@@ -54,6 +56,20 @@ export type OutboxEntry =
   | { scope: "note"; resourceId: string; actor: string; clock: number; wallTime: string; payload: Operation }
   | { scope: "registry"; resourceId: "registry"; actor: string; clock: number; wallTime: string; payload: RegistryOperation };
 
+/**
+ * An attachment kept on this device (notes-spec §11). Its bytes are an
+ * ArrayBuffer rather than a Blob, which every supported browser stores
+ * reliably in IndexedDB.
+ */
+export type AttachmentRecord = {
+  hash: string;
+  /** The media type, as the file had it. */
+  type: string;
+  bytes: ArrayBuffer;
+  /** 1 once the server has it; a number, so it can be indexed. */
+  uploaded: 0 | 1;
+};
+
 /** An operation pulled from the server, with what the server added to it. */
 export type RemoteEntry = OutboxEntry & { serverSeq: number; receivedAt: string };
 
@@ -74,6 +90,11 @@ export type LocalChange = {
    * never needs a registry in memory and never reuses a clock.
    */
   registry?: LocalRegistryOperation[];
+  /**
+   * Attachments the change embeds, saved with it so a note never refers to
+   * an attachment this device does not have (notes-spec §11).
+   */
+  attachments?: { hash: string; type: string; bytes: ArrayBuffer }[];
   wallTime: string;
 };
 
@@ -93,11 +114,11 @@ function done(tx: IDBTransaction): Promise<void> {
 }
 
 /**
- * Adds an entry to the outbox. One that is there already, as when a save is
- * retried, is left as it is instead of failing the transaction.
+ * Adds a record unless one with its key is there already, as when a save is
+ * retried, instead of failing the transaction.
  */
-function addToOutbox(store: IDBObjectStore, entry: OutboxEntry): void {
-  const r = store.add(entry);
+function addOnce(store: IDBObjectStore, value: OutboxEntry | AttachmentRecord): void {
+  const r = store.add(value);
   r.onerror = (event) => {
     if (r.error?.name !== "ConstraintError") return;
     event.preventDefault();
@@ -230,14 +251,20 @@ export class NoteStore {
 
   static open(name: string = DB_NAME): Promise<NoteStore> {
     const open = indexedDB.open(name, DB_VERSION);
-    open.onupgradeneeded = () => {
+    open.onupgradeneeded = (event) => {
       const db = open.result;
-      db.createObjectStore(NOTES, { keyPath: "noteId" });
-      db.createObjectStore(CRDT);
-      db.createObjectStore(REGISTRY);
-      const outbox = db.createObjectStore(OUTBOX, { autoIncrement: true });
-      outbox.createIndex(OUTBOX_KEY_INDEX, ["actor", "clock", "scope", "resourceId"], { unique: true });
-      db.createObjectStore(META);
+      if (event.oldVersion < 1) {
+        db.createObjectStore(NOTES, { keyPath: "noteId" });
+        db.createObjectStore(CRDT);
+        db.createObjectStore(REGISTRY);
+        const outbox = db.createObjectStore(OUTBOX, { autoIncrement: true });
+        outbox.createIndex(OUTBOX_KEY_INDEX, ["actor", "clock", "scope", "resourceId"], { unique: true });
+        db.createObjectStore(META);
+      }
+      if (event.oldVersion < 2) {
+        const attachments = db.createObjectStore(ATTACHMENTS, { keyPath: "hash" });
+        attachments.createIndex(UPLOADED_INDEX, "uploaded");
+      }
     };
     return request(open).then((db) => {
       // Another tab may upgrade the database later; let it.
@@ -273,15 +300,16 @@ export class NoteStore {
    * registry operations it made.
    */
   async saveLocal(change: LocalChange): Promise<{ rows: NoteRow[]; registryOps: RegistryOperation[] }> {
-    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX], async (tx) => {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX, ATTACHMENTS], async (tx) => {
       const changes = new Changes(tx);
       const outbox = tx.objectStore(OUTBOX);
+      for (const a of change.attachments ?? []) addOnce(tx.objectStore(ATTACHMENTS), { ...a, uploaded: 0 });
       for (const { noteId, ops } of change.notes ?? []) {
         if (ops.length === 0) continue;
         const doc = await changes.document(noteId);
         for (const op of ops) {
           doc.applyRemote(op);
-          addToOutbox(outbox, { scope: "note", resourceId: noteId, actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
+          addOnce(outbox, { scope: "note", resourceId: noteId, actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
         }
         await changes.saveText(noteId, doc, change.wallTime);
       }
@@ -291,7 +319,7 @@ export class NoteStore {
         for (const intent of change.registry ?? []) {
           const op = registry.local(intent);
           registryOps.push(op);
-          addToOutbox(outbox, { scope: "registry", resourceId: "registry", actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
+          addOnce(outbox, { scope: "registry", resourceId: "registry", actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
         }
         await changes.saveRegistry(registry, registryOps.map((op) => op.noteId));
       }
@@ -412,6 +440,45 @@ export class NoteStore {
   /** Operations waiting to be pushed, in the order they were saved. */
   async outbox(): Promise<OutboxEntry[]> {
     return request(this.db.transaction(OUTBOX).objectStore(OUTBOX).getAll() as IDBRequest<OutboxEntry[]>);
+  }
+
+  /** An attachment this device has, or undefined. */
+  async attachment(hash: string): Promise<AttachmentRecord | undefined> {
+    return request(this.db.transaction(ATTACHMENTS).objectStore(ATTACHMENTS).get(hash) as IDBRequest<AttachmentRecord | undefined>);
+  }
+
+  /** Which of the hashes this device has an attachment for. */
+  async hasAttachments(hashes: readonly string[]): Promise<Set<string>> {
+    const store = this.db.transaction(ATTACHMENTS).objectStore(ATTACHMENTS);
+    const found = await Promise.all(hashes.map((h) => request(store.getKey(h))));
+    return new Set(hashes.filter((_, i) => found[i] !== undefined));
+  }
+
+  /** The hashes of every attachment on this device. */
+  async attachmentHashes(): Promise<string[]> {
+    return (await request(this.db.transaction(ATTACHMENTS).objectStore(ATTACHMENTS).getAllKeys())).map(String);
+  }
+
+  /** Keeps an attachment fetched from the server, which therefore has it. */
+  async keepFetchedAttachment(a: { hash: string; type: string; bytes: ArrayBuffer }): Promise<void> {
+    const tx = this.db.transaction(ATTACHMENTS, "readwrite");
+    tx.objectStore(ATTACHMENTS).put({ ...a, uploaded: 1 } satisfies AttachmentRecord);
+    await done(tx);
+  }
+
+  /** Up to `limit` attachments the server has not acknowledged yet. */
+  async pendingAttachments(limit: number): Promise<AttachmentRecord[]> {
+    const index = this.db.transaction(ATTACHMENTS).objectStore(ATTACHMENTS).index(UPLOADED_INDEX);
+    return request(index.getAll(0, limit) as IDBRequest<AttachmentRecord[]>);
+  }
+
+  /** Records that the server has an attachment. */
+  async markUploaded(hash: string): Promise<void> {
+    const tx = this.db.transaction(ATTACHMENTS, "readwrite");
+    const store = tx.objectStore(ATTACHMENTS);
+    const a = await request(store.get(hash) as IDBRequest<AttachmentRecord | undefined>);
+    if (a && a.uploaded === 0) store.put({ ...a, uploaded: 1 });
+    await done(tx);
   }
 
   /** Re-derives, once, every row saved with an older derivation version. */

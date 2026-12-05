@@ -268,3 +268,52 @@ test("rows of an older derivation are derived again once", async () => {
   assert.deepEqual(await store.rederiveStale(), []);
   store.close();
 });
+
+test("an attachment is saved with the edit that embeds it, and not before the note exists", async () => {
+  const { store, session } = await openTab(newDbName());
+  const note = session.newNote(() => metadata);
+  const bytes = new TextEncoder().encode("a photo").buffer as ArrayBuffer;
+  const reference = await note.addAttachment({ name: "Garden.PNG", type: "image/png", bytes });
+  assert.match(reference, /^!\[Garden\]\(attachments\/[0-9a-f]{64}\.png\)$/);
+  const hash = /([0-9a-f]{64})/.exec(reference)![1];
+  await note.flush();
+  assert.equal(await store.attachment(hash), undefined, "an empty new note saves nothing, its attachment neither");
+
+  note.replace(0, 0, reference);
+  await note.flush();
+  const kept = (await store.attachment(hash))!;
+  assert.deepEqual(new Uint8Array(kept.bytes), new Uint8Array(bytes));
+  assert.equal(kept.type, "image/png");
+  assert.equal(kept.uploaded, 0);
+  assert.deepEqual((await store.pendingAttachments(10)).map((a) => a.hash), [hash]);
+
+  // Another file is a link named after it.
+  assert.match(await note.addAttachment({ name: "Report [final].pdf", type: "application/pdf", bytes }), /^\[Report final\.pdf\]\(attachments\/[0-9a-f]{64}\.pdf\)$/);
+  await assert.rejects(note.addAttachment({ name: "huge.mov", type: "video/quicktime", bytes: new ArrayBuffer(16 * 1024 * 1024 + 1) }), /larger than 16 MB/);
+  store.close();
+});
+
+test("a database of the first version keeps its notes when it gets the attachments store", async () => {
+  const dbName = newDbName();
+  await new Promise<void>((resolve, reject) => {
+    const r = indexedDB.open(dbName, 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      db.createObjectStore("notes", { keyPath: "noteId" });
+      db.createObjectStore("crdt");
+      db.createObjectStore("registry");
+      db.createObjectStore("outbox", { autoIncrement: true }).createIndex("key", ["actor", "clock", "scope", "resourceId"], { unique: true });
+      db.createObjectStore("meta");
+    };
+    r.onsuccess = () => {
+      r.result.close();
+      resolve();
+    };
+    r.onerror = () => reject(r.error);
+  });
+  await putRaw(dbName, "meta", "ann", "account");
+  const store = await NoteStore.open(dbName);
+  assert.equal(await store.meta("account"), "ann");
+  assert.deepEqual(await store.attachmentHashes(), []);
+  store.close();
+});
