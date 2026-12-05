@@ -27,13 +27,17 @@ const STATUS: Record<SaveStatus, string> = {
 };
 
 /**
- * The open note: the editor, its save status, and a footer with the note's
- * tags and capture metadata. Edits go to the session's OpenNote, which saves
- * them; the status says "Saved" only once a save has committed.
+ * The open note: the editor, and a footer with the note's tags and capture
+ * metadata. Its save status, and a control to open the link the cursor is
+ * in, go in the top bar, so nothing above the text comes and goes. Edits go
+ * to the session's OpenNote, which saves them; the status says "Saved" only
+ * once a save has committed.
  */
 export class NotePaneElement extends HTMLElement {
   private session!: Session;
   private model!: NotesModel;
+  /** Where the save status and the open-link control are shown. */
+  private statusArea!: HTMLElement;
   private note: OpenNote | null = null;
   private editor: NoteEditor | null = null;
   private status: SaveStatus | null = null;
@@ -48,9 +52,10 @@ export class NotePaneElement extends HTMLElement {
   private newPreview: Metadata | null = null;
 
   /** Called once, after the element is in the page. */
-  setup(session: Session, model: NotesModel): void {
+  setup(session: Session, model: NotesModel, statusArea: HTMLElement): void {
     this.session = session;
     this.model = model;
+    this.statusArea = statusArea;
     this.classList.add("note-pane");
     this.unsubscribe = model.subscribe((ids) => {
       if (this.note && ids.includes(this.note.noteId)) this.renderView();
@@ -214,10 +219,6 @@ export class NotePaneElement extends HTMLElement {
         <article class="note" ?hidden=${this.note === null} aria-label="Note">
           <div class="note-bar">
             <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
-            <p class="save-status" role="status" data-status=${status ?? "none"}>${status ? STATUS[status] : ""}</p>
-            ${this.link
-              ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
-              : nothing}
           </div>
           ${large ? html`<p class="large-note">This note is larger than 256 KB, so editing it may be slow.</p>` : nothing}
           <div class="note-editor"></div>
@@ -267,6 +268,13 @@ export class NotePaneElement extends HTMLElement {
         </article>
       `,
       this,
+    );
+    render(
+      html`
+        <p class="save-status" role="status" data-status=${status ?? "none"}>${status ? STATUS[status] : ""}</p>
+        ${this.link ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>` : nothing}
+      `,
+      this.statusArea,
     );
   }
 }

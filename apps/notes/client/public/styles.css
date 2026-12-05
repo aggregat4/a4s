@@ -107,6 +107,11 @@
     padding: var(--space-sm) var(--space-md);
     border-bottom: 1px solid var(--color-border);
 
+    .wordmark {
+        margin: 0;
+        font-size: var(--font-size-2xl);
+    }
+
     .search {
         flex: 1;
         max-width: var(--note-width);
@@ -117,6 +122,30 @@
         width: 100%;
         font-size: var(--font-size-base);
         padding: var(--space-sm) var(--space-md);
+    }
+}
+
+/* The open note's save status and link control (note pane). The status keeps
+   its width, so the search field does not move as it changes. */
+.note-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    font-size: var(--font-size-sm);
+
+    .save-status {
+        min-width: 4.5em;
+        margin: 0;
+        color: var(--color-muted);
+    }
+
+    .save-status[data-status="failed"] {
+        color: var(--color-danger);
+    }
+
+    .open-link {
+        color: inherit;
+        text-underline-offset: 2px;
     }
 }
 
@@ -167,10 +196,6 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-
-    .wordmark {
-        margin: 0 0 var(--space-md);
-    }
 
     .collections {
         display: grid;
@@ -362,30 +387,10 @@
     padding: var(--space-md) var(--space-xl) var(--space-xl);
 }
 
+/* Only for the way back to the list, when the note has the window. */
 .note-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-height: var(--control-height);
-
-    .back {
-        display: none;
-    }
-
-    .save-status {
-        color: var(--color-muted);
-        font-size: var(--font-size-sm);
-    }
-
-    .save-status[data-status="failed"] {
-        color: var(--color-danger);
-    }
-
-    .open-link {
-        margin-left: auto;
-        color: inherit;
-        text-underline-offset: 2px;
-    }
+    display: none;
+    margin-bottom: var(--space-sm);
 }
 
 .large-note {
@@ -762,8 +767,8 @@
         display: none;
     }
 
-    .note-bar .back {
-        display: inline-flex;
+    .note-bar {
+        display: flex;
     }
 }
 
@@ -773,6 +778,7 @@
     }
 
     .sidebar,
+    .topbar .wordmark,
     .topbar .new-note,
     kbd {
         display: none;

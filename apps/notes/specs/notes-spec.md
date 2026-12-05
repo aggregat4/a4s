@@ -699,8 +699,11 @@ screenshots in [`../prototype/screenshots/`](../prototype/screenshots/)
 (desktop, narrow desktop and phone). The prototype is a design reference, not
 production code.
 
-- **Top bar:** search box (`/`) with the scope chip (§6), New note button
-  (`n`), sync status (§5.6). Search sits in the top bar rather than in the
+- **Top bar:** the wordmark, search box (`/`) with the scope chip (§6), the
+  open note's save status and, when the cursor is in a link, Open link, New
+  note button (`n`), sync status (§5.6). The save status and Open link sit
+  here rather than above the note, so the note's text starts at the top
+  of its pane and nothing above it comes and goes. Search sits in the top bar rather than in the
   sidebar as in Tasklists, because it is the main way to find notes.
 - **Sidebar:** Inbox (with count), All notes, tag tree with counts, Trash.
 - **List:** with an empty search, notes grouped by month and day of their
@@ -721,7 +724,8 @@ production code.
   restored; removing it for good stays a Trash action (§4.5). The Inbox is
   worked oldest first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
-  show one pane at a time. Opening the Inbox goes straight into sorting its
+  show one pane at a time; an open note has a "← Notes" control above it.
+  Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the triage header has a "← List" control
   to see the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and a prominent

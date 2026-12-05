@@ -35,8 +35,8 @@ export type AppSetup = {
 };
 
 /**
- * The Notes app (notes-spec §9): a top bar with search and New note, a
- * sidebar with Inbox and All notes, the list of notes, and the open note.
+ * The Notes app (notes-spec §9): a top bar with the wordmark, search, the
+ * open note's save status and New note, a sidebar with Inbox and All notes, the list of notes, and the open note.
  * Narrow windows show the list or the note, one at a time.
  */
 export class NotesAppElement extends HTMLElement {
@@ -67,7 +67,7 @@ export class NotesAppElement extends HTMLElement {
     this.classList.add("notes-app");
     this.renderView();
     // The pane and the import dialog are in the page now.
-    this.pane.setup(this.app.session, this.app.model);
+    this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!);
     this.importDialog.setup({ session: this.app.session, model: this.app.model, device: this.app.device });
     this.settingsDialog.setup(this.app.settings);
     this.renderView();
@@ -276,6 +276,7 @@ export class NotesAppElement extends HTMLElement {
     render(
       html`
         <header class="topbar">
+          <h1 class="wordmark"><span>Notes</span></h1>
           <form class="search" role="search" @submit=${(e: Event) => e.preventDefault()}>
             <input
               class="search-field"
@@ -288,6 +289,7 @@ export class NotesAppElement extends HTMLElement {
               @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
             />
           </form>
+          <div class="note-status"></div>
           <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => this.newNote()}>
             New note <kbd>n</kbd>
           </button>
@@ -304,7 +306,6 @@ export class NotesAppElement extends HTMLElement {
         <p class="sync-status" role="status">${this.syncMessage()}</p>
         <main class="panes" data-view=${this.view}>
           <nav class="sidebar" aria-label="Notes">
-            <h1 class="wordmark"><span>Notes</span></h1>
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
