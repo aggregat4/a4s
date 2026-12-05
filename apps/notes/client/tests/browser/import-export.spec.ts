@@ -65,6 +65,78 @@ test("a vault is imported after its report is checked, and importing again skips
   await expect(page.locator(".note-card")).toHaveCount(5);
 });
 
+/** The import paths of the notes stored in IndexedDB, one per note. */
+function storedImportPaths(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open("a4-notes");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction("notes").objectStore("notes").getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve((all.result as { metadata: { importedFrom?: { path: string } } | null }[]).map((r) => r.metadata?.importedFrom?.path ?? ""));
+          };
+        };
+      }),
+  );
+}
+
+/**
+ * Holds a write transaction on the notes until released, so the import's
+ * next save waits: a test can then stop it at a known point.
+ */
+async function holdSaves(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((held, reject) => {
+        const open = indexedDB.open("a4-notes");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const store = db.transaction("notes", "readwrite").objectStore("notes");
+          const w = window as unknown as { releaseSaves?: () => void };
+          let released = false;
+          w.releaseSaves = () => (released = true);
+          // A transaction lives while it has requests, so keep making one.
+          const spin = () => {
+            if (released) db.close();
+            else store.count().onsuccess = spin;
+          };
+          spin();
+          held();
+        };
+      }),
+  );
+  return () => page.evaluate(() => (window as unknown as { releaseSaves: () => void }).releaseSaves());
+}
+
+test("an import stopped halfway and run again has every note exactly once", async ({ page }) => {
+  await openApp(page);
+  await chooseVault(page);
+  const dialog = page.getByRole("dialog", { name: "Import from Obsidian" });
+  await expect(dialog.getByText("5 notes to import.")).toBeVisible();
+
+  // Stopped while its first note is being saved: that note is kept.
+  const release = await holdSaves(page);
+  await dialog.getByRole("button", { name: "Import 5 notes" }).click();
+  await dialog.getByRole("button", { name: "Stop" }).click();
+  await release();
+  await expect(dialog.getByText("Imported 1 of 5 notes.")).toBeVisible();
+  // The tab is closed and opened again.
+  await page.reload();
+  expect(await storedImportPaths(page)).toHaveLength(1);
+
+  await chooseVault(page);
+  await expect(dialog.getByText("4 notes to import. 1 imported before and skipped.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 4 notes" }).click();
+  await expect(dialog.getByText("Imported 4 of 4 notes.")).toBeVisible();
+  const paths = await storedImportPaths(page);
+  expect(paths).toHaveLength(5);
+  expect(new Set(paths).size).toBe(5);
+});
+
 /** The files of a stored zip archive, read from its central directory. */
 function unzip(archive: Buffer): Map<string, string> {
   const files = new Map<string, string>();
