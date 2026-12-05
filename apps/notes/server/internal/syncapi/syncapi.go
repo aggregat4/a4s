@@ -23,6 +23,8 @@ import (
 const (
 	// PageSize is the most operations one pull returns.
 	PageSize = 1000
+	// BootstrapPageSize is the most notes one bootstrap page returns.
+	BootstrapPageSize = 500
 	// A push holds at most this many operations and bytes.
 	maxPushOps   = 5000
 	maxPushBytes = 16 << 20
@@ -65,6 +67,23 @@ type PullResponse struct {
 	More bool `json:"more"`
 }
 
+// BootstrapResponse is a page of the user's states for a new device
+// (notes-spec §5.2). The first page has the registry; Latest of the first
+// page is where the device pulls from afterwards.
+type BootstrapResponse struct {
+	Generation string          `json:"generation"`
+	Latest     int64           `json:"latest"`
+	Registry   json.RawMessage `json:"registry,omitempty"`
+	Notes      []NoteState     `json:"notes"`
+	// Next is passed as `after` for the next page; "" on the last page.
+	Next string `json:"next"`
+}
+
+type NoteState struct {
+	NoteID string          `json:"noteId"`
+	State  json.RawMessage `json:"state"`
+}
+
 type SessionResponse struct {
 	Account string `json:"account"`
 }
@@ -93,6 +112,7 @@ func Register(mux *http.ServeMux, s *store.Store) {
 	mux.HandleFunc("GET /api/session", a.session)
 	mux.HandleFunc("POST /sync/push", a.push)
 	mux.HandleFunc("GET /sync/pull", a.pull)
+	mux.HandleFunc("GET /sync/bootstrap", a.bootstrap)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -253,6 +273,34 @@ func (a api) pull(w http.ResponseWriter, r *http.Request) {
 	}
 	if n := len(page.Ops); n > 0 {
 		resp.More = page.Ops[n-1].ServerSeq < page.Latest
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (a api) bootstrap(w http.ResponseWriter, r *http.Request) {
+	subject, ok := user(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	after := q.Get("after")
+	if after != "" && !noteIDPattern.MatchString(after) {
+		refuse(w, http.StatusBadRequest, CodeInvalid, "after must be a note id")
+		return
+	}
+	snap, err := a.store.Bootstrap(r.Context(), subject, after, BootstrapPageSize)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	// The pages of one bootstrap belong to one generation.
+	if generation := q.Get("generation"); generation != "" && generation != snap.Generation {
+		writeJSON(w, http.StatusConflict, ErrorResponse{Code: CodeGenerationMismatch, Message: "the server was restored from a backup", Generation: snap.Generation})
+		return
+	}
+	resp := BootstrapResponse{Generation: snap.Generation, Latest: snap.Latest, Registry: snap.Registry, Notes: make([]NoteState, 0, len(snap.Notes)), Next: snap.Next}
+	for _, n := range snap.Notes {
+		resp.Notes = append(resp.Notes, NoteState{NoteID: n.NoteID, State: n.State})
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

@@ -1,6 +1,10 @@
 // Package store keeps each user's operation log in SQLite (notes-spec §5.1):
 // every operation pushed, in the order the server received it, numbered by
 // a server sequence. The log is kept in full; nothing is compacted away.
+//
+// Next to the log it keeps the state of the registry and of every note,
+// with every stored operation applied (notes-spec §5.2), so a new device
+// starts from them instead of replaying the log.
 package store
 
 import (
@@ -8,10 +12,13 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/notes/server/internal/registry"
+	"github.com/aggregat4/a4s/apps/notes/server/internal/rga"
 	"github.com/aggregat4/a4s/pkg/migrations"
 	_ "modernc.org/sqlite"
 )
@@ -67,7 +74,23 @@ CREATE TABLE clients (
 	PRIMARY KEY (user_id, client_id)
 );
 `},
+	{SequenceId: 2, Sql: `
+-- The registry and each note with every stored operation applied.
+CREATE TABLE registry_states (
+	user_id INTEGER PRIMARY KEY REFERENCES users(id),
+	state TEXT NOT NULL
+);
+CREATE TABLE note_states (
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	note_id TEXT NOT NULL,
+	state TEXT NOT NULL,
+	PRIMARY KEY (user_id, note_id)
+);
+`},
 }
+
+// The actor the server loads states with. It never makes operations.
+const serverActor = "server"
 
 // Sessions not seen for this long are dropped from the client cursors.
 const clientRetention = 90 * 24 * time.Hour
@@ -152,16 +175,187 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 		return "", err
 	}
 	receivedAt := timestamp(s.now())
+	// The operations stored now, by what they change, in order.
+	var registryOps []Op
+	noteOps := map[string][]Op{}
+	var noteOrder []string
 	for _, op := range ops {
-		if _, err := tx.ExecContext(ctx, `
+		res, err := tx.ExecContext(ctx, `
 			INSERT INTO ops (user_id, scope, resource_id, actor, clock, wall_time, payload, received_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (user_id, actor, clock, scope, resource_id) DO NOTHING`,
-			userID, op.Scope, op.ResourceID, op.Actor, op.Clock, op.WallTime, string(op.Payload), receivedAt); err != nil {
+			userID, op.Scope, op.ResourceID, op.Actor, op.Clock, op.WallTime, string(op.Payload), receivedAt)
+		if err != nil {
 			return "", fmt.Errorf("store op: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			continue // stored before
+		}
+		if op.Scope == ScopeRegistry {
+			registryOps = append(registryOps, op)
+		} else {
+			if _, ok := noteOps[op.ResourceID]; !ok {
+				noteOrder = append(noteOrder, op.ResourceID)
+			}
+			noteOps[op.ResourceID] = append(noteOps[op.ResourceID], op)
+		}
+	}
+	if len(registryOps) > 0 {
+		if err := applyToRegistry(ctx, tx, userID, registryOps); err != nil {
+			return "", err
+		}
+	}
+	for _, noteID := range noteOrder {
+		if err := applyToNote(ctx, tx, userID, noteID, noteOps[noteID]); err != nil {
+			return "", err
 		}
 	}
 	return generation, tx.Commit()
+}
+
+func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) error {
+	r := registry.New(serverActor)
+	var stored string
+	switch err := tx.QueryRowContext(ctx, `SELECT state FROM registry_states WHERE user_id = ?`, userID).Scan(&stored); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("load registry: %w", err)
+	default:
+		var state registry.State
+		if err := json.Unmarshal([]byte(stored), &state); err != nil {
+			return fmt.Errorf("read registry: %w", err)
+		}
+		if r, err = registry.LoadState(serverActor, state); err != nil {
+			return fmt.Errorf("read registry: %w", err)
+		}
+	}
+	for _, op := range ops {
+		var payload registry.Operation
+		if err := json.Unmarshal(op.Payload, &payload); err != nil {
+			return fmt.Errorf("registry op: %w", err)
+		}
+		r.Apply(payload)
+	}
+	state, err := json.Marshal(r.ExportState())
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO registry_states (user_id, state) VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET state = excluded.state`, userID, string(state)); err != nil {
+		return fmt.Errorf("save registry: %w", err)
+	}
+	return nil
+}
+
+func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, ops []Op) error {
+	doc := rga.NewDocument(serverActor)
+	var stored string
+	switch err := tx.QueryRowContext(ctx, `SELECT state FROM note_states WHERE user_id = ? AND note_id = ?`, userID, noteID).Scan(&stored); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("load note %s: %w", noteID, err)
+	default:
+		var state rga.State
+		if err := json.Unmarshal([]byte(stored), &state); err != nil {
+			return fmt.Errorf("read note %s: %w", noteID, err)
+		}
+		if doc, err = rga.LoadState(serverActor, state); err != nil {
+			return fmt.Errorf("read note %s: %w", noteID, err)
+		}
+	}
+	for _, op := range ops {
+		var payload rga.Operation
+		if err := json.Unmarshal(op.Payload, &payload); err != nil {
+			return fmt.Errorf("note op: %w", err)
+		}
+		doc.ApplyRemote(payload)
+	}
+	state, err := json.Marshal(doc.ExportState())
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO note_states (user_id, note_id, state) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, note_id) DO UPDATE SET state = excluded.state`, userID, noteID, string(state)); err != nil {
+		return fmt.Errorf("save note %s: %w", noteID, err)
+	}
+	return nil
+}
+
+// NoteState is the saved state of one note (rga-spec §4).
+type NoteState struct {
+	NoteID string
+	State  json.RawMessage
+}
+
+// Snapshot is a page of a user's states for a new device.
+type Snapshot struct {
+	Generation string
+	// Latest is the server sequence the states include every operation up
+	// to. A device pulls from there.
+	Latest int64
+	// Registry is the registry's state, on the first page only; nil when
+	// the user has none yet.
+	Registry json.RawMessage
+	Notes    []NoteState
+	// Next is the note to ask the next page after, "" on the last page.
+	Next string
+}
+
+// Bootstrap returns the registry's state and the states of up to limit
+// notes after the note `after` ("" for the first page), in note id order.
+// The states of a page include at least every operation up to the first
+// page's Latest; applying an operation again changes nothing, so a device
+// that pulls from there misses nothing and loses nothing.
+func (s *Store) Bootstrap(ctx context.Context, subject, after string, limit int) (Snapshot, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	userID, generation, err := s.user(ctx, tx, subject)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	snap := Snapshot{Generation: generation}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(server_seq), 0) FROM ops WHERE user_id = ?`, userID).Scan(&snap.Latest); err != nil {
+		return Snapshot{}, fmt.Errorf("latest sequence: %w", err)
+	}
+	if after == "" {
+		var state string
+		switch err := tx.QueryRowContext(ctx, `SELECT state FROM registry_states WHERE user_id = ?`, userID).Scan(&state); {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return Snapshot{}, fmt.Errorf("load registry: %w", err)
+		default:
+			snap.Registry = json.RawMessage(state)
+		}
+	}
+	// One more than a page tells whether another page follows.
+	rows, err := tx.QueryContext(ctx, `
+		SELECT note_id, state FROM note_states WHERE user_id = ? AND note_id > ? ORDER BY note_id LIMIT ?`, userID, after, limit+1)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("load notes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n NoteState
+		var state string
+		if err := rows.Scan(&n.NoteID, &state); err != nil {
+			return Snapshot{}, err
+		}
+		n.State = json.RawMessage(state)
+		snap.Notes = append(snap.Notes, n)
+	}
+	if err := rows.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	if len(snap.Notes) > limit {
+		snap.Notes = snap.Notes[:limit]
+		snap.Next = snap.Notes[limit-1].NoteID
+	}
+	return snap, nil
 }
 
 // Page is a part of a user's log.

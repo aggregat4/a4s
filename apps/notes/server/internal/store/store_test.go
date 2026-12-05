@@ -2,8 +2,12 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/aggregat4/a4s/apps/notes/server/internal/rga"
 )
 
 func TestOldClientCursorsAreDropped(t *testing.T) {
@@ -71,5 +75,47 @@ func TestADatabaseIsKeptAcrossRestarts(t *testing.T) {
 	}
 	if len(page.Ops) != 1 || page.Generation != generation {
 		t.Fatalf("after reopening: %+v, generation %q want %q", page, page.Generation, generation)
+	}
+}
+
+func TestABootstrapComesInPagesThatCoverEveryNote(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var ops []Op
+	for i, id := range []string{"n1", "n2", "n3", "n4", "n5"} {
+		op := rga.NewDocument("a").Insert(rga.RootID(), id)
+		payload, _ := json.Marshal(op)
+		ops = append(ops, Op{Scope: ScopeNote, ResourceID: id, Actor: "a" + id, Clock: int64(i + 1), WallTime: "w", Payload: payload})
+	}
+	if _, err := s.Push(ctx, "ann", ops); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	after := ""
+	for pages := 0; ; pages++ {
+		snap, err := s.Bootstrap(ctx, "ann", after, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pages == 0 && snap.Latest != 5 {
+			t.Errorf("latest = %d", snap.Latest)
+		}
+		for _, n := range snap.Notes {
+			seen = append(seen, n.NoteID)
+		}
+		if snap.Next == "" {
+			if pages != 2 {
+				t.Errorf("%d pages, want 3", pages+1)
+			}
+			break
+		}
+		after = snap.Next
+	}
+	if fmt.Sprint(seen) != "[n1 n2 n3 n4 n5]" {
+		t.Fatalf("notes = %v", seen)
 	}
 }

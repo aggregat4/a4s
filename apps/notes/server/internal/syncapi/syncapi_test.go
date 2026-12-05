@@ -252,3 +252,65 @@ func TestACursorFromAnotherGenerationOrPastTheEndIsRefused(t *testing.T) {
 		t.Errorf("same generation = %d %+v", status, ok)
 	}
 }
+
+func (s server) bootstrap(user, query string) BootstrapResponse {
+	s.t.Helper()
+	var b BootstrapResponse
+	if status := s.do(user, http.MethodGet, "/sync/bootstrap"+query, nil, &b); status != http.StatusOK {
+		s.t.Fatalf("bootstrap: %d", status)
+	}
+	return b
+}
+
+func TestABootstrapHasEveryStoredOperationApplied(t *testing.T) {
+	s := newServer(t)
+	if b := s.bootstrap("ann", ""); b.Registry != nil || len(b.Notes) != 0 || b.Latest != 0 || b.Next != "" {
+		t.Fatalf("empty account: %+v", b)
+	}
+
+	ops := newNote(t, "actorA", "Hello")
+	s.push("ann", ops...)
+	// A second session adds to the note, and pushes the first one's ops again.
+	var first rga.Operation
+	if err := json.Unmarshal(ops[1].Payload, &first); err != nil {
+		t.Fatal(err)
+	}
+	doc := rga.NewDocument("actorB")
+	doc.ApplyRemote(first)
+	more := doc.Insert(rga.ElementID{ActorID: "actorA", Sequence: 5}, " world")
+	s.push("ann", ops[1], envelope(t, "note", noteID, more, "actorB", more.Lamport))
+
+	b := s.bootstrap("ann", "")
+	if b.Latest != s.pull("ann", 0).Latest || b.Generation == "" {
+		t.Fatalf("latest %d, generation %q", b.Latest, b.Generation)
+	}
+	var reg registry.State
+	if err := json.Unmarshal(b.Registry, &reg); err != nil {
+		t.Fatal(err)
+	}
+	if n := reg.Notes[noteID]; n == nil || n.Metadata == nil || n.Metadata.Device != "desktop" {
+		t.Fatalf("registry = %s", b.Registry)
+	}
+	if len(b.Notes) != 1 || b.Notes[0].NoteID != noteID {
+		t.Fatalf("notes = %+v", b.Notes)
+	}
+	var state rga.State
+	if err := json.Unmarshal(b.Notes[0].State, &state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := rga.LoadState("reader", state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.VisibleText(); got != "Hello world" {
+		t.Fatalf("text = %q", got)
+	}
+}
+
+func TestABootstrapOfAnotherGenerationIsRefused(t *testing.T) {
+	s := newServer(t)
+	var e ErrorResponse
+	if status := s.do("ann", http.MethodGet, "/sync/bootstrap?after="+noteID+"&generation=older", nil, &e); status != http.StatusConflict || e.Code != CodeGenerationMismatch {
+		t.Fatalf("bootstrap = %d %+v", status, e)
+	}
+}
