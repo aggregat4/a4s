@@ -4,7 +4,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { card, editor, newNote, openApp } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");

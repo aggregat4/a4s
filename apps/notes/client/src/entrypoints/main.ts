@@ -1,11 +1,13 @@
 /**
- * Starts the Notes app: opens the database, reads the note rows, and shows
- * the app. Each page load is one session with an actor id of its own.
+ * Starts the Notes app: opens the database, reads the note rows, shows the
+ * app and starts syncing. Each page load is one session with an actor id of
+ * its own.
  */
 
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
 import { Session } from "../app/session.js";
+import { SyncEngine } from "../app/sync.js";
 import { TabChannel } from "../app/tab-channel.js";
 import { guessDevice } from "../domain/capture.js";
 import { NoteStore } from "../storage/note-store.js";
@@ -16,12 +18,24 @@ async function start(): Promise<void> {
   const store = await NoteStore.open();
   const channel = new TabChannel();
   const model = new NotesModel(store);
+  const app = document.createElement("a4-notes-app") as NotesAppElement;
   const session = new Session(store, {
     onSaved: (rows) => {
-      // This tab's lists first, then the other tabs.
+      // This tab's lists first, then the other tabs and the server.
       model.apply(rows);
       channel.announce(rows.map((r) => r.noteId));
+      sync.localSaved();
     },
+  });
+  // This session's actor id names its pull cursor on the server (§5.1).
+  const sync = new SyncEngine({
+    store,
+    clientId: session.actorId,
+    onRemote: (rows) => {
+      void app.synced(rows);
+      channel.announce(rows.map((r) => r.noteId));
+    },
+    onStatus: (status) => app.syncStatus(status),
   });
   await store.rederiveStale();
   await model.load();
@@ -42,7 +56,6 @@ async function start(): Promise<void> {
     needsHomeScreenHint({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone }) &&
     (await store.meta<boolean>(HINT_DISMISSED)) !== true;
 
-  const app = document.createElement("a4-notes-app") as NotesAppElement;
   app.setup({
     session,
     model,
@@ -52,6 +65,7 @@ async function start(): Promise<void> {
   });
   channel.onSaved((noteIds) => void app.othersSaved(noteIds));
   document.body.replaceChildren(app);
+  sync.start();
 
   // The app shell for offline use (notes-spec §5.6).
   if ("serviceWorker" in navigator) {

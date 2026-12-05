@@ -22,6 +22,7 @@ const OUTBOX = "outbox";
 const META = "meta";
 
 const REGISTRY_KEY = "registry";
+const SYNC_CURSOR = "syncCursor";
 const OUTBOX_KEY_INDEX = "key";
 
 /** The materialized view of one note that lists, search and the tag tree read. */
@@ -37,7 +38,11 @@ export type NoteRow = {
   noteDate: string | null;
   filed: boolean;
   trashed: boolean;
-  /** The latest wall time among the note's text operations, or its creation time. */
+  /**
+   * When the text last changed: the latest wall time among the note's text
+   * operations, each no later than the server received it, or the note's
+   * creation time while it has no text operations (notes-spec §4.6).
+   */
   modifiedAt: string;
   /** Grows with every saved change to the row. */
   revision: number;
@@ -48,6 +53,15 @@ export type NoteRow = {
 export type OutboxEntry =
   | { scope: "note"; resourceId: string; actor: string; clock: number; wallTime: string; payload: Operation }
   | { scope: "registry"; resourceId: "registry"; actor: string; clock: number; wallTime: string; payload: RegistryOperation };
+
+/** An operation pulled from the server, with what the server added to it. */
+export type RemoteEntry = OutboxEntry & { serverSeq: number; receivedAt: string };
+
+/** How far this database has pulled, in which server generation (notes-spec §5.1). */
+export type SyncCursor = { generation: string; serverSeq: number };
+
+/** A note's state in a server snapshot (notes-spec §5.2). */
+export type SnapshotNote = { noteId: string; state: RgaState; modifiedAt: string };
 
 export type LocalChange = {
   /** The session's actor id. */
@@ -91,7 +105,7 @@ function addToOutbox(store: IDBObjectStore, entry: OutboxEntry): void {
   };
 }
 
-function emptyRow(noteId: string, wallTime: string): NoteRow {
+function emptyRow(noteId: string): NoteRow {
   return {
     noteId,
     text: "",
@@ -102,14 +116,113 @@ function emptyRow(noteId: string, wallTime: string): NoteRow {
     noteDate: null,
     filed: false,
     trashed: false,
-    modifiedAt: wallTime,
+    modifiedAt: "",
     revision: 0,
     derivationVersion: DERIVATION_VERSION,
   };
 }
 
+/** The later of two times; "" counts as earlier than any time. */
 function laterTime(a: string, b: string): string {
+  if (a === "") return b;
+  if (b === "") return a;
   return Date.parse(b) > Date.parse(a) ? b : a;
+}
+
+/**
+ * When a pulled operation counts as made: its wall time, but no later than
+ * when the server received it (notes-spec §4.6).
+ */
+function clampedTime(e: RemoteEntry): string {
+  return Date.parse(e.receivedAt) < Date.parse(e.wallTime) ? e.receivedAt : e.wallTime;
+}
+
+/**
+ * Runs one readwrite transaction that changes note states, the registry
+ * and the rows derived from them. Rows are written, each with a new
+ * revision, by finish().
+ */
+class Changes {
+  private readonly rows = new Map<string, NoteRow>();
+  private readonly hadText = new Map<string, boolean>();
+
+  constructor(readonly tx: IDBTransaction) {}
+
+  async row(noteId: string): Promise<NoteRow> {
+    let r = this.rows.get(noteId);
+    if (!r) {
+      r = (await request(this.tx.objectStore(NOTES).get(noteId) as IDBRequest<NoteRow | undefined>)) ?? emptyRow(noteId);
+      this.rows.set(noteId, r);
+    }
+    return r;
+  }
+
+  /** The stored text of a note, or an empty document. */
+  async document(noteId: string): Promise<RgaDocument> {
+    const stored = await request(this.tx.objectStore(CRDT).get(noteId) as IDBRequest<RgaState | undefined>);
+    if (!this.hadText.has(noteId)) this.hadText.set(noteId, stored !== undefined);
+    return stored ? RgaDocument.loadState("", stored) : new RgaDocument("");
+  }
+
+  /**
+   * Saves a note's text and re-derives its row. `editedAt` is when the
+   * operations that changed it were made; the row's modified time is the
+   * latest such time, and its creation time only while it has no text.
+   */
+  async saveText(noteId: string, doc: RgaDocument, editedAt: string): Promise<NoteRow> {
+    this.tx.objectStore(CRDT).put(doc.exportState(), noteId);
+    const r = await this.row(noteId);
+    r.text = doc.visibleText();
+    Object.assign(r, derive(r.text), { derivationVersion: DERIVATION_VERSION });
+    // "" is an unknown time, as for a snapshot from an older server.
+    r.modifiedAt = this.hadText.get(noteId) || editedAt === "" ? laterTime(r.modifiedAt, editedAt) : editedAt;
+    this.hadText.set(noteId, true);
+    return r;
+  }
+
+  async registry(actorId: string): Promise<Registry> {
+    const stored = await request(this.tx.objectStore(REGISTRY).get(REGISTRY_KEY) as IDBRequest<RegistryState | undefined>);
+    return stored ? Registry.loadState(actorId, stored) : new Registry(actorId);
+  }
+
+  /** Saves the registry and copies its values to the rows of the given notes. */
+  async saveRegistry(registry: Registry, noteIds: Iterable<string>): Promise<void> {
+    this.tx.objectStore(REGISTRY).put(registry.exportState(), REGISTRY_KEY);
+    for (const noteId of new Set(noteIds)) {
+      const r = await this.row(noteId);
+      const entry = registry.note(noteId);
+      r.metadata = entry?.metadata ?? null;
+      r.noteDate = entry?.noteDate.value ?? null;
+      r.filed = entry?.filed.value ?? false;
+      r.trashed = entry?.trashed.value ?? false;
+      if (r.metadata && r.modifiedAt === "") r.modifiedAt = r.metadata.createdAt;
+    }
+  }
+
+  /** Writes every changed row with a new revision and returns them. */
+  finish(): NoteRow[] {
+    for (const r of this.rows.values()) {
+      r.revision++;
+      this.tx.objectStore(NOTES).put(r);
+    }
+    return [...this.rows.values()];
+  }
+}
+
+/** Runs `work` in a readwrite transaction and resolves once it has committed. */
+async function inTransaction<T>(db: IDBDatabase, stores: string[], work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  const tx = db.transaction(stores, "readwrite");
+  const committed = done(tx);
+  let result: T;
+  try {
+    result = await work(tx);
+  } catch (err) {
+    tx.abort();
+    await committed.catch(() => undefined);
+    throw err;
+  }
+  await committed;
+  return result;
 }
 
 export class NoteStore {
@@ -160,65 +273,118 @@ export class NoteStore {
    * registry operations it made.
    */
   async saveLocal(change: LocalChange): Promise<{ rows: NoteRow[]; registryOps: RegistryOperation[] }> {
-    const tx = this.db.transaction([NOTES, CRDT, REGISTRY, OUTBOX], "readwrite");
-    const committed = done(tx);
-    const rows = new Map<string, NoteRow>();
-    const row = async (noteId: string): Promise<NoteRow> => {
-      let r = rows.get(noteId);
-      if (!r) {
-        r = (await request(tx.objectStore(NOTES).get(noteId) as IDBRequest<NoteRow | undefined>)) ?? emptyRow(noteId, change.wallTime);
-        rows.set(noteId, r);
-      }
-      return r;
-    };
-    const outbox = tx.objectStore(OUTBOX);
-    const registryOps: RegistryOperation[] = [];
-    try {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX], async (tx) => {
+      const changes = new Changes(tx);
+      const outbox = tx.objectStore(OUTBOX);
       for (const { noteId, ops } of change.notes ?? []) {
         if (ops.length === 0) continue;
-        const stored = (await request(tx.objectStore(CRDT).get(noteId) as IDBRequest<RgaState | undefined>)) ?? undefined;
-        const doc = stored ? RgaDocument.loadState("", stored) : new RgaDocument("");
+        const doc = await changes.document(noteId);
         for (const op of ops) {
           doc.applyRemote(op);
           addToOutbox(outbox, { scope: "note", resourceId: noteId, actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
         }
-        tx.objectStore(CRDT).put(doc.exportState(), noteId);
-        const r = await row(noteId);
-        r.text = doc.visibleText();
-        Object.assign(r, derive(r.text), { derivationVersion: DERIVATION_VERSION });
-        r.modifiedAt = laterTime(r.modifiedAt, change.wallTime);
+        await changes.saveText(noteId, doc, change.wallTime);
       }
+      const registryOps: RegistryOperation[] = [];
       if ((change.registry ?? []).length > 0) {
-        const stored = await request(tx.objectStore(REGISTRY).get(REGISTRY_KEY) as IDBRequest<RegistryState | undefined>);
-        const registry = stored ? Registry.loadState(change.actorId, stored) : new Registry(change.actorId);
+        const registry = await changes.registry(change.actorId);
         for (const intent of change.registry ?? []) {
           const op = registry.local(intent);
           registryOps.push(op);
           addToOutbox(outbox, { scope: "registry", resourceId: "registry", actor: op.actorId, clock: op.lamport, wallTime: change.wallTime, payload: op });
         }
-        tx.objectStore(REGISTRY).put(registry.exportState(), REGISTRY_KEY);
-        for (const noteId of new Set(registryOps.map((op) => op.noteId))) {
-          const r = await row(noteId);
-          const entry = registry.note(noteId);
-          const created = r.metadata === null && entry !== undefined;
-          r.metadata = entry?.metadata ?? null;
-          r.noteDate = entry?.noteDate.value ?? null;
-          r.filed = entry?.filed.value ?? false;
-          r.trashed = entry?.trashed.value ?? false;
-          if (created && r.revision === 0) r.modifiedAt = entry.metadata!.createdAt;
+        await changes.saveRegistry(registry, registryOps.map((op) => op.noteId));
+      }
+      return { rows: changes.finish(), registryOps };
+    });
+  }
+
+  /**
+   * Saves a page of pulled operations and the cursor after it in one
+   * transaction (notes-spec §5.3), and returns the changed rows. Operations
+   * applied before change nothing; the cursor never moves back.
+   */
+  async applyRemote(entries: readonly RemoteEntry[], cursor: SyncCursor): Promise<NoteRow[]> {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, META], async (tx) => {
+      const changes = new Changes(tx);
+      const byNote = new Map<string, RemoteEntry[]>();
+      const registryEntries: RemoteEntry[] = [];
+      for (const e of entries) {
+        if (e.scope === "registry") registryEntries.push(e);
+        else byNote.set(e.resourceId, [...(byNote.get(e.resourceId) ?? []), e]);
+      }
+      for (const [noteId, noteEntries] of byNote) {
+        const doc = await changes.document(noteId);
+        let editedAt = "";
+        for (const e of noteEntries) {
+          doc.applyRemote(e.payload as Operation);
+          editedAt = laterTime(editedAt, clampedTime(e));
+        }
+        const r = await changes.saveText(noteId, doc, editedAt);
+        // This device's own operations come back clamped: a clock that ran
+        // ahead no longer keeps the note on top of the list.
+        for (const e of noteEntries) {
+          if (Date.parse(r.modifiedAt) === Date.parse(e.wallTime) && clampedTime(e) !== e.wallTime) r.modifiedAt = editedAt;
         }
       }
-      for (const r of rows.values()) {
-        r.revision++;
-        tx.objectStore(NOTES).put(r);
+      if (registryEntries.length > 0) {
+        const registry = await changes.registry("");
+        for (const e of registryEntries) registry.apply(e.payload as RegistryOperation);
+        await changes.saveRegistry(registry, registryEntries.map((e) => (e.payload as RegistryOperation).noteId));
       }
-    } catch (err) {
-      tx.abort();
-      await committed.catch(() => undefined);
-      throw err;
-    }
-    await committed;
-    return { rows: [...rows.values()], registryOps };
+      const meta = tx.objectStore(META);
+      const stored = await request(meta.get(SYNC_CURSOR) as IDBRequest<SyncCursor | undefined>);
+      if (!stored || stored.generation !== cursor.generation || stored.serverSeq < cursor.serverSeq) meta.put(cursor, SYNC_CURSOR);
+      return changes.finish();
+    });
+  }
+
+  /**
+   * Merges a page of a server snapshot into this database (notes-spec §5.2):
+   * local notes and edits stay, and what the server has is added to them.
+   */
+  async applySnapshot(page: { registry?: RegistryState; notes: readonly SnapshotNote[] }): Promise<NoteRow[]> {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY], async (tx) => {
+      const changes = new Changes(tx);
+      for (const n of page.notes) {
+        const doc = await changes.document(n.noteId);
+        doc.mergeState(n.state);
+        await changes.saveText(n.noteId, doc, n.modifiedAt);
+      }
+      if (page.registry) {
+        const registry = await changes.registry("");
+        registry.mergeState(page.registry);
+        await changes.saveRegistry(registry, Object.keys(page.registry.notes));
+      }
+      return changes.finish();
+    });
+  }
+
+  /** The database's sync cursor, or undefined before its first bootstrap. */
+  syncCursor(): Promise<SyncCursor | undefined> {
+    return this.meta<SyncCursor>(SYNC_CURSOR);
+  }
+
+  setSyncCursor(cursor: SyncCursor): Promise<void> {
+    return this.setMeta(SYNC_CURSOR, cursor);
+  }
+
+  /** The oldest outbox entries, at most `limit`, with their keys. */
+  async outboxPage(limit: number): Promise<{ keys: IDBValidKey[]; entries: OutboxEntry[] }> {
+    const store = this.db.transaction(OUTBOX).objectStore(OUTBOX);
+    const [keys, entries] = await Promise.all([request(store.getAllKeys(null, limit)), request(store.getAll(null, limit) as IDBRequest<OutboxEntry[]>)]);
+    return { keys, entries };
+  }
+
+  /** Removes pushed entries, once the server has stored them. */
+  async removeFromOutbox(keys: readonly IDBValidKey[]): Promise<void> {
+    const tx = this.db.transaction(OUTBOX, "readwrite");
+    for (const k of keys) tx.objectStore(OUTBOX).delete(k);
+    await done(tx);
+  }
+
+  async outboxCount(): Promise<number> {
+    return request(this.db.transaction(OUTBOX).objectStore(OUTBOX).count());
   }
 
   /** Operations waiting to be pushed, in the order they were saved. */

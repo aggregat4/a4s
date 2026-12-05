@@ -3,7 +3,7 @@
  * persistent storage and the Home Screen hint on iOS and iPadOS.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { card, newNote, openApp, storedMeta } from "./helpers";
 
 test("the manifest makes the app installable", async ({ page }) => {

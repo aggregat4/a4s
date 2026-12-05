@@ -38,3 +38,8 @@ Release notes for a tag are taken from the matching version section, so the
   from, and links and embeds, before anything is saved. Folders can be left
   out and each field used, kept as text or dropped. Importing again skips
   the notes imported already and lists those changed in Obsidian since.
+- Notes sync between devices through the server. Each device keeps working
+  without a connection and sends its changes once it is back, and edits
+  made to one note on several devices at once all end up in it. A device's
+  first sync keeps the notes it already has and adds the account's notes. A
+  line at the top says when changes are not synced yet and why.

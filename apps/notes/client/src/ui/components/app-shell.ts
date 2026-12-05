@@ -1,6 +1,7 @@
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
+import type { SyncStatus } from "../../app/sync.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
 import { captureMetadata } from "../../domain/capture.js";
@@ -14,6 +15,25 @@ import type { NotePaneElement } from "./note-pane.js";
 
 type Scope = "all" | "inbox";
 type OrderChoice = "auto" | Order;
+
+/** What the sync status line says; nothing while sync is fine. */
+function syncMessage({ state, pending }: SyncStatus): TemplateResult | typeof nothing {
+  const waiting = pending === 0 ? "" : pending === 1 ? " 1 change waits to sync." : ` ${pending} changes wait to sync.`;
+  switch (state) {
+    case "synced":
+      return nothing;
+    case "offline":
+      return html`Offline. Changes are saved on this device.${waiting}`;
+    case "unreachable":
+      return html`Can't reach the server. Changes are saved on this device.${waiting}`;
+    case "signedOut":
+      return html`<a href="/auth/login">Sign in to sync</a>. Changes are saved on this device.${waiting}`;
+    case "otherAccount":
+      return html`This device holds the notes of another account than the one signed in, so nothing is synced.`;
+    case "restored":
+      return html`The server was restored from a backup. Sync is paused.${waiting}`;
+  }
+}
 
 /** The list shows this many notes, and more on request, so typing stays fast. */
 const PAGE = 200;
@@ -43,6 +63,7 @@ export class NotesAppElement extends HTMLElement {
   private shown: string[] = [];
   private renderQueued = false;
   private homeScreenHint = false;
+  private sync: SyncStatus = { state: "synced", pending: 0 };
 
   setup(app: AppSetup): void {
     this.app = app;
@@ -73,6 +94,18 @@ export class NotesAppElement extends HTMLElement {
     });
     window.addEventListener("pagehide", () => void this.pane.flush());
     window.addEventListener("focus", () => void this.catchUp());
+  }
+
+  /** Shows where sync stands (notes-spec §5.6). */
+  syncStatus(status: SyncStatus): void {
+    this.sync = status;
+    this.queueRender();
+  }
+
+  /** A sync saved these rows, pulled from the server. */
+  async synced(rows: NoteRow[]): Promise<void> {
+    this.app.model.apply(rows);
+    if (this.pane.noteId && rows.some((r) => r.noteId === this.pane.noteId)) await this.pane.refresh();
   }
 
   /** Another tab saved these notes. */
@@ -251,6 +284,7 @@ export class NotesAppElement extends HTMLElement {
               <button type="button" @click=${() => this.dismissHomeScreenHint()}>Dismiss</button>
             </aside>`
           : nothing}
+        <p class="sync-status" role="status">${syncMessage(this.sync)}</p>
         <main class="panes" data-view=${this.view}>
           <nav class="sidebar" aria-label="Notes">
             <h1 class="wordmark"><span>Notes</span></h1>

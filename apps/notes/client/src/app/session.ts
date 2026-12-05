@@ -75,7 +75,11 @@ export class Session {
     this.nextSequences.set(noteId, Math.max(next, this.nextSequences.get(noteId) ?? 1));
   }
 
-  /** Creates a note with its capture metadata and text in one save. */
+  /**
+   * Creates a note with its capture metadata and text in one save, as an
+   * import does. The text counts as written when the note was created, so
+   * the note shows no later edit.
+   */
   async createNote(metadata: Metadata, text: string): Promise<NoteRow> {
     const noteId = newNoteId(this.now().getTime());
     const doc = new RgaDocument(this.actorId);
@@ -84,7 +88,7 @@ export class Session {
       actorId: this.actorId,
       notes: [{ noteId, ops }],
       registry: [{ type: "createNote", noteId, metadata }],
-      wallTime: this.wallTime(),
+      wallTime: metadata.createdAt,
     });
     this.rememberSequence(noteId, doc.nextSequenceNumber());
     this.onSaved(rows);

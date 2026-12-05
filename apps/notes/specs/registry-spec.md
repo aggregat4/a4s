@@ -91,7 +91,10 @@ Go — package `registry`: `New(actorID)`, `Create`, `SetNoteDate`,
 `Purged`, `Lamport`, `ExportState`, `LoadState(actorID, State)`, and
 `Operation.Validate` for checking an op's shape.
 
-TypeScript — module `client/src/crdt/registry.ts` with the same operations.
+TypeScript — module `client/src/crdt/registry.ts` with the same operations. It also has
+`mergeState(state)`, which merges a saved state as if the operations that
+made it had been applied, for taking in a server snapshot (notes-spec
+§5.2); Go gets it with restore recovery (notes-spec §5.8).
 
 ## 5. Shared fixtures (`registry-fixtures/*.json`)
 

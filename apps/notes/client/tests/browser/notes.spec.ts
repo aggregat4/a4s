@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { card, editor, newNote, openApp, typeAtEnd } from "./helpers";
 
 test("a new note opens in the note pane, and one without tags goes to the Inbox", async ({ page }) => {
@@ -7,7 +7,7 @@ test("a new note opens in the note pane, and one without tags goes to the Inbox"
   await expect(editor(page)).toBeFocused();
   await expect(page.locator(".note-meta")).toContainText("Without tags it goes to the Inbox");
   await page.keyboard.type("Call the plumber");
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
   await expect(card(page, "Call the plumber")).toHaveAttribute("aria-current", "true");
   await newNote(page, "Garden plans\nTomatoes by the wall #house/garden");
 

@@ -2,6 +2,7 @@ import { html, nothing, render } from "lit";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { OpenNote, SaveStatus, Session } from "../../app/session.js";
 import type { Metadata } from "../../crdt/registry.js";
+import type { NoteRow } from "../../storage/note-store.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
 import { NoteEditor } from "../editor/note-editor.js";
 import { contextLabel, dateTimeLabel } from "../format.js";
@@ -10,6 +11,14 @@ import { contextLabel, dateTimeLabel } from "../format.js";
 const LARGE_NOTE_BYTES = 256 * 1024;
 /** How long to wait before saving again after a save failed. */
 const RETRY_MS = 3000;
+
+/**
+ * Whether a note was changed after it was written: its first save comes a
+ * moment after its creation time, which is not an edit worth showing.
+ */
+function edited(row: NoteRow): boolean {
+  return row.metadata !== null && Date.parse(row.modifiedAt) - Date.parse(row.metadata.createdAt) >= 60_000;
+}
 
 const STATUS: Record<SaveStatus, string> = {
   saved: "Saved",
@@ -236,7 +245,7 @@ export class NotePaneElement extends HTMLElement {
             ${meta
               ? html`<dl class="note-meta">
                   <div><dt>Created</dt><dd>${dateTimeLabel(meta.createdAt)}</dd></div>
-                  ${row!.modifiedAt !== meta.createdAt
+                  ${edited(row!)
                     ? html`<div><dt>Edited</dt><dd>${dateTimeLabel(row!.modifiedAt)}</dd></div>`
                     : nothing}
                   <div><dt>Time zone</dt><dd>${meta.timeZone}</dd></div>

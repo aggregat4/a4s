@@ -2,7 +2,7 @@
  * The milestone 1 data safety acceptance tests (notes-spec §14).
  */
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { newNote, card, editor, openApp, typeAtEnd } from "./helpers";
 
 test("an edit the app said was saved is there after closing the page", async ({ context }) => {
@@ -64,8 +64,8 @@ test("two offline tabs keep both edits, also when their messages are lost", asyn
   await editor(b).getByText("line two").click();
   await b.keyboard.press("End");
   await b.keyboard.type(" (B)");
-  await expect(a.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  await expect(b.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(a.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(b.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
 
   // Without messages, a tab does not know yet what the other saved.
   await expect(editor(a)).not.toContainText("(B)");

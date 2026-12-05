@@ -96,3 +96,64 @@ for (let seed = 0; seed < 20; seed++) {
     for (const s of states) assert.equal(s, states[0]);
   });
 }
+
+for (let seed = 0; seed < 20; seed++) {
+  test(`registry property: merging saved states equals applying every operation (seed ${seed})`, () => {
+    const rnd = seededRandom(seed + 500);
+    const int = (n: number) => Math.floor(rnd() * n);
+    const writers = [new Registry("w1"), new Registry("w2")];
+    const log: RegistryOperation[] = [];
+    for (let k = 0; k < 80; k++) {
+      const w = writers[int(2)];
+      for (const op of log) if (rnd() < 0.2) w.apply(op);
+      const noteId = `n${int(5)}`;
+      switch (int(4)) {
+        case 0:
+          log.push(w.local({ type: "createNote", noteId, metadata: { createdAt: String(int(3)), timeZone: "UTC", device: "d", source: "typed", context: "all" } }));
+          break;
+        case 1:
+          log.push(w.local({ type: "setNoteDate", noteId, date: rnd() < 0.3 ? null : `2026-0${1 + int(9)}` }));
+          break;
+        case 2:
+          log.push(w.local({ type: "setFiled", noteId, filed: int(2) === 0 }));
+          break;
+        default:
+          log.push(w.local({ type: "setTrashed", noteId, trashed: int(2) === 0 }));
+      }
+    }
+    const all = new Registry("all");
+    for (const op of log) all.apply(op);
+    // Two replicas with overlapping parts of the log, merged both ways.
+    const a = new Registry("a");
+    const b = new Registry("b");
+    for (const op of log) {
+      const r = rnd();
+      if (r < 0.6) a.apply(op);
+      if (r > 0.4) b.apply(op);
+    }
+    const bState = b.exportState();
+    b.mergeState(a.exportState());
+    a.mergeState(bState);
+    a.mergeState(bState);
+    const expected = JSON.stringify(all.exportState());
+    assert.equal(JSON.stringify(a.exportState()), expected);
+    assert.equal(JSON.stringify(b.exportState()), expected);
+  });
+}
+
+test("a merged purge removes the note, unless the note was restored after it", () => {
+  const metadata: Metadata = { createdAt: "2026-11-25T09:14:03+01:00", timeZone: "UTC", device: "desktop", source: "typed", context: "all" };
+  const a = new Registry("a");
+  a.local({ type: "createNote", noteId: "n1", metadata });
+  const b = Registry.loadState("b", a.exportState());
+  b.local({ type: "purgeNote", noteId: "n1" });
+  a.mergeState(b.exportState());
+  assert.equal(a.note("n1"), undefined);
+  assert.equal(a.isPurged("n1"), true);
+
+  const c = Registry.loadState("c", b.exportState());
+  c.local({ type: "restoreNote", noteId: "n1", purgedAtServerSeq: 1, metadata, state: { format: 1, lamport: 0, actors: [], runs: [], deletedIds: [], pending: [] } });
+  a.mergeState(c.exportState());
+  assert.equal(a.isPurged("n1"), false);
+  assert.equal(a.note("n1")!.trashed.value, true);
+});

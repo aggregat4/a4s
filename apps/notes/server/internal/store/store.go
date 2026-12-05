@@ -87,6 +87,10 @@ CREATE TABLE note_states (
 	PRIMARY KEY (user_id, note_id)
 );
 `},
+	{SequenceId: 3, Sql: `
+-- When the note's text last changed (notes-spec §4.6), for new devices.
+ALTER TABLE note_states ADD COLUMN modified_at TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // The actor the server loads states with. It never makes operations.
@@ -174,7 +178,8 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 	if err != nil {
 		return "", err
 	}
-	receivedAt := timestamp(s.now())
+	now := s.now()
+	receivedAt := timestamp(now)
 	// The operations stored now, by what they change, in order.
 	var registryOps []Op
 	noteOps := map[string][]Op{}
@@ -206,7 +211,7 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 		}
 	}
 	for _, noteID := range noteOrder {
-		if err := applyToNote(ctx, tx, userID, noteID, noteOps[noteID]); err != nil {
+		if err := applyToNote(ctx, tx, userID, noteID, noteOps[noteID], now); err != nil {
 			return "", err
 		}
 	}
@@ -248,10 +253,13 @@ func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) er
 	return nil
 }
 
-func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, ops []Op) error {
+// applyToNote applies operations received at receivedAt to a note's state
+// and moves its modified time to the latest of their wall times, each no
+// later than receivedAt (notes-spec §4.6).
+func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, ops []Op, receivedAt time.Time) error {
 	doc := rga.NewDocument(serverActor)
-	var stored string
-	switch err := tx.QueryRowContext(ctx, `SELECT state FROM note_states WHERE user_id = ? AND note_id = ?`, userID, noteID).Scan(&stored); {
+	var stored, modifiedAt string
+	switch err := tx.QueryRowContext(ctx, `SELECT state, modified_at FROM note_states WHERE user_id = ? AND note_id = ?`, userID, noteID).Scan(&stored, &modifiedAt); {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return fmt.Errorf("load note %s: %w", noteID, err)
@@ -270,14 +278,22 @@ func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, o
 			return fmt.Errorf("note op: %w", err)
 		}
 		doc.ApplyRemote(payload)
+		wallTime, err := time.Parse(time.RFC3339, op.WallTime)
+		if err != nil || wallTime.After(receivedAt) {
+			wallTime = receivedAt
+		}
+		// Stored times have a fixed width, so they compare as text.
+		if t := timestamp(wallTime); t > modifiedAt {
+			modifiedAt = t
+		}
 	}
 	state, err := json.Marshal(doc.ExportState())
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO note_states (user_id, note_id, state) VALUES (?, ?, ?)
-		ON CONFLICT (user_id, note_id) DO UPDATE SET state = excluded.state`, userID, noteID, string(state)); err != nil {
+		INSERT INTO note_states (user_id, note_id, state, modified_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, note_id) DO UPDATE SET state = excluded.state, modified_at = excluded.modified_at`, userID, noteID, string(state), modifiedAt); err != nil {
 		return fmt.Errorf("save note %s: %w", noteID, err)
 	}
 	return nil
@@ -287,6 +303,9 @@ func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, o
 type NoteState struct {
 	NoteID string
 	State  json.RawMessage
+	// ModifiedAt is when the note's text last changed; zero for a note
+	// stored before the server kept it.
+	ModifiedAt time.Time
 }
 
 // Snapshot is a page of a user's states for a new device.
@@ -334,18 +353,23 @@ func (s *Store) Bootstrap(ctx context.Context, subject, after string, limit int)
 	}
 	// One more than a page tells whether another page follows.
 	rows, err := tx.QueryContext(ctx, `
-		SELECT note_id, state FROM note_states WHERE user_id = ? AND note_id > ? ORDER BY note_id LIMIT ?`, userID, after, limit+1)
+		SELECT note_id, state, modified_at FROM note_states WHERE user_id = ? AND note_id > ? ORDER BY note_id LIMIT ?`, userID, after, limit+1)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load notes: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var n NoteState
-		var state string
-		if err := rows.Scan(&n.NoteID, &state); err != nil {
+		var state, modifiedAt string
+		if err := rows.Scan(&n.NoteID, &state, &modifiedAt); err != nil {
 			return Snapshot{}, err
 		}
 		n.State = json.RawMessage(state)
+		if modifiedAt != "" {
+			if n.ModifiedAt, err = time.Parse(timeLayout, modifiedAt); err != nil {
+				return Snapshot{}, err
+			}
+		}
 		snap.Notes = append(snap.Notes, n)
 	}
 	if err := rows.Err(); err != nil {

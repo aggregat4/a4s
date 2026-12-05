@@ -127,6 +127,18 @@
     min-height: 0;
 }
 
+/* Says where sync stands; empty, and hidden, while it is fine. */
+.sync-status {
+    padding: var(--space-xs) var(--space-md);
+    background-color: var(--color-highlight);
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--font-size-md);
+
+    &:empty {
+        display: none;
+    }
+}
+
 /* Shown in an iOS or iPadOS browser tab (notes-spec §5.7). */
 .home-screen-hint {
     display: flex;

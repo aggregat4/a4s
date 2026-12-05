@@ -82,6 +82,9 @@ type BootstrapResponse struct {
 type NoteState struct {
 	NoteID string          `json:"noteId"`
 	State  json.RawMessage `json:"state"`
+	// ModifiedAt is when the note's text last changed (notes-spec §4.6),
+	// "" when the server does not know.
+	ModifiedAt string `json:"modifiedAt"`
 }
 
 type SessionResponse struct {
@@ -300,7 +303,11 @@ func (a api) bootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := BootstrapResponse{Generation: snap.Generation, Latest: snap.Latest, Registry: snap.Registry, Notes: make([]NoteState, 0, len(snap.Notes)), Next: snap.Next}
 	for _, n := range snap.Notes {
-		resp.Notes = append(resp.Notes, NoteState{NoteID: n.NoteID, State: n.State})
+		note := NoteState{NoteID: n.NoteID, State: n.State}
+		if !n.ModifiedAt.IsZero() {
+			note.ModifiedAt = n.ModifiedAt.Format(time.RFC3339Nano)
+		}
+		resp.Notes = append(resp.Notes, note)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

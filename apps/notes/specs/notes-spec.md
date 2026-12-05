@@ -285,6 +285,10 @@ as its ops. It is not planned.
   `wallTime` is clamped to the server receive time once that is known. A
   client with a wrong clock therefore cannot pin a note to the top of the
   list indefinitely.
+  A note with no text ops yet takes its creation time. An import saves a
+  note's text with the note's creation time as its `wallTime`, so imported
+  notes do not count as edited when they were imported. The server keeps
+  each note's modified time with its snapshot, so a new device gets it too.
 
 ## 5. Sync architecture
 

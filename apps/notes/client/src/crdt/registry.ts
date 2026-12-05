@@ -139,6 +139,35 @@ export class Registry {
     }
   }
 
+  /**
+   * Merges a saved state into this registry, as if the operations that made
+   * it had been applied here: a device takes in a server snapshot this way
+   * (notes-spec §5.2). Throws, changing nothing, on an invalid state.
+   */
+  mergeState(s: RegistryState): void {
+    const other = Registry.loadState(this.actorId, s);
+    for (const [noteId, [lamport, actorId]] of other.purged) this.apply({ type: "purgeNote", noteId, actorId, lamport });
+    for (const [id, n] of other.notes) {
+      const purge = this.purged.get(id);
+      if (purge) {
+        // Only a note restored after the purge outlives it.
+        if (n.metadata === null || compareStamps(n.origin, purge) <= 0) continue;
+        this.purged.delete(id);
+        this.notes.set(id, copyEntry(n));
+        continue;
+      }
+      const e = this.entry(id);
+      if (n.metadata !== null && (e.metadata === null || compareStamps(n.origin, e.origin) < 0)) {
+        e.metadata = structuredClone(n.metadata);
+        e.origin = [...n.origin];
+      }
+      setRegister(e.noteDate, n.noteDate.value, n.noteDate.stamp);
+      setRegister(e.filed, n.filed.value, n.filed.stamp);
+      setRegister(e.trashed, n.trashed.value, n.trashed.stamp);
+    }
+    this.maxLamport = Math.max(this.maxLamport, other.maxLamport);
+  }
+
   /** The state of a created note. */
   note(id: string): NoteEntry | undefined {
     const n = this.notes.get(id);
