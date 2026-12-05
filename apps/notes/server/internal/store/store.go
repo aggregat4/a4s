@@ -91,6 +91,21 @@ CREATE TABLE note_states (
 -- When the note's text last changed (notes-spec §4.6), for new devices.
 ALTER TABLE note_states ADD COLUMN modified_at TEXT NOT NULL DEFAULT '';
 `},
+	{SequenceId: 4, Sql: `
+-- Attachments (notes-spec §11), by the SHA-256 of their bytes. after_seq is
+-- the user's latest server sequence when one arrived, so a simulated
+-- restore loses the attachments that came after its backup.
+CREATE TABLE attachments (
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	hash TEXT NOT NULL,
+	media_type TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	data BLOB NOT NULL,
+	after_seq INTEGER NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY (user_id, hash)
+);
+`},
 }
 
 // The actor the server loads states with. It never makes operations.

@@ -101,9 +101,10 @@ func (s *Store) Recover(ctx context.Context, subject, generation string, reg *re
 }
 
 // RestoreTo makes a user's data what a backup taken at server sequence
-// `keep` would restore: later operations are gone, the states are rebuilt
-// from the rest, and the user gets a new generation. It is for tests,
-// which simulate a restore for their own user (notes-spec §5.1).
+// `keep` would restore: later operations and attachments are gone, the
+// states are rebuilt from the rest, and the user gets a new generation. It
+// is for tests, which simulate a restore for their own user (notes-spec
+// §5.1).
 func (s *Store) RestoreTo(ctx context.Context, subject string, keep int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -115,6 +116,9 @@ func (s *Store) RestoreTo(ctx context.Context, subject string, keep int64) error
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ops WHERE user_id = ? AND server_seq > ?`, userID, keep); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE user_id = ? AND after_seq > ?`, userID, keep); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
 	for _, table := range []string{"registry_states", "note_states", "clients"} {

@@ -1,5 +1,6 @@
 // Package syncapi is the HTTP side of sync (notes-spec §5.1): the signed-in
-// account, pushing operations and pulling them in server order. Every
+// account, pushing operations and pulling them in server order, and the
+// attachments notes embed (notes-spec §11). Every
 // request needs a signed-in user; their data is kept apart from everyone
 // else's.
 package syncapi
@@ -139,6 +140,9 @@ func Register(mux *http.ServeMux, s *store.Store) {
 	mux.HandleFunc("GET /sync/pull", a.pull)
 	mux.HandleFunc("GET /sync/bootstrap", a.bootstrap)
 	mux.HandleFunc("POST /sync/recover", a.recover)
+	mux.HandleFunc("PUT /attachments/{hash}", a.putAttachment)
+	mux.HandleFunc("GET /attachments/{hash}", a.getAttachment)
+	mux.HandleFunc("POST /attachments/missing", a.missingAttachments)
 }
 
 // RegisterDev adds routes for dev mode only: POST /dev/restore?keep=N

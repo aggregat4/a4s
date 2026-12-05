@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -165,23 +167,35 @@ func TestSigningInAndOutInDevMode(t *testing.T) {
 	}
 }
 
-func TestACrossSitePushIsRejected(t *testing.T) {
+func TestCrossSiteWritesAreRejected(t *testing.T) {
 	s := devServer(t)
-	post := func(site string) int {
-		req, _ := http.NewRequest(http.MethodPost, s.URL+"/sync/push", strings.NewReader(`{"account":"e2e","ops":[]}`))
-		req.Header.Set("Sec-Fetch-Site", site)
-		req.AddCookie(&http.Cookie{Name: session.DevUserCookie, Value: "e2e"})
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
+	data := []byte("a photo")
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	for _, w := range []struct {
+		method, path, body string
+		ok                 int
+	}{
+		{http.MethodPost, "/sync/push", `{"account":"e2e","ops":[]}`, http.StatusOK},
+		{http.MethodPut, "/attachments/" + hash, string(data), http.StatusNoContent},
+		{http.MethodPost, "/attachments/missing", `{"hashes":[]}`, http.StatusOK},
+	} {
+		send := func(site string) int {
+			req, _ := http.NewRequest(w.method, s.URL+w.path, strings.NewReader(w.body))
+			req.Header.Set("Sec-Fetch-Site", site)
+			req.AddCookie(&http.Cookie{Name: session.DevUserCookie, Value: "e2e"})
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			return res.StatusCode
 		}
-		res.Body.Close()
-		return res.StatusCode
-	}
-	if got := post("cross-site"); got != http.StatusForbidden {
-		t.Errorf("cross-site push = %d, want 403", got)
-	}
-	if got := post("same-origin"); got != http.StatusOK {
-		t.Errorf("same-origin push = %d, want 200", got)
+		if got := send("cross-site"); got != http.StatusForbidden {
+			t.Errorf("cross-site %s %s = %d, want 403", w.method, w.path, got)
+		}
+		if got := send("same-origin"); got != w.ok {
+			t.Errorf("same-origin %s %s = %d, want %d", w.method, w.path, got, w.ok)
+		}
 	}
 }
