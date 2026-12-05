@@ -70,10 +70,7 @@ func newServerAuthFixture(t *testing.T) *serverAuthFixture {
 func requestAs(server *Server, method, path string, userID int64, params map[string]string) (*http.Request, *httptest.ResponseRecorder) {
 	req := httptest.NewRequest(method, path, nil)
 	w := httptest.NewRecorder()
-	session, _ := server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = userID
 	req = withUserID(req, userID)
-	_ = session.Save(req, w)
 
 	if len(params) > 0 {
 		rctx := chi.NewRouteContext()

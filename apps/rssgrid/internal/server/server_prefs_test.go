@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -14,8 +15,6 @@ func postForm(t *testing.T, server *Server, path, body string, userID int64) (*h
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	session, _ := server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = userID
 	req = withUserID(req, userID)
 	return req, w
 }
@@ -66,12 +65,16 @@ func TestRequireUser(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 	assert.Zero(t, seen)
 
-	// User in the session: the handler sees the ID in the context.
+	// A session user that is not an RSSGrid user ID: rejected.
 	req := httptest.NewRequest("GET", "/", nil)
-	session, _ := server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = int64(42)
 	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
+	handler.ServeHTTP(w, req.WithContext(session.ContextWithUserID(req.Context(), "mock-user")))
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Zero(t, seen)
+
+	// User in the session: the handler sees the ID in the context.
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, req.WithContext(session.ContextWithUserID(req.Context(), "42")))
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, int64(42), seen)
 }

@@ -10,6 +10,13 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- RSSGrid signs in with the session code that the other a4s apps share.
+  The login cookie has a new name and is now encrypted as well as signed, so
+  everyone is logged out once after the upgrade. Flash messages travel in
+  the same cookie as before.
+
 ## [v1.6.2] - 2026-11-21
 
 ### Security

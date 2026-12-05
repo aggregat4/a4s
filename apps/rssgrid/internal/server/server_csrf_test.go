@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
-	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,18 +14,13 @@ import (
 // of a logged-in user.
 func loggedInHandler(t *testing.T, store *mockStore) (http.Handler, *http.Cookie) {
 	t.Helper()
-	idp, err := oidcmock.Run("rssgrid", "secret", "http://rssgrid.example/auth/callback", nil, "")
-	require.NoError(t, err)
-	t.Cleanup(idp.Close)
-	oidcConfig := baseliboidc.CreateOidcConfiguration(idp.Issuer(), "rssgrid", "secret", "http://rssgrid.example/auth/callback")
-	srv, err := NewServer(store, oidcConfig, "test-session-key-at-least-32-bytes!!", false)
+	sessions := testSessions(t, store, false)
+	srv, err := NewServer(store, sessions)
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	w := httptest.NewRecorder()
-	session, _ := srv.sessions.Get(req, "user_session")
-	session.Values["user_id"] = int64(1)
-	require.NoError(t, session.Save(req, w))
+	require.NoError(t, sessions.StartSession(w, req, "1"))
 	cookies := w.Result().Cookies()
 	require.NotEmpty(t, cookies)
 	return srv.Handler(), cookies[0]

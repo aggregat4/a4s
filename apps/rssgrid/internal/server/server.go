@@ -15,19 +15,17 @@ import (
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/db"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/feed"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/templates"
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/gorilla/sessions"
 )
 
 type Server struct {
-	store      StoreInterface
-	sessions   *sessions.CookieStore
-	fetcher    feed.FeedFetcher
-	templates  *template.Template
-	oidcConfig *baseliboidc.OidcConfiguration
+	store     StoreInterface
+	sessions  *session.Manager
+	fetcher   feed.FeedFetcher
+	templates *template.Template
 }
 
 // StoreInterface defines the interface that the server needs
@@ -66,14 +64,7 @@ type FlashMessage struct {
 
 // addFlashMessage adds a flash message to the session
 func (s *Server) addFlashMessage(w http.ResponseWriter, r *http.Request, message, flashType string) {
-	session, err := s.sessions.Get(r, "user_session")
-	if err != nil {
-		slog.Error("Error getting session for flash message", "err", err)
-		return
-	}
-
-	session.AddFlash(message, flashType)
-	if err := session.Save(r, w); err != nil {
+	if err := s.sessions.AddFlash(w, r, flashType, message); err != nil {
 		slog.Error("Error saving session with flash message", "err", err)
 	}
 }
@@ -88,32 +79,17 @@ func (s *Server) addSuccessFlash(w http.ResponseWriter, r *http.Request, message
 	s.addFlashMessage(w, r, message, "success")
 }
 
-// getFlashMessages retrieves all flash messages from the session
+// getFlashMessages retrieves all flash messages from the session, errors
+// first, and removes them from it
 func (s *Server) getFlashMessages(w http.ResponseWriter, r *http.Request) []FlashMessage {
-	session, err := s.sessions.Get(r, "user_session")
-	var flashMessages []FlashMessage
+	flashes, err := s.sessions.TakeFlashes(w, r, "error", "success")
 	if err != nil {
 		slog.Error("Error getting session for flash messages", "err", err)
-		return flashMessages
 	}
-
-	// Get error flash messages
-	flashes := session.Flashes("error")
+	var flashMessages []FlashMessage
 	for _, flash := range flashes {
-		flashMessages = append(flashMessages, FlashMessage{Message: flash.(string), Type: "error"})
+		flashMessages = append(flashMessages, FlashMessage{Message: flash.Message, Type: flash.Kind})
 	}
-
-	// Get success flash messages
-	flashes = session.Flashes("success")
-	for _, flash := range flashes {
-		flashMessages = append(flashMessages, FlashMessage{Message: flash.(string), Type: "success"})
-	}
-
-	// Save the session after consuming flash messages to remove them from the session
-	if err := session.Save(r, w); err != nil {
-		slog.Error("Error saving session", "err", err)
-	}
-
 	return flashMessages
 }
 
@@ -121,26 +97,32 @@ type contextKey int
 
 const userIDKey contextKey = 0
 
-// requireUser resolves the signed-in user's ID from the session and stores it
-// in the request context for the protected handlers. The OIDC middleware has
-// already redirected unauthenticated requests, so a missing ID means the
-// session is unusable.
+// requireUser reads the signed-in user's ID, which the session records, and
+// stores it in the request context for the protected handlers. The OIDC
+// middleware has already redirected unauthenticated requests, so a missing
+// ID means the session is unusable.
 func (s *Server) requireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		session, err := s.sessions.Get(r, "user_session")
-		if err != nil {
-			slog.Warn("Error getting session", "err", err)
-		}
-		var userID int64
-		if session != nil {
-			userID, _ = session.Values["user_id"].(int64)
-		}
-		if userID == 0 {
+		value, _ := session.UserIDFromContext(r.Context())
+		userID, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || userID == 0 {
 			http.Error(w, "User not authenticated", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, withUserID(r, userID))
 	})
+}
+
+// UserForToken finds or creates the RSSGrid user of a verified ID token. The
+// session records its ID.
+func UserForToken(store StoreInterface, idToken *oidc.IDToken) (string, error) {
+	userID, err := store.GetOrCreateUser(idToken.Subject, idToken.Issuer)
+	if err != nil {
+		slog.Error("Error getting or creating user",
+			"subject", idToken.Subject, "issuer", idToken.Issuer, "err", err)
+		return "", fmt.Errorf("error getting or creating user: %w", err)
+	}
+	return strconv.FormatInt(userID, 10), nil
 }
 
 // withUserID returns a copy of r carrying the given user ID.
@@ -185,20 +167,9 @@ func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	}
 }
 
-func NewServer(store StoreInterface, oidcConfig *baseliboidc.OidcConfiguration, sessionKey string, secureCookies bool) (*Server, error) {
-	sessionStore := sessions.NewCookieStore([]byte(sessionKey))
-
-	// Configure session store options to ensure flash messages persist.
-	// MaxAge is 30 days (86400 * 30 seconds). Secure is driven by the
-	// secure_cookies config flag: enable it behind HTTPS in production.
-	sessionStore.Options = &sessions.Options{
-		Path:     "/",
-		MaxAge:   86400 * 30, // 30 days
-		HttpOnly: true,
-		Secure:   secureCookies,
-		SameSite: http.SameSiteLaxMode,
-	}
-
+// NewServer returns a server that signs users in with the given sessions,
+// whose ResolveUser should be UserForToken.
+func NewServer(store StoreInterface, sessions *session.Manager) (*Server, error) {
 	templates, err := templates.LoadTemplates()
 	if err != nil {
 		return nil, fmt.Errorf("error loading templates: %w", err)
@@ -211,11 +182,10 @@ func NewServer(store StoreInterface, oidcConfig *baseliboidc.OidcConfiguration, 
 	}
 
 	return &Server{
-		store:      store,
-		sessions:   sessionStore,
-		fetcher:    feed.NewFetcher(),
-		templates:  templates,
-		oidcConfig: oidcConfig,
+		store:     store,
+		sessions:  sessions,
+		fetcher:   feed.NewFetcher(),
+		templates: templates,
 	}, nil
 }
 
@@ -245,50 +215,9 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 
 // Handler returns the routes behind authentication and the other middleware.
 func (s *Server) Handler() http.Handler {
-	oidcAuthenticationMiddleware := s.oidcConfig.CreateOidcAuthenticationMiddleware(
-		func(r *http.Request) bool {
-			session, err := s.sessions.Get(r, "user_session")
-			if err != nil {
-				slog.Warn("Error getting session in auth middleware", "err", err)
-				return false
-			}
-			return session.Values["user_id"] != nil
-		},
-		func(r *http.Request) bool {
-			return isPublicPath(r.URL.Path)
-		},
-	)
-
-	oidcCallbackHandler := s.oidcConfig.CreateOidcCallbackHandler(
-		baseliboidc.CreateSTDSessionBasedOidcDelegate(
-			func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken) error {
-				userId, err := s.store.GetOrCreateUser(idToken.Subject, idToken.Issuer)
-				if err != nil {
-					slog.Error("Error getting or creating user",
-						"subject", idToken.Subject, "issuer", idToken.Issuer, "err", err)
-					return fmt.Errorf("error getting or creating user: %w", err)
-				}
-				session, err := s.sessions.Get(r, "user_session")
-				if err != nil {
-					// An undecodable cookie (for example after a session key
-					// rotation) must not fail the login. gorilla returns a
-					// fresh session in that case, which we populate and save
-					// to replace the invalid cookie.
-					slog.Info("Discarding invalid session", "userId", userId, "err", err)
-					if session == nil {
-						return fmt.Errorf("error getting session: %w", err)
-					}
-				}
-				session.Values["user_id"] = userId
-				if err := session.Save(r, w); err != nil {
-					slog.Error("Error saving session", "userId", userId, "err", err)
-					return fmt.Errorf("error saving session: %w", err)
-				}
-				return nil
-			},
-			"/",
-		),
-	)
+	oidcAuthenticationMiddleware := s.sessions.OIDCMiddleware(func(r *http.Request) bool {
+		return isPublicPath(r.URL.Path)
+	})
 
 	r := chi.NewRouter()
 
@@ -300,9 +229,10 @@ func (s *Server) Handler() http.Handler {
 	// from with Sec-Fetch-Site; without it, Origin must match the Host.
 	r.Use(http.NewCrossOriginProtection().Handler)
 	r.Use(oidcAuthenticationMiddleware)
+	r.Use(s.sessions.WithUser)
 
 	// Public routes
-	r.Get("/auth/callback", oidcCallbackHandler)
+	r.Method(http.MethodGet, "/auth/callback", s.sessions.CallbackHandler())
 	r.Get("/favicon.svg", s.handleFavicon)
 
 	// Static files

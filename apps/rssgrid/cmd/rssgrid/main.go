@@ -12,7 +12,8 @@ import (
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/db"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/feed"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/server"
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 func main() {
@@ -44,14 +45,23 @@ func main() {
 		fatal("Invalid configuration", err)
 	}
 
-	oidcConfig := baseliboidc.CreateOidcConfiguration(
-		cfg.OIDC.IssuerURL,
-		cfg.OIDC.ClientID,
-		cfg.OIDC.ClientSecret,
-		cfg.OIDC.RedirectURL,
-	)
+	sessions, err := session.NewManager(session.Config{
+		IssuerURL:    cfg.OIDC.IssuerURL,
+		ClientID:     cfg.OIDC.ClientID,
+		ClientSecret: cfg.OIDC.ClientSecret,
+		RedirectURL:  cfg.OIDC.RedirectURL,
+		SessionKey:   cfg.SessionKey,
+		CookieSecure: cfg.SecureCookies,
+		FallbackURL:  "/",
+		ResolveUser: func(_ context.Context, idToken *oidc.IDToken) (string, error) {
+			return server.UserForToken(store, idToken)
+		},
+	})
+	if err != nil {
+		fatal("Error initializing sessions", err)
+	}
 
-	srv, err := server.NewServer(store, oidcConfig, cfg.SessionKey, cfg.SecureCookies)
+	srv, err := server.NewServer(store, sessions)
 	if err != nil {
 		fatal("Error initializing server", err)
 	}

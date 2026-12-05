@@ -16,16 +16,43 @@ import (
 
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/db"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/templates"
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
-	"github.com/gorilla/sessions"
 )
+
+const testRedirectURL = "http://rssgrid.example/auth/callback"
+
+// testSessions returns sessions that sign in through a mock OpenID Provider
+// and record the users of store.
+func testSessions(t *testing.T, store StoreInterface, secureCookies bool) *session.Manager {
+	t.Helper()
+	idp, err := oidcmock.Run("rssgrid", "secret", testRedirectURL, nil, "")
+	if err != nil {
+		t.Fatalf("Failed to start the OpenID Provider: %v", err)
+	}
+	t.Cleanup(idp.Close)
+	sessions, err := session.NewManager(session.Config{
+		IssuerURL:    idp.Issuer(),
+		ClientID:     "rssgrid",
+		ClientSecret: "secret",
+		RedirectURL:  testRedirectURL,
+		SessionKey:   "test-session-key-at-least-32-bytes!!",
+		CookieSecure: secureCookies,
+		FallbackURL:  "/",
+		ResolveUser: func(_ context.Context, idToken *oidc.IDToken) (string, error) {
+			return UserForToken(store, idToken)
+		},
+	})
+	if err != nil {
+		t.Fatalf("Failed to create sessions: %v", err)
+	}
+	return sessions
+}
 
 // testServer creates a test server with the given mock store
 func testServer(t *testing.T, mockStore *mockStore) *Server {
-	// Create a mock OIDC config
-	mockOIDCConfig := &baseliboidc.OidcConfiguration{}
-
 	// Load templates first
 	templates, err := templates.LoadTemplates()
 	if err != nil {
@@ -34,11 +61,10 @@ func testServer(t *testing.T, mockStore *mockStore) *Server {
 
 	// Create server with mock store
 	server := &Server{
-		store:      mockStore,
-		sessions:   sessions.NewCookieStore([]byte("test-session-key")),
-		fetcher:    nil, // Not needed for tests
-		templates:  templates,
-		oidcConfig: mockOIDCConfig,
+		store:     mockStore,
+		sessions:  testSessions(t, mockStore, false),
+		fetcher:   nil, // Not needed for tests
+		templates: templates,
 	}
 
 	return server
@@ -73,11 +99,10 @@ func createTestServerWithStore(t *testing.T, store *db.Store) *Server {
 	}
 
 	return &Server{
-		store:      store,
-		sessions:   sessions.NewCookieStore([]byte("test-session-key")),
-		fetcher:    nil,
-		templates:  templates,
-		oidcConfig: &baseliboidc.OidcConfiguration{},
+		store:     store,
+		sessions:  testSessions(t, store, false),
+		fetcher:   nil,
+		templates: templates,
 	}
 }
 
@@ -97,14 +122,9 @@ func mockStoreEmpty() *mockStore {
 	}
 }
 
-// testRequest creates a test request with a session containing the given user ID
+// testRequest creates a test request for the given signed-in user
 func testRequest(server *Server, method, path string, userID int64) (*http.Request, *httptest.ResponseRecorder) {
-	req := httptest.NewRequest(method, path, nil)
-
-	// Create a session with a user ID
-	session, _ := server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = userID
-	req = withUserID(req, userID)
+	req := withUserID(httptest.NewRequest(method, path, nil), userID)
 
 	// Create response recorder
 	w := httptest.NewRecorder()
@@ -394,10 +414,7 @@ func TestUserPreferences(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 
-	session, _ := server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = userID
 	req = withUserID(req, userID)
-	session.Save(req, w)
 
 	server.handleUpdatePreferences(w, req)
 	assertRedirect(t, w, "/settings")
@@ -407,10 +424,7 @@ func TestUserPreferences(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w = httptest.NewRecorder()
 
-	session, _ = server.sessions.Get(req, "user_session")
-	session.Values["user_id"] = userID
 	req = withUserID(req, userID)
-	session.Save(req, w)
 
 	server.handleUpdatePreferences(w, req)
 	assertRedirect(t, w, "/settings")
@@ -586,10 +600,7 @@ func TestMoveFeedHandlers(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			w := httptest.NewRecorder()
 
-			session, _ := server.sessions.Get(req, "user_session")
-			session.Values["user_id"] = int64(1)
 			req = withUserID(req, int64(1))
-			session.Save(req, w)
 
 			rctx := chi.NewRouteContext()
 			rctx.URLParams.Add("feedId", tt.feedID)
