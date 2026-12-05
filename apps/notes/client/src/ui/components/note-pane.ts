@@ -1,10 +1,11 @@
 import { html, nothing, render } from "lit";
+import type { AttachmentFiles } from "../../app/attachment-files.js";
 import type { NotesModel } from "../../app/notes-model.js";
-import type { OpenNote, SaveStatus, Session } from "../../app/session.js";
+import { AttachmentTooLarge, type OpenNote, type SaveStatus, type Session } from "../../app/session.js";
 import type { Metadata } from "../../crdt/registry.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
-import { NoteEditor } from "../editor/note-editor.js";
+import { NoteEditor, type NoteLink } from "../editor/note-editor.js";
 import { contextLabel, dateTimeLabel } from "../format.js";
 
 /** Notes larger than this get a visible warning (notes-spec §5.5). */
@@ -53,7 +54,10 @@ export class NotePaneElement extends HTMLElement {
   private note: OpenNote | null = null;
   private editor: NoteEditor | null = null;
   private status: SaveStatus | null = null;
-  private link: string | null = null;
+  private link: NoteLink | null = null;
+  private files!: AttachmentFiles;
+  /** Why the last files could not be attached, until the next try. */
+  private attachError: string | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private unsubscribe: (() => void) | null = null;
   // Opening is asynchronous; only the latest request may show its note.
@@ -66,20 +70,55 @@ export class NotePaneElement extends HTMLElement {
   private missing: string | null = null;
 
   /** Called once, after the element is in the page. */
-  setup(session: Session, model: NotesModel, statusArea: HTMLElement): void {
+  setup(session: Session, model: NotesModel, statusArea: HTMLElement, files: AttachmentFiles): void {
     this.session = session;
     this.model = model;
     this.statusArea = statusArea;
+    this.files = files;
     this.classList.add("note-pane");
-    this.unsubscribe = model.subscribe((ids) => {
+    const unsubscribeModel = model.subscribe((ids) => {
       if (this.note && ids.includes(this.note.noteId)) this.renderView();
     });
+    const unsubscribeFiles = files.onArrive(() => this.editor?.refreshAttachments());
+    this.unsubscribe = () => {
+      unsubscribeModel();
+      unsubscribeFiles();
+    };
     this.renderView();
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+  }
+
+  /**
+   * Attaches files at a position, in UTF-16 offsets, each on a line of its
+   * own (notes-spec §11). A file over the limit is left out and named.
+   */
+  private async attachFiles(files: File[], at: number): Promise<void> {
+    const note = this.note;
+    if (!note) return;
+    const references: string[] = [];
+    const refused: string[] = [];
+    for (const file of files) {
+      try {
+        references.push(await note.addAttachment({ name: file.name, type: file.type, bytes: await file.arrayBuffer() }));
+      } catch (err) {
+        if (!(err instanceof AttachmentTooLarge)) throw err;
+        refused.push(file.name);
+      }
+    }
+    this.attachError = refused.length > 0 ? `${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} larger than 16 MB, so ${refused.length === 1 ? "it was" : "they were"} not attached.` : null;
+    if (note === this.note && references.length > 0) this.editor?.insertOwnLines(references.join("\n"), at);
+    this.renderView();
+  }
+
+  private chooseFiles(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (files.length > 0 && this.editor) void this.attachFiles(files, this.editor.cursor());
   }
 
   get noteId(): string | null {
@@ -144,12 +183,15 @@ export class NotePaneElement extends HTMLElement {
           this.editor?.setText(note.text());
         }
       },
-      onLink: (url) => {
-        if (url === this.link) return;
-        this.link = url;
+      onLink: (link) => {
+        if (JSON.stringify(link) === JSON.stringify(this.link)) return;
+        this.link = link;
         this.renderView();
       },
       onBlur: () => void this.flush(),
+      imageUrl: (hash) => this.files.imageUrl(hash),
+      onFiles: (files, at) => void this.attachFiles(files, at),
+      onOpenFile: (hash, name) => void this.files.download(hash, name),
     });
     if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
   }
@@ -185,8 +227,13 @@ export class NotePaneElement extends HTMLElement {
     this.editor = null;
     this.note = null;
     this.link = null;
+    this.attachError = null;
     this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
+  }
+
+  private openFile(): void {
+    if (this.link && "file" in this.link) void this.files.download(this.link.file, this.link.name);
   }
 
   private statusChanged(note: OpenNote, s: SaveStatus): void {
@@ -242,8 +289,13 @@ export class NotePaneElement extends HTMLElement {
             <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
           </div>
           ${large ? html`<p class="large-note">This note is larger than 256 KB, so editing it may be slow.</p>` : nothing}
+          ${this.attachError ? html`<p class="attach-error" role="alert">${this.attachError}</p>` : nothing}
           <div class="note-editor"></div>
           <footer class="note-foot">
+            <div class="note-actions">
+              <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
+              <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
+            </div>
             <ul class="note-tags" aria-label="Tags">
               ${(row?.tags ?? []).map(
                 (t) => html`<li class="tag-chip">
@@ -293,7 +345,11 @@ export class NotePaneElement extends HTMLElement {
     render(
       html`
         ${saveStatus(status)}
-        ${this.link ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>` : nothing}
+        ${this.link === null
+          ? nothing
+          : "url" in this.link
+            ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
+            : html`<button type="button" class="open-link open-file" @click=${() => this.openFile()}>Open ${this.link.name}</button>`}
       `,
       this.statusArea,
     );

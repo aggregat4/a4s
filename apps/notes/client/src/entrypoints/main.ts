@@ -5,6 +5,7 @@
  */
 
 import { signInAgain, signOut } from "../app/account.js";
+import { AttachmentFiles } from "../app/attachment-files.js";
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
 import { Session } from "../app/session.js";
@@ -37,7 +38,9 @@ async function start(): Promise<void> {
       channel.announce(rows.map((r) => r.noteId));
     },
     onStatus: (status) => app.syncStatus(status),
+    onAttachment: (hash) => files.arrived(hash),
   });
+  const files = new AttachmentFiles(store, (hash) => sync.fetchAttachment(hash));
   await store.rederiveStale();
   await model.load();
   let device = await store.meta<string>("device");
@@ -70,6 +73,7 @@ async function start(): Promise<void> {
       signOut,
     },
     signInAgain: () => void signInAgain(),
+    files,
   });
   channel.onSaved((noteIds) => void app.othersSaved(noteIds));
   document.body.replaceChildren(app);

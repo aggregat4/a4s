@@ -130,6 +130,8 @@ export function snippet(text: string, terms: string[], length = 170): string {
   const plain = lines
     .slice(titleLine + 1)
     .join(" ")
+    // An attachment reads as its name (notes-spec §11).
+    .replace(/!?\[([^\]\n]*)\]\(attachments\/[0-9a-f]{64}[^)\s]*\)/g, "$1")
     .replace(/[*`>_[\]]+|^#+\s|\s#+\s/g, " ")
     .replace(/\s+/g, " ")
     .trim();

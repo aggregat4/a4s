@@ -937,11 +937,12 @@ For each front-matter key the user picks what happens:
 - **On a device** attachments are kept in an `attachments` store in
   IndexedDB (§5.3), with whether the server has acknowledged them. The app
   reads images from there, as object URLs, so they show offline. IndexedDB
-  rather than the Cache API, because an attachment and the edit that embeds
-  it are saved in one transaction, and the store shares the note database's
+  rather than the Cache API, because an import saves a note and its
+  attachments in one transaction, and the store shares the note database's
   persistence (§5.7).
-- **Blob before note.** A blob is stored locally in the same transaction as
-  the edit that embeds it. A push first uploads every attachment the server
+- **Blob before note.** A blob is stored locally before the edit that
+  embeds it is saved, or in the same transaction, as an import does. A
+  push first uploads every attachment the server
   has not acknowledged, then pushes the outbox; ops never reach the server
   before the attachments they refer to.
 - **Note before blob.** A device can still receive a note whose attachment

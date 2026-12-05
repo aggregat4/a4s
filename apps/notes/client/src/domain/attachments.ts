@@ -29,7 +29,7 @@ export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function isImage(type: string): boolean {
+export function isImage(type: string): boolean {
   return type in IMAGE_TYPES;
 }
 

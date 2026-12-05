@@ -94,6 +94,8 @@ test("a recently opened note ranks higher", () => {
 
 test("a snippet skips the title line and starts near the first match", () => {
   assert.equal(snippet("# Title\n\nSome **bold** text #tag", []), "Some bold text #tag");
+  const hash = "a".repeat(64);
+  assert.equal(snippet(`Title\n![garden sketch](attachments/${hash}.png) and [report.pdf](attachments/${hash}.pdf)`, []), "garden sketch and report.pdf");
   const long = `Title\n${"filler ".repeat(30)}needle here`;
   assert.ok(snippet(long, ["needle"]).startsWith("…"));
   assert.ok(snippet(long, ["needle"]).includes("needle here"));

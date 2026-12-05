@@ -13,7 +13,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { Annotation, EditorState, RangeSetBuilder, StateEffect, StateField, Transaction, type Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { tagOccurrences } from "../../domain/derive.js";
 import { matchRanges } from "../../domain/search.js";
@@ -26,10 +26,82 @@ export type NoteEditorOptions = {
   terms: string[];
   /** A local edit, as replacements in code points applied in order. */
   onEdit: (edits: TextEdit[]) => void;
-  /** The link at the cursor changed: its URL, or null. */
-  onLink: (url: string | null) => void;
+  /** The link at the cursor changed: the link, or null. */
+  onLink: (link: NoteLink | null) => void;
   onBlur: () => void;
+  /** The URL to show an attached image from, or null when there is none (notes-spec §11). */
+  imageUrl: (hash: string) => Promise<string | null>;
+  /** Files pasted or dropped at a position, in UTF-16 offsets. */
+  onFiles: (files: File[], at: number) => void;
+  /** An attachment link to open, by modifier-click. */
+  onOpenFile: (hash: string, name: string) => void;
 };
+
+/** A link in a note: to the web or mail, or to an attachment. */
+export type NoteLink = { url: string } | { file: string; name: string };
+
+/** Attached images are shown below the line that embeds them (notes-spec §11). */
+const IMAGE_REFERENCE = /!\[([^\]\n]*)\]\(attachments\/([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?\)/g;
+/** Shows attachments again, after one arrived. */
+const refreshAttachments = StateEffect.define<null>();
+
+/**
+ * An attached image below its line, or a placeholder until it can be
+ * shown. Equal widgets keep their element, so typing does not load the
+ * image again.
+ */
+class AttachmentWidget extends WidgetType {
+  constructor(
+    readonly hash: string,
+    readonly alt: string,
+    readonly version: number,
+    private readonly imageUrl: (hash: string) => Promise<string | null>,
+  ) {
+    super();
+  }
+
+  eq(other: AttachmentWidget): boolean {
+    return other.hash === this.hash && other.alt === this.alt && other.version === this.version;
+  }
+
+  toDOM(): HTMLElement {
+    const figure = document.createElement("figure");
+    figure.className = "cm-attachment";
+    const name = this.alt.trim() || "Image";
+    const say = (cls: string, text: string) => {
+      const p = document.createElement("p");
+      p.className = cls;
+      p.textContent = text;
+      figure.replaceChildren(p);
+    };
+    say("cm-attachment-loading", `Loading ${name}…`);
+    void this.imageUrl(this.hash).then(
+      (url) => {
+        if (!url) return say("cm-attachment-missing", `${name}: this image is not on this device yet.`);
+        const img = document.createElement("img");
+        img.alt = this.alt;
+        img.src = url;
+        img.onerror = () => say("cm-attachment-missing", `${name} could not be shown.`);
+        figure.replaceChildren(img);
+      },
+      () => say("cm-attachment-missing", `${name}: this image is not on this device yet.`),
+    );
+    return figure;
+  }
+}
+
+/** The attachment widgets of a text; `version` grows when attachments arrive. */
+function attachmentWidgets(state: EditorState, version: number, imageUrl: (hash: string) => Promise<string | null>): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    if (!line.text.includes("](attachments/")) continue;
+    for (const m of line.text.matchAll(IMAGE_REFERENCE)) {
+      builder.add(line.to, line.to, Decoration.widget({ widget: new AttachmentWidget(m[2], m[1], version, imageUrl), block: true, side: 1 }));
+    }
+  }
+  return builder.finish();
+}
 
 /** Marks transactions that bring in text merged from elsewhere. */
 const merged = Annotation.define<boolean>();
@@ -46,6 +118,9 @@ const headings = [1, 2, 3, 4, 5, 6].map((n) => Decoration.line({ class: `cm-head
 const codeLine = Decoration.line({ class: "cm-code-line" });
 const quoteLine = Decoration.line({ class: "cm-quote-line" });
 const tag = Decoration.mark({ class: "cm-tag" });
+/** The `(attachments/<hash>.<ext>)` of a reference: long, and only for the app. */
+const attachmentTarget = Decoration.mark({ class: "cm-attachment-target" });
+const ATTACHMENT_TARGET = /\]\((attachments\/[0-9a-f]{64}[^)\s]*)\)/g;
 const inlineCode = Decoration.mark({ class: "cm-inline-code" });
 const match = Decoration.mark({ class: "cm-search-match" });
 /** A heading's marker, hung in the margin where the pane has room. */
@@ -93,6 +168,18 @@ export class NoteEditor {
       },
       { decorations: (v) => v.decorations },
     );
+    // Block widgets come from a state field: the editor lays them out
+    // before it draws, which a view plugin is too late for.
+    let version = 0;
+    const attachments = StateField.define<DecorationSet>({
+      create: (state) => attachmentWidgets(state, version, options.imageUrl),
+      update: (widgets, tr) => {
+        const refresh = tr.effects.some((e) => e.is(refreshAttachments));
+        if (refresh) version++;
+        return tr.docChanged || refresh ? attachmentWidgets(tr.state, version, options.imageUrl) : widgets;
+      },
+      provide: (field) => EditorView.decorations.from(field),
+    });
     this.view = new EditorView({
       parent,
       state: EditorState.create({
@@ -106,10 +193,19 @@ export class NoteEditor {
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true", autocapitalize: "sentences" }),
           decorations,
+          attachments,
           EditorView.updateListener.of((u) => this.updated(u)),
           EditorView.domEventHandlers({
             click: (event, view) => this.openLinkOnModifierClick(event, view),
             blur: () => options.onBlur(),
+            paste: (event, view) => this.takeFiles(event.clipboardData, view.state.selection.main.head, event),
+            dragover: (event) => {
+              // Lets files be dropped, instead of the browser opening them.
+              if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+              return false;
+            },
+            drop: (event, view) =>
+              this.takeFiles(event.dataTransfer, view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head, event),
           }),
         ],
       }),
@@ -151,6 +247,40 @@ export class NoteEditor {
     }
   }
 
+  /** Shows attachments again, as when one has arrived from the server. */
+  refreshAttachments(): void {
+    this.view.dispatch({ effects: refreshAttachments.of(null) });
+  }
+
+  /** The cursor, in UTF-16 offsets. */
+  cursor(): number {
+    return this.view.state.selection.main.head;
+  }
+
+  /**
+   * Inserts text on lines of its own at a position, in UTF-16 offsets, as
+   * one local, undoable change, and puts the cursor after it.
+   */
+  insertOwnLines(text: string, at: number): void {
+    const line = this.view.state.doc.lineAt(at);
+    const insert = (at > line.from ? "\n" : "") + text + (at < line.to ? "\n" : "");
+    this.view.dispatch({
+      changes: { from: at, insert },
+      selection: { anchor: at + insert.length - (at < line.to ? 1 : 0) },
+      userEvent: "input",
+    });
+    this.view.focus();
+  }
+
+  /** Hands pasted or dropped files on; text is left to the editor. */
+  private takeFiles(data: DataTransfer | null, at: number, event: Event): boolean {
+    const files = Array.from(data?.files ?? []);
+    if (files.length === 0) return false;
+    event.preventDefault();
+    this.options.onFiles(files, at);
+    return true;
+  }
+
   setTerms(terms: string[]): void {
     if (terms.join(" ") === this.view.state.field(termsField).join(" ")) return;
     this.view.dispatch({ effects: setTerms.of(terms) });
@@ -178,27 +308,45 @@ export class NoteEditor {
   private openLinkOnModifierClick(event: MouseEvent, view: EditorView): boolean {
     if (!(event.ctrlKey || event.metaKey)) return false;
     const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-    const url = pos === null ? null : linkAt(view.state, pos);
-    if (!url) return false;
+    const link = pos === null ? null : linkAt(view.state, pos);
+    if (!link) return false;
     event.preventDefault();
-    window.open(url, "_blank", "noopener");
+    if ("url" in link) window.open(link.url, "_blank", "noopener");
+    else this.options.onOpenFile(link.file, link.name);
     return true;
   }
 }
 
-/** The URL of the link at a position: a bare URL, an autolink or a Markdown link. */
-function linkAt(state: EditorState, pos: number): string | null {
+const ATTACHMENT_URL = /^attachments\/([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?$/;
+
+/**
+ * The link at a position: a bare URL, an autolink, or a Markdown link to the
+ * web, to mail or to an attachment. Images are shown, not opened.
+ */
+function linkAt(state: EditorState, pos: number): NoteLink | null {
   const tree = syntaxTree(state);
   for (const side of [1, -1] as const) {
     for (let node: ReturnType<typeof tree.resolveInner> | null = tree.resolveInner(pos, side); node; node = node.parent) {
-      if (node.name === "URL") return safeUrl(state.sliceDoc(node.from, node.to));
       if (node.name === "Link" || node.name === "Autolink") {
         const url = node.getChild("URL");
-        return url ? safeUrl(state.sliceDoc(url.from, url.to)) : null;
+        if (!url) return null;
+        const target = state.sliceDoc(url.from, url.to);
+        const file = ATTACHMENT_URL.exec(target);
+        if (file && node.name === "Link") return { file: file[1], name: /^\[(.*)\]/s.exec(state.sliceDoc(node.from, node.to))?.[1] ?? "file" };
+        return webLink(target);
+      }
+      if (node.name === "Image") return null;
+      if (node.name === "URL" && node.parent?.name !== "Link" && node.parent?.name !== "Image" && node.parent?.name !== "Autolink") {
+        return webLink(state.sliceDoc(node.from, node.to));
       }
     }
   }
   return null;
+}
+
+function webLink(url: string): NoteLink | null {
+  const safe = safeUrl(url);
+  return safe ? { url: safe } : null;
 }
 
 /** Only web and mail links are opened. */
@@ -292,6 +440,7 @@ function decorate(state: EditorState): DecorationSet {
     marks.push(tag.range(from, advance(t.end)));
   }
   for (const [from, to] of matchRanges(text, state.field(termsField))) marks.push(match.range(from, to));
+  for (const m of text.matchAll(ATTACHMENT_TARGET)) marks.push(attachmentTarget.range(m.index + 1, m.index + m[0].length));
 
   const builder = new RangeSetBuilder<Decoration>();
   const all = [...lines, ...marks].sort((a, b) => a.from - b.from || a.value.startSide - b.value.startSide);

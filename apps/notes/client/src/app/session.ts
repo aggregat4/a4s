@@ -19,7 +19,7 @@ export type SaveStatus = "saved" | "unsaved" | "failed";
 export type AttachedFile = { name: string; type: string; bytes: ArrayBuffer };
 
 /** A file over the attachment limit (notes-spec §11). */
-class AttachmentTooLarge extends Error {
+export class AttachmentTooLarge extends Error {
   constructor(readonly name: string) {
     super(`${name} is larger than 16 MB`);
   }
@@ -121,8 +121,6 @@ export class Session {
  */
 export class OpenNote {
   private queued: Operation[] = [];
-  /** Attachments to save with the next save, before or with the edits that embed them. */
-  private queuedAttachments: { hash: string; type: string; bytes: ArrayBuffer }[] = [];
   private saving: Promise<void> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private statusValue: SaveStatus = "saved";
@@ -195,15 +193,15 @@ export class OpenNote {
   }
 
   /**
-   * Takes in a file to embed and returns the Markdown that embeds it, for
-   * the editor to insert. The file is saved with the next save, so before
-   * or together with the edit that inserts its reference (notes-spec §11).
+   * Saves a file to embed and returns the Markdown that embeds it, for the
+   * editor to insert. The file is saved first, so it is on this device
+   * before any edit that refers to it (notes-spec §11).
    */
   async addAttachment(file: AttachedFile): Promise<string> {
     if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentTooLarge(file.name);
     const hash = await sha256Hex(file.bytes);
     const type = file.type || "application/octet-stream";
-    this.queuedAttachments.push({ hash, type, bytes: file.bytes });
+    await this.session.store.saveLocal({ actorId: this.session.actorId, attachments: [{ hash, type, bytes: file.bytes }], wallTime: this.session.wallTime() });
     return attachmentReference(hash, type, file.name);
   }
 
@@ -232,20 +230,18 @@ export class OpenNote {
   }
 
   private async saveQueued(): Promise<void> {
-    if (this.queued.length === 0 && this.queuedAttachments.length === 0) return;
+    if (this.queued.length === 0) return;
     const create = this.create;
     // A new note is created only once it has text. Its edits so far stay
     // queued, as later edits refer to them.
     if (create && this.doc.visibleText() === "") return;
     const batch = this.queued.slice();
-    const attachments = this.queuedAttachments.slice();
     let saved: { rows: NoteRow[] };
     try {
       saved = await this.session.store.saveLocal({
         actorId: this.session.actorId,
         notes: [{ noteId: this.noteId, ops: batch }],
         registry: create ? [{ type: "createNote", noteId: this.noteId, metadata: create.metadata! }] : undefined,
-        attachments,
         wallTime: this.session.wallTime(),
       });
     } catch (err) {
@@ -253,7 +249,6 @@ export class OpenNote {
       throw err;
     }
     this.queued.splice(0, batch.length);
-    this.queuedAttachments.splice(0, attachments.length);
     this.create = null;
     this.setStatus(this.queued.length === 0 ? "saved" : "unsaved");
     this.session.onSaved(saved.rows);

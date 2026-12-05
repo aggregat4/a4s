@@ -1,4 +1,5 @@
 import { html, nothing, render, type TemplateResult } from "lit";
+import type { AttachmentFiles } from "../../app/attachment-files.js";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import type { SyncStatus } from "../../app/sync.js";
@@ -30,6 +31,8 @@ export type AppSetup = {
   homeScreenHint: boolean;
   dismissHomeScreenHint: () => void;
   settings: SettingsSetup;
+  /** The attachments this device has (notes-spec §11). */
+  files: AttachmentFiles;
   /** For notes of another account (notes-spec §5.6): sign in with that account. */
   signInAgain: () => void;
 };
@@ -73,7 +76,7 @@ export class NotesAppElement extends HTMLElement {
     this.write("replace");
     this.renderView();
     // The pane and the import dialog are in the page now.
-    this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!);
+    this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!, this.app.files);
     this.importDialog.setup({ session: this.app.session, model: this.app.model, device: this.app.device });
     this.settingsDialog.setup(this.app.settings);
     this.renderView();

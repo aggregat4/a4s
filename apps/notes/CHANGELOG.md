@@ -28,6 +28,11 @@ Release notes for a tag are taken from the matching version section, so the
   the margin, so headings and list items line up with the text, and a long
   list item wraps under its text, not under its marker. Links open with Ctrl- or Cmd-click,
   or with the Open link control when the cursor is in one.
+- Images and other files can be added to a note by pasting, dropping or
+  the Attach button, up to 16 MB each. Images show below the line that
+  embeds them, on every device and offline; other files open as downloads.
+  A note that arrives before its image shows a placeholder until the image
+  does.
 - A check mark in the top bar shows when an edit is saved, and only once it
   is: faint while edits wait, full once they are saved. Notes open in
   several tabs at once stay in step, and no tab's edit is lost.

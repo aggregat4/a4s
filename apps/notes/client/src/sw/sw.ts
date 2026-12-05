@@ -48,7 +48,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(dropOldCaches().then(() => self.clients.claim()));
 });
 
-const SERVER_PATHS = ["/healthz", "/version", "/auth", "/api", "/sync"];
+const SERVER_PATHS = ["/healthz", "/version", "/auth", "/api", "/sync", "/attachments"];
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;

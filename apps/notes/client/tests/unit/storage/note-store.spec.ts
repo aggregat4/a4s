@@ -269,23 +269,19 @@ test("rows of an older derivation are derived again once", async () => {
   store.close();
 });
 
-test("an attachment is saved with the edit that embeds it, and not before the note exists", async () => {
+test("an attachment is saved before its reference is inserted", async () => {
   const { store, session } = await openTab(newDbName());
   const note = session.newNote(() => metadata);
   const bytes = new TextEncoder().encode("a photo").buffer as ArrayBuffer;
   const reference = await note.addAttachment({ name: "Garden.PNG", type: "image/png", bytes });
   assert.match(reference, /^!\[Garden\]\(attachments\/[0-9a-f]{64}\.png\)$/);
   const hash = /([0-9a-f]{64})/.exec(reference)![1];
-  await note.flush();
-  assert.equal(await store.attachment(hash), undefined, "an empty new note saves nothing, its attachment neither");
-
-  note.replace(0, 0, reference);
-  await note.flush();
   const kept = (await store.attachment(hash))!;
   assert.deepEqual(new Uint8Array(kept.bytes), new Uint8Array(bytes));
   assert.equal(kept.type, "image/png");
   assert.equal(kept.uploaded, 0);
   assert.deepEqual((await store.pendingAttachments(10)).map((a) => a.hash), [hash]);
+  assert.deepEqual(await store.rows(), [], "saving the file creates no note");
 
   // Another file is a link named after it.
   assert.match(await note.addAttachment({ name: "Report [final].pdf", type: "application/pdf", bytes }), /^\[Report final\.pdf\]\(attachments\/[0-9a-f]{64}\.pdf\)$/);
