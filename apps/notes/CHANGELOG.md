@@ -31,3 +31,5 @@ Release notes for a tag are taken from the matching version section, so the
 - Notes can be installed as an app and opens without a network connection.
   In a Safari tab on an iPhone or iPad, a hint explains how to add it to the
   Home Screen, where Safari does not clear its notes.
+- Export all notes as a zip of Markdown files with front matter (created,
+  time zone, device and tags), which opens in Obsidian or any Markdown tool.

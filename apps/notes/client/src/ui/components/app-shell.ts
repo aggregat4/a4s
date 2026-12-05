@@ -6,6 +6,7 @@ import { matchRanges } from "../../domain/search.js";
 import { captureMetadata } from "../../domain/capture.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
+import { download, exportArchive } from "../../app/export.js";
 import "./note-pane.js";
 import type { NotePaneElement } from "./note-pane.js";
 
@@ -85,6 +86,12 @@ export class NotesAppElement extends HTMLElement {
 
   private get pane(): NotePaneElement {
     return this.querySelector("a4-note-pane")!;
+  }
+
+  /** Downloads every note as Markdown in a zip (notes-spec §10). */
+  private exportNotes(): void {
+    const { fileName, blob } = exportArchive([...this.app.model.rows()], this.app.session.now());
+    download(fileName, blob);
   }
 
   private get searchField(): HTMLInputElement {
@@ -241,6 +248,9 @@ export class NotesAppElement extends HTMLElement {
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
+            <section class="sidebar-tools" aria-label="Export">
+              <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
+            </section>
           </nav>
           <section class="list-pane" aria-label=${scopeLabel}>
             <div class="list-head">

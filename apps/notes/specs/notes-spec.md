@@ -816,6 +816,10 @@ For each front-matter key the user picks what happens:
   `date` if corrected, `timeZone`, `device`, `tags`) so the export opens in
   Obsidian or any Markdown tool. Available from the client and from the
   server.
+- Files are named after the note's title, without characters that common
+  file systems or Obsidian links do not allow, and numbered when two names
+  match. Notes in Trash go in a `.trash` folder, as in Obsidian, which the
+  import skips.
 - The client export comes in milestone 1, before any note exists only in
   Notes; the server export and attachments in the export follow in
   milestone 3.
