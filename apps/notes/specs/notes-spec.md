@@ -733,6 +733,32 @@ production code.
   to see the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and a prominent
   ＋, which opens a new note in the note view. Keyboard hints are hidden.
+- **Addresses and history.** Every view has an address, so it can be
+  bookmarked, reloaded and shared between one's own devices, and Back and
+  Forward move between views:
+
+  | Address | View |
+  |---|---|
+  | `/` | All notes |
+  | `/inbox` | The Inbox |
+  | `/notes/<noteId>` | A note, with the list it was opened from |
+  | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address |
+
+  Tags (milestone 4) get `/tags/<tag path>`. Opening a note, a collection
+  or a new note adds a history entry; moving through the list with `j` and
+  `k` replaces the current one. Any other address shows All notes. A search is one entry: its first keystroke
+  adds it and the following ones replace it, so Back returns to the view
+  before the search. A note's address does not name the list it was opened
+  from; history keeps it, so Back, Forward and reloading return to it, and
+  a bookmark opens the note in All notes. The page title names the view
+  (`Inbox – A4 Notes`, the note's title, the search). A note this device
+  does not have, because it has not synced yet or was never written, shows
+  a message in place of the editor, and opens once it arrives.
+- **Rendering.** Notes are drawn on the device from its own storage, which
+  holds edits the server has not seen and works offline; the server never
+  renders them. It serves the app's page at every address above, so a
+  bookmark opens on a device that has not loaded the app yet, and answers
+  other paths with 404. The service worker serves the same page offline.
 - **Keyboard shortcuts** are listed in a shortcuts dialog opened with `?`, as
   in Tasklists.
 - a4s UI rules apply: semantic HTML, CSS custom properties and nesting, no

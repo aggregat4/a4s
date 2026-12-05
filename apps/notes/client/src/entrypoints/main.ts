@@ -77,7 +77,7 @@ async function start(): Promise<void> {
 
   // The app shell for offline use (notes-spec §5.6).
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch((err: unknown) => console.error("service worker not registered", err));
+    navigator.serviceWorker.register("/sw.js").catch((err: unknown) => console.error("service worker not registered", err));
   }
 }
 

@@ -50,6 +50,8 @@ export class NotePaneElement extends HTMLElement {
   private focusWanted: "start" | "end" | null = null;
   /** For a new note: the metadata it will get, to show before it exists. */
   private newPreview: Metadata | null = null;
+  /** A note asked for that this device does not have (notes-spec §9). */
+  private missing: string | null = null;
 
   /** Called once, after the element is in the page. */
   setup(session: Session, model: NotesModel, statusArea: HTMLElement): void {
@@ -78,11 +80,16 @@ export class NotePaneElement extends HTMLElement {
       this.editor?.setTerms(terms);
       return;
     }
+    // A note this device does not have yet: opening it would start an
+    // empty one under its id. It opens once a sync brings it.
+    const missing = noteId !== null && this.model.row(noteId) === undefined ? noteId : null;
+    if (missing !== null && missing === this.missing) return;
     const request = ++this.opening;
     // Opening reads the stored note, so it waits for the previous note's
     // edits: they may be to this note.
     await this.close();
-    if (noteId === null) {
+    this.missing = missing;
+    if (noteId === null || missing !== null) {
       this.focusWanted = null;
       this.renderView();
       return;
@@ -214,7 +221,9 @@ export class NotePaneElement extends HTMLElement {
     render(
       html`
         <div class="empty-note" ?hidden=${this.note !== null}>
-          <p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>
+          ${this.missing !== null
+            ? html`<p>This note is not on this device. It opens here once it arrives with a sync.</p>`
+            : html`<p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>`}
         </div>
         <article class="note" ?hidden=${this.note === null} aria-label="Note">
           <div class="note-bar">

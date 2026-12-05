@@ -28,6 +28,11 @@ Release notes for a tag are taken from the matching version section, so the
   or with the Open link control when the cursor is in one.
 - The app says when an edit is saved, and only once it is. Notes open in
   several tabs at once stay in step, and no tab's edit is lost.
+- Every view has an address: All notes (`/`), the Inbox (`/inbox`), a note
+  (`/notes/…`) and a search (`?q=…`). Bookmarks and reloading return to the
+  view, Back and Forward move between views, and a search is one step in
+  history. A bookmarked note that is not on the device yet says so, and
+  opens once it arrives with a sync.
 - Notes can be installed as an app and opens without a network connection.
   In a Safari tab on an iPhone or iPad, a hint explains how to add it to the
   Home Screen, where Safari does not clear its notes.

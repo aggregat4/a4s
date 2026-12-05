@@ -10,7 +10,7 @@ test("the manifest makes the app installable", async ({ page }) => {
   const response = await page.goto("/manifest.json");
   expect(response?.status()).toBe(200);
   const manifest = await response!.json();
-  expect(manifest).toMatchObject({ name: "A4 Notes", short_name: "Notes", display: "standalone", start_url: "." });
+  expect(manifest).toMatchObject({ name: "A4 Notes", short_name: "Notes", display: "standalone", start_url: "/", scope: "/" });
   for (const icon of manifest.icons as { src: string }[]) {
     const r = await page.request.get(new URL(icon.src, response!.url()).href);
     expect(r.status(), icon.src).toBe(200);
@@ -34,6 +34,9 @@ test("the app opens without a network connection", async ({ page, context }) => 
   await page.reload();
   await expect(card(page, "Written online")).toBeVisible();
   await newNote(page, "Written offline");
+  await expect(card(page, "Written offline")).toBeVisible();
+  // Every address of the app opens offline, with its assets (notes-spec §9).
+  await page.goto("/inbox?q=written");
   await expect(card(page, "Written offline")).toBeVisible();
 });
 

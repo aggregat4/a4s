@@ -67,6 +67,12 @@ func TestServesTheAppShellAtTheRoot(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, "<title>Notes</title>") {
 		t.Fatalf("GET / = %d %q", res.StatusCode, body)
 	}
+	// The app's other addresses are the same page (notes-spec §9).
+	for _, path := range []string{"/inbox", "/inbox?q=garden", "/notes/01JDE2Q7K0000000000000000A?q=x"} {
+		if res, page := get(t, s, path, nil); res.StatusCode != http.StatusOK || page != body {
+			t.Errorf("GET %s = %d %q, want the app's page", path, res.StatusCode, page)
+		}
+	}
 	if got := res.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type = %q", got)
 	}
@@ -122,7 +128,7 @@ func TestAnUnchangedAssetIsNotSentAgain(t *testing.T) {
 
 func TestUnknownPathsAreNotFound(t *testing.T) {
 	s := newServer(t)
-	for _, path := range []string{"/nothing.js", "/notes/123", "/../go.mod", "/.gitkeep"} {
+	for _, path := range []string{"/nothing.js", "/notes", "/notes/", "/notes/a/b", "/inbox/x", "/../go.mod", "/.gitkeep"} {
 		if res, _ := get(t, s, path, nil); res.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, res.StatusCode)
 		}

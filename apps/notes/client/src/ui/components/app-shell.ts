@@ -3,6 +3,7 @@ import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import type { SyncStatus } from "../../app/sync.js";
 import { signInUrl } from "../../app/account.js";
+import { parseRoute, routeAddress, routeTitle, type HistoryState, type Route, type Scope } from "../../app/route.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
 import { captureMetadata } from "../../domain/capture.js";
@@ -16,7 +17,6 @@ import "./settings-dialog.js";
 import type { SettingsDialogElement, SettingsSetup } from "./settings-dialog.js";
 import type { NotePaneElement } from "./note-pane.js";
 
-type Scope = "all" | "inbox";
 type OrderChoice = "auto" | Order;
 
 /** The list shows this many notes, and more on request, so typing stays fast. */
@@ -51,6 +51,8 @@ export class NotesAppElement extends HTMLElement {
   private renderQueued = false;
   private homeScreenHint = false;
   private sync: SyncStatus = { state: "synced", pending: 0 };
+  /** Whether the current history entry is a search being typed. */
+  private searching = false;
 
   setup(app: AppSetup): void {
     this.app = app;
@@ -65,6 +67,10 @@ export class NotesAppElement extends HTMLElement {
 
   connectedCallback(): void {
     this.classList.add("notes-app");
+    // The address is written again in its own form, which the view may
+    // correct: `/inbox?q=…` is a search of all notes, `/?q=…`.
+    this.followAddress();
+    this.write("replace");
     this.renderView();
     // The pane and the import dialog are in the page now.
     this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!);
@@ -73,7 +79,11 @@ export class NotesAppElement extends HTMLElement {
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
-    this.addEventListener("back", () => this.setView("list"));
+    this.addEventListener("back", () => this.backToList());
+    window.addEventListener("popstate", () => {
+      this.followAddress();
+      this.renderView();
+    });
     this.addEventListener("import-notes", () => this.importDialog.open());
     this.addEventListener("export-notes", () => this.exportNotes());
     document.addEventListener("keydown", (e) => this.shortcut(e));
@@ -166,32 +176,84 @@ export class NotesAppElement extends HTMLElement {
     });
   }
 
+  /** The view on screen, as its address names it (notes-spec §9). */
+  private route(): Route {
+    return { scope: this.scope, query: this.query, noteId: this.view === "note" ? this.selected : null };
+  }
+
+  /** Shows the view the page's address names; another address shows All notes. */
+  private followAddress(): void {
+    const state = history.state as Partial<HistoryState> | null;
+    const route = parseRoute(new URL(location.href), state) ?? { scope: "all", query: "", noteId: null };
+    // Searching from the Inbox covers all notes (notes-spec §6).
+    this.scope = route.query.trim() !== "" ? "all" : route.scope;
+    this.query = route.query;
+    if (route.noteId !== null) this.selected = route.noteId;
+    this.view = route.noteId !== null ? "note" : "list";
+    this.limit = PAGE;
+    this.searching = false;
+  }
+
+  /** Records the view on screen in history: as a new entry, or in place of the current one. */
+  private write(how: "push" | "replace"): void {
+    const depth = (history.state as Partial<HistoryState> | null)?.depth ?? 0;
+    const state: HistoryState = { scope: this.scope, depth: how === "push" ? depth + 1 : depth };
+    const address = routeAddress(this.route());
+    if (how === "push") history.pushState(state, "", address);
+    else history.replaceState(state, "", address);
+  }
+
+  /** Goes to another view, as a new history entry. */
+  private navigate(): void {
+    this.searching = false;
+    this.write("push");
+    this.renderView();
+  }
+
   private setScope(scope: Scope): void {
     this.scope = scope;
     if (scope === "inbox") this.query = "";
     this.limit = PAGE;
-    this.setView("list");
+    this.view = "list";
+    this.navigate();
     this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
   }
 
+  /** A search is one history entry: its first keystroke adds it, the rest replace it. */
   private search(query: string): void {
     this.query = query;
     // Searching covers all notes; the Inbox is for sorting (notes-spec §6).
     if (query.trim() !== "") this.scope = "all";
     this.limit = PAGE;
-    this.setView("list");
+    this.view = "list";
+    this.write(this.searching ? "replace" : "push");
+    this.searching = true;
+    this.renderView();
     this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
   }
 
-  private setView(view: "list" | "note"): void {
-    this.view = view;
+  /** The way back from a note on narrow layouts: a step back, if there is one. */
+  private backToList(): void {
+    if (((history.state as Partial<HistoryState> | null)?.depth ?? 0) > 0) {
+      history.back();
+      return;
+    }
+    this.view = "list";
+    this.write("replace");
     this.renderView();
   }
 
+  /** Selects a note; opening it is a new history entry, moving to it replaces the current one. */
   private select(noteId: string, open: boolean): void {
     this.selected = noteId;
-    if (open) this.view = "note";
-    this.renderView();
+    if (open) {
+      this.view = "note";
+      this.navigate();
+    } else {
+      this.searching = false;
+      this.write("replace");
+      this.renderView();
+    }
     this.querySelector(`[data-note-id="${CSS.escape(noteId)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
@@ -207,9 +269,12 @@ export class NotesAppElement extends HTMLElement {
     // notes-spec §4.3: where the note was started.
     const context = this.query.trim() !== "" ? "search" : this.scope;
     const { device } = this.app;
-    this.selected = this.pane.startNew((now) => captureMetadata({ now, device, context }));
+    // On narrow layouts the note pane must show before the editor takes the
+    // focus, in this same tap, or a phone opens no keyboard.
     this.view = "note";
-    this.renderView();
+    this.querySelector<HTMLElement>(".panes")!.dataset.view = "note";
+    this.selected = this.pane.startNew((now) => captureMetadata({ now, device, context }));
+    this.navigate();
   }
 
   private shortcut(e: KeyboardEvent): void {
@@ -274,6 +339,8 @@ export class NotesAppElement extends HTMLElement {
     let inboxCount = 0;
     for (const r of model.rows()) if (inInbox(r)) inboxCount++;
     const scopeLabel = this.scope === "inbox" ? "Inbox" : "All notes";
+    const route = this.route();
+    document.title = routeTitle(route, route.noteId !== null ? model.row(route.noteId)?.title || undefined : undefined);
 
     render(
       html`

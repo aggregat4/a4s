@@ -94,11 +94,7 @@ func Register(mux *http.ServeMux, client fs.FS, version string) error {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(versionBody)
 	})
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if name == "" {
-			name = "index.html"
-		}
+	serve := func(w http.ResponseWriter, r *http.Request, name string) {
 		a, ok := assets[name]
 		if !ok {
 			http.NotFound(w, r)
@@ -111,7 +107,19 @@ func Register(mux *http.ServeMux, client fs.FS, version string) error {
 		h.Set("Content-Type", a.contentType)
 		h.Set("ETag", a.etag)
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(a.body))
+	}
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name == "" {
+			name = "index.html"
+		}
+		serve(w, r, name)
 	})
+	// The app's other addresses (notes-spec §9) are its page too; the
+	// client draws the view the address names.
+	page := func(w http.ResponseWriter, r *http.Request) { serve(w, r, "index.html") }
+	mux.HandleFunc("GET /inbox", page)
+	mux.HandleFunc("GET /notes/{noteId}", page)
 	return nil
 }
 
