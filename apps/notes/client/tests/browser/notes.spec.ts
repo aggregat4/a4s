@@ -203,3 +203,36 @@ test("the save status is a check mark, faint while an edit waits, with its words
   await expect(status).toHaveAttribute("data-status", "saved");
   await expect.poll(async () => (await mark()).opacity).toBe(1);
 });
+
+test("the space below a note's text matches the space above it", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openApp(page);
+  const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
+  await newNote(page, `Long note\n${lines}`);
+  const gaps = () =>
+    page.evaluate(() => {
+      const section = document.querySelector(".note-section")!.getBoundingClientRect();
+      const lines = document.querySelectorAll(".note-editor .cm-line");
+      const first = lines[0].getBoundingClientRect();
+      const last = lines[lines.length - 1].getBoundingClientRect();
+      const foot = document.querySelector(".note-foot")!.getBoundingClientRect();
+      return { above: Math.round(first.top - section.top), below: Math.round(foot.top - last.bottom) };
+    });
+  await page.locator(".note-section").evaluate((el) => (el.scrollTop = 0));
+  const { above, below } = await gaps();
+  expect(below).toBe(above);
+});
+
+test("a short note's footer sits at the bottom of its pane, and a click above it writes at the end", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openApp(page);
+  await newNote(page, "Short\nnote");
+  const section = await page.locator(".note-section").boundingBox();
+  const foot = await page.locator(".note-foot").boundingBox();
+  const note = await page.locator(".note").evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
+  expect(Math.round(foot!.y + foot!.height)).toBe(Math.round(section!.y + section!.height - note));
+
+  await page.mouse.click(section!.x + section!.width / 2, foot!.y - 40);
+  await page.keyboard.type("!");
+  await expect(editor(page)).toHaveText("Shortnote!");
+});
