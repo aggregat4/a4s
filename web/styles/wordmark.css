@@ -26,6 +26,12 @@
             background: var(--wordmark-ink) url("./wordmark-grain.png") 0 0 / 64px 32px;
             background-clip: text;
             color: transparent;
+
+            /* With the tight spacing, the last letter reaches past its box,
+               where no background would be painted: widen the painted box
+               without moving anything. */
+            padding-right: 0.1em;
+            margin-right: -0.1em;
         }
     }
 }

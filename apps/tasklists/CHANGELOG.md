@@ -12,6 +12,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Fixed
 
+- The last letter of the Tasklists wordmark is no longer cut off at some
+  zoom levels.
 - Changes made in two tabs of the same browser all reach your other devices.
   The tabs shared one sync identity, so when both changed a list before
   seeing each other's change, the server took the second change for the
