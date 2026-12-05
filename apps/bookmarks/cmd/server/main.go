@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/crawler"
@@ -10,9 +12,9 @@ import (
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/server"
 
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/env"
-	"github.com/google/uuid"
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/joho/godotenv"
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -29,12 +31,30 @@ func main() {
 		panic(err)
 	}
 	defer store.Close()
-	oidcConfig := baseliboidc.CreateOidcConfiguration(
-		env.RequireStringFromEnv("DELBM_OIDC_IDP_SERVER"),
-		env.RequireStringFromEnv("DELBM_OIDC_CLIENT_ID"),
-		env.RequireStringFromEnv("DELBM_OIDC_CLIENT_SECRET"),
-		env.RequireStringFromEnv("DELBM_OIDC_REDIRECT_URI"),
-	)
+	// Without a configured key, the server makes up one, which logs everyone
+	// out on every restart.
+	redirectURL := env.RequireStringFromEnv("DELBM_OIDC_REDIRECT_URI")
+	parsedRedirectURL, err := url.Parse(redirectURL)
+	if err != nil {
+		panic(fmt.Errorf("invalid DELBM_OIDC_REDIRECT_URI: %w", err))
+	}
+	sessions, err := session.NewManager(session.Config{
+		IssuerURL:    env.RequireStringFromEnv("DELBM_OIDC_IDP_SERVER"),
+		ClientID:     env.RequireStringFromEnv("DELBM_OIDC_CLIENT_ID"),
+		ClientSecret: env.RequireStringFromEnv("DELBM_OIDC_CLIENT_SECRET"),
+		RedirectURL:  redirectURL,
+		SessionKey:   env.GetStringFromEnv("DELBM_SESSION_COOKIE_SECRET_KEY", ""),
+		// The login cookie is only sent over HTTPS when the server is
+		// reached over HTTPS, as its OIDC callback is.
+		CookieSecure: parsedRedirectURL.Scheme == "https",
+		FallbackURL:  "/bookmarks",
+		ResolveUser: func(_ context.Context, idToken *oidc.IDToken) (string, error) {
+			return server.UserForSubject(&store, idToken.Subject)
+		},
+	})
+	if err != nil {
+		panic(fmt.Errorf("session config error: %w", err))
+	}
 	// Get and init config
 	config := domain.Configuration{
 		MaxContentDownloadAttempts:       env.GetIntFromEnv("DELBM_MAX_CONTENT_DOWNLOAD_ATTEMPTS", 3),
@@ -47,7 +67,6 @@ func main() {
 		DeliciousBookmarksBaseUrl:        env.RequireStringFromEnv("DELBM_BASE_URL"),
 		ServerReadTimeoutSeconds:         env.GetIntFromEnv("DELBM_SERVER_READ_TIMEOUT_SECONDS", 5),
 		ServerWriteTimeoutSeconds:        env.GetIntFromEnv("DELBM_SERVER_WRITE_TIMEOUT_SECONDS", 10),
-		SessionCookieSecretKey:           env.GetStringFromEnv("DELBM_SESSION_COOKIE_SECRET_KEY", uuid.New().String()),
 		ServerPort:                       env.GetIntFromEnv("DELBM_SERVER_PORT", 1323),
 	}
 	// Start the bookMarkCrawler
@@ -61,5 +80,5 @@ func main() {
 	server.RunServer(server.Controller{
 		Store:  &store,
 		Config: config,
-	}, oidcConfig)
+	}, sessions)
 }

@@ -14,14 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/gorilla/feeds"
-	"github.com/gorilla/sessions"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/lang"
 )
 
@@ -31,23 +29,18 @@ var viewTemplates embed.FS
 //go:embed public/images/*.png
 var images embed.FS
 
-// sessionCookieName is the cookie that holds the logged-in user. Keeping its
-// name keeps users logged in across server versions.
-const sessionCookieName = "user_session"
-
 type Controller struct {
 	Store  *repository.Store
 	Config domain.Configuration
 
 	templates *template.Template
-	sessions  *sessions.CookieStore
 }
 
 // RunServer serves Bookmarks until the server fails.
-func RunServer(controller Controller, oidcConfig *baseliboidc.OidcConfiguration) {
+func RunServer(controller Controller, sessions *session.Manager) {
 	server := &http.Server{
 		Addr:    ":" + strconv.Itoa(controller.Config.ServerPort),
-		Handler: NewHandler(&controller, oidcConfig),
+		Handler: NewHandler(&controller, sessions),
 		// Set server timeouts based on advice from https://blog.cloudflare.com/the-complete-guide-to-golang-net-http-timeouts/#1687428081
 		ReadTimeout:  time.Duration(controller.Config.ServerReadTimeoutSeconds) * time.Second,
 		WriteTimeout: time.Duration(controller.Config.ServerWriteTimeoutSeconds) * time.Second,
@@ -59,25 +52,16 @@ func RunServer(controller Controller, oidcConfig *baseliboidc.OidcConfiguration)
 }
 
 // NewHandler returns the Bookmarks handler: every page needs a logged-in
-// user, except the login callback and the read-later feeds.
-func NewHandler(controller *Controller, oidcConfig *baseliboidc.OidcConfiguration) http.Handler {
+// user, except the login callback and the read-later feeds. A session cookie
+// that cannot be read, for example after the secret key changed, counts as
+// logged out, and logging in replaces it.
+func NewHandler(controller *Controller, sessions *session.Manager) http.Handler {
 	controller.init()
 	mux := http.NewServeMux()
 	controller.routes(mux)
-	mux.Handle("GET /oidccallback", oidcConfig.CreateOidcCallbackHandler(
-		baseliboidc.CreateSTDSessionBasedOidcDelegate(controller.logIn, "/bookmarks"),
-	))
-	authenticate := oidcConfig.CreateOidcAuthenticationMiddleware(controller.isLoggedIn, isPublic)
-	return withMiddleware(authenticate(mux))
-}
-
-// newHandlerWithoutLogin serves the pages without asking anyone to log in,
-// for tests that set the session cookie themselves.
-func newHandlerWithoutLogin(controller *Controller) http.Handler {
-	controller.init()
-	mux := http.NewServeMux()
-	controller.routes(mux)
-	return withMiddleware(mux)
+	mux.Handle("GET /oidccallback", sessions.CallbackHandler())
+	authenticate := sessions.OIDCMiddleware(isPublic)
+	return withMiddleware(authenticate(sessions.WithUser(mux)))
 }
 
 // withMiddleware logs each request, recovers from panics, compresses
@@ -103,7 +87,6 @@ func (controller *Controller) init() {
 		},
 	}
 	controller.templates = template.Must(template.New("").Funcs(funcMap).ParseFS(viewTemplates, "public/views/*.html"))
-	controller.sessions = sessions.NewCookieStore([]byte(controller.Config.SessionCookieSecretKey))
 }
 
 func (controller *Controller) routes(mux *http.ServeMux) {
@@ -122,44 +105,23 @@ func (controller *Controller) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /feeds/{id}", controller.showFeed)
 }
 
-// isLoggedIn tells whether the request carries the session of a logged-in
-// user. A session cookie that cannot be read, for example after the secret
-// key changed, counts as logged out, and logging in replaces it.
-func (controller *Controller) isLoggedIn(r *http.Request) bool {
-	session, err := controller.sessions.Get(r, sessionCookieName)
+// UserForSubject finds or creates the Bookmarks user of an OIDC subject. The
+// session records its id.
+func UserForSubject(store *repository.Store, subject string) (string, error) {
+	userId, err := store.FindOrCreateUser(subject)
 	if err != nil {
-		slog.Warn("Error getting session in auth middleware (likely invalid cookie)", "err", err)
-		return false
+		return "", err
 	}
-	return session.Values["user_id"] != nil
+	return strconv.Itoa(userId), nil
 }
 
-// logIn stores the user the identity provider vouched for in the session.
-func (controller *Controller) logIn(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken) error {
-	// Get returns a new session when the cookie cannot be read, which
-	// saving then replaces.
-	session, err := controller.sessions.Get(r, sessionCookieName)
-	if err != nil {
-		slog.Warn("Error getting session in OIDC callback, likely due to invalid cookie (e.g., after server restart with new secret)", "err", err)
-	}
-	userId, err := controller.Store.FindOrCreateUser(idToken.Subject)
-	if err != nil {
-		return err
-	}
-	session.Values["user_id"] = userId
-	return session.Save(r, w)
-}
-
+// userId returns the logged-in user, whose id the session records.
 func (controller *Controller) userId(r *http.Request) (int, error) {
-	session, err := controller.sessions.Get(r, sessionCookieName)
-	if err != nil {
-		return -1, err
-	}
-	userId, ok := session.Values["user_id"].(int)
+	value, ok := session.UserIDFromContext(r.Context())
 	if !ok {
 		return -1, errors.New("no user in session")
 	}
-	return userId, nil
+	return strconv.Atoi(value)
 }
 
 // render executes the named template into a buffer and only writes it to the

@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/sessions"
+	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,7 @@ import (
 // TestServer represents a test server instance
 type TestServer struct {
 	Server     http.Handler
+	Sessions   *session.Manager
 	Store      *repository.Store
 	Config     domain.Configuration
 	TestUserID int
@@ -49,7 +51,6 @@ func setupTestServer(t *testing.T) *TestServer {
 		DeliciousBookmarksBaseUrl:        "https://api.delicious.com",
 		ServerReadTimeoutSeconds:         30,
 		ServerWriteTimeoutSeconds:        30,
-		SessionCookieSecretKey:           "test-secret-key-32-chars-long",
 		ServerPort:                       8080,
 	}
 
@@ -62,8 +63,22 @@ func setupTestServer(t *testing.T) *TestServer {
 		Config: config,
 	}
 
+	idp, err := oidcmock.Run("bookmarks", "secret", "http://example.com/oidccallback", nil, "")
+	require.NoError(t, err)
+	t.Cleanup(idp.Close)
+	sessions, err := session.NewManager(session.Config{
+		IssuerURL:    idp.Issuer(),
+		ClientID:     "bookmarks",
+		ClientSecret: "secret",
+		RedirectURL:  "http://example.com/oidccallback",
+		SessionKey:   "test-session-key-of-at-least-32-characters",
+		FallbackURL:  "/bookmarks",
+	})
+	require.NoError(t, err)
+
 	return &TestServer{
-		Server:     newHandlerWithoutLogin(controller),
+		Server:     NewHandler(controller, sessions),
+		Sessions:   sessions,
 		Store:      store,
 		Config:     config,
 		TestUserID: testUserID,
@@ -71,28 +86,17 @@ func setupTestServer(t *testing.T) *TestServer {
 	}
 }
 
-// createTestSession creates a session for the test user
+// createTestSession logs the test user in and returns the Cookie header
+// that carries the session.
 func (ts *TestServer) createTestSession(t *testing.T) string {
-	store := sessions.NewCookieStore([]byte(ts.Config.SessionCookieSecretKey))
-	session := sessions.NewSession(store, "user_session")
-	session.Values["user_id"] = ts.TestUserID
-
-	// Create a request and response to properly set the session cookie
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
-
-	err := session.Save(req, rec)
+	userID, err := UserForSubject(ts.Store, "test-user")
 	require.NoError(t, err)
-
-	// Extract the session cookie
+	require.Equal(t, fmt.Sprint(ts.TestUserID), userID)
+	require.NoError(t, ts.Sessions.StartSession(rec, httptest.NewRequest(http.MethodGet, "/", nil), userID))
 	cookies := rec.Result().Cookies()
-	for _, cookie := range cookies {
-		if cookie.Name == "user_session" {
-			return cookie.Value
-		}
-	}
-	t.Fatal("Session cookie not found")
-	return ""
+	require.Len(t, cookies, 1)
+	return cookies[0].String()
 }
 
 // addTestBookmarks adds sample bookmarks to the database
@@ -157,7 +161,7 @@ func TestIntegration_BookmarksPage(t *testing.T) {
 
 	// Create session
 	sessionCookie := ts.createTestSession(t)
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	// Execute request
 	ts.Server.ServeHTTP(rec, req)
@@ -187,7 +191,7 @@ func TestIntegration_BookmarksPageWithSearch(t *testing.T) {
 
 	// Create session
 	sessionCookie := ts.createTestSession(t)
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	// Execute request
 	ts.Server.ServeHTTP(rec, req)
@@ -210,7 +214,7 @@ func TestIntegration_AddBookmarkPage(t *testing.T) {
 
 	// Create session
 	sessionCookie := ts.createTestSession(t)
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	// Execute request
 	ts.Server.ServeHTTP(rec, req)
@@ -239,7 +243,7 @@ func TestIntegration_AddBookmark(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/bookmarks", strings.NewReader(formData.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", "http://example.com")
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 	rec := httptest.NewRecorder()
 
 	// Execute request
@@ -278,7 +282,7 @@ func TestIntegration_DeleteBookmark(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/deletebookmark", strings.NewReader(formData.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Origin", "http://example.com")
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 	rec := httptest.NewRecorder()
 
 	// Execute request
@@ -414,7 +418,7 @@ func TestIntegration_Pagination(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	sessionCookie := ts.createTestSession(t)
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	ts.Server.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -436,7 +440,7 @@ func TestIntegration_Pagination(t *testing.T) {
 
 	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/bookmarks?direction=1&offset=%d", offset), nil)
 	rec = httptest.NewRecorder()
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	ts.Server.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -461,10 +465,11 @@ func TestIntegration_UnauthorizedAccess(t *testing.T) {
 
 	ts.Server.ServeHTTP(rec, req)
 
-	// Without login there is no user to show bookmarks for. In the running
-	// server the login middleware never lets such a request through.
-	assert.Equal(t, http.StatusInternalServerError, rec.Code)
-	assert.Contains(t, rec.Body.String(), "An error occurred.")
+	// Without login the request goes to the OpenID Provider instead.
+	assert.Equal(t, http.StatusFound, rec.Code)
+	location, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/auth", location.Path)
 }
 
 func TestIntegration_BookmarkSearchHighlighting(t *testing.T) {
@@ -493,7 +498,7 @@ func TestIntegration_BookmarkSearchHighlighting(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	sessionCookie := ts.createTestSession(t)
-	req.Header.Set("Cookie", "user_session="+sessionCookie)
+	req.Header.Set("Cookie", sessionCookie)
 
 	ts.Server.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)

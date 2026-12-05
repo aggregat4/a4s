@@ -8,7 +8,10 @@ In addition to storing, editing and searching bookmarks, the system also contain
 
 The service will generate a random session key, which invalidates existing
 login cookies after a restart. Configure a stable production key with
-`DELBM_SESSION_COOKIE_SECRET_KEY`.
+`DELBM_SESSION_COOKIE_SECRET_KEY`: base64 of at least 32 bytes, such as the
+output of `openssl rand -base64 32`, or text of at least 32 characters. The
+login cookie is marked `Secure` when `DELBM_OIDC_REDIRECT_URI` is an `https`
+URL.
 
 The default port is `1323`; override it with `DELBM_SERVER_PORT`. The server
 loads a local `.env` file when one exists, but all settings can instead be

@@ -10,6 +10,16 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- Bookmarks signs in with the session code that the other a4s apps share.
+  The login cookie has a new name and format, so everyone is logged out once
+  after the upgrade. It is now `HttpOnly` and `SameSite=Lax`, and `Secure`
+  when the OIDC redirect URI uses `https`.
+- `DELBM_SESSION_COOKIE_SECRET_KEY` must be base64 of at least 32 bytes or
+  text of at least 32 characters; the server does not start with a shorter
+  key.
+
 ## [v1.3.0] - 2026-11-21
 
 ### Changed
