@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,9 +20,18 @@ func client() fstest.MapFS {
 	return files
 }
 
+// newHandler serves a client as the server does, without its other routes.
+func newHandler(client fs.FS, version string) (http.Handler, error) {
+	mux := http.NewServeMux()
+	if err := Register(mux, client, version); err != nil {
+		return nil, err
+	}
+	return Protect(mux), nil
+}
+
 func newServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	h, err := NewHandler(client(), "v1.2.3")
+	h, err := newHandler(client(), "v1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,13 +167,13 @@ func TestCrossSitePostsAreRejected(t *testing.T) {
 func TestAClientWithoutRequiredAssetsIsRefused(t *testing.T) {
 	files := client()
 	delete(files, "sw.js")
-	_, err := NewHandler(files, "dev")
+	_, err := newHandler(files, "dev")
 	var missing *MissingAssetError
 	if !errors.As(err, &missing) || missing.Path != "sw.js" {
 		t.Fatalf("err = %v, want a missing sw.js", err)
 	}
 	// The binary built without a client has only the placeholder files.
-	if _, err := NewHandler(Embedded(), "dev"); !errors.As(err, &missing) {
+	if _, err := newHandler(Embedded(), "dev"); !errors.As(err, &missing) {
 		t.Fatalf("embedded placeholder: err = %v", err)
 	}
 }

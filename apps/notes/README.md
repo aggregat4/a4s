@@ -22,7 +22,8 @@ clickable design reference with screenshots is in [`prototype/`](prototype/).
 task notes:run
 ```
 
-builds the client and serves it on <http://localhost:8010>. The server reads
-`PORT` and, for development, `NOTES_STATIC_DIR` to serve a client from disk
-instead of the one built into the binary. `task notes:test` runs the Go and
-client tests, the browser tests included.
+builds the client and serves it on <http://localhost:8010>, in dev mode with
+its database in `data/dev.db`. In dev mode "Sign in" signs in as `dev-user`
+without an OpenID Provider. The server's configuration, read from the
+environment, is described at the top of `server/cmd/server/main.go`.
+`task notes:test` runs the Go and client tests, the browser tests included.

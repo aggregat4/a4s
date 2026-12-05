@@ -1,6 +1,6 @@
 // Package web serves the Notes client: the app shell and its assets, and the
-// health and version endpoints. In milestone 1 Notes keeps every note on the
-// device, so the server holds no data.
+// health and version endpoints, and sets the security headers of every
+// response.
 package web
 
 import (
@@ -66,21 +66,20 @@ func (e *MissingAssetError) Error() string {
 	return fmt.Sprintf("client asset not found: %s (build the client, or set NOTES_STATIC_DIR)", e.Path)
 }
 
-// NewHandler serves the client in `client` and the server's own endpoints.
-// The client is read once, so every response has a strong ETag and an
-// unchanged file is answered with 304 Not Modified.
-func NewHandler(client fs.FS, version string) (http.Handler, error) {
+// Register adds the client in `client` and the health and version endpoints
+// to mux. The client is read once, so every response has a strong ETag and
+// an unchanged file is answered with 304 Not Modified.
+func Register(mux *http.ServeMux, client fs.FS, version string) error {
 	assets, err := loadAssets(client)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, p := range RequiredAssets {
 		if _, ok := assets[p]; !ok {
-			return nil, &MissingAssetError{Path: p}
+			return &MissingAssetError{Path: p}
 		}
 	}
 
-	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -88,7 +87,7 @@ func NewHandler(client fs.FS, version string) (http.Handler, error) {
 	})
 	versionBody, err := json.Marshal(map[string]string{"version": version})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -113,10 +112,14 @@ func NewHandler(client fs.FS, version string) (http.Handler, error) {
 		h.Set("ETag", a.etag)
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(a.body))
 	})
+	return nil
+}
 
-	// No endpoint is called by other sites, so every cross-origin request
-	// that is not safe (POST and so on) is rejected.
-	return securityHeaders(http.NewCrossOriginProtection().Handler(mux)), nil
+// Protect rejects cross-origin requests that are not safe (POST and so on),
+// since no endpoint is called by other sites, and sets the security headers
+// of every response.
+func Protect(next http.Handler) http.Handler {
+	return securityHeaders(http.NewCrossOriginProtection().Handler(next))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

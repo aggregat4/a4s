@@ -20,7 +20,9 @@ const config: PlaywrightTestConfig = {
   webServer: {
     command: "go run ./apps/notes/server/cmd/server",
     cwd: resolve(__dirname, "..", "..", ".."),
-    env: { PORT: String(port), NOTES_STATIC_DIR: resolve(__dirname, "dist", "app") },
+    // Dev mode: every test is its own user, through the a4_dev_user cookie.
+    // The database lives in memory, so each run starts empty.
+    env: { PORT: String(port), NOTES_STATIC_DIR: resolve(__dirname, "dist", "app"), NOTES_AUTH_MODE: "dev", NOTES_DB_PATH: ":memory:" },
     url: `http://127.0.0.1:${port}/healthz`,
     timeout: 120_000,
     reuseExistingServer: false,

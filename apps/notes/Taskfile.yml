@@ -13,6 +13,8 @@ tasks:
     env:
       PORT: '8010'
       NOTES_STATIC_DIR: client/dist/app
+      NOTES_AUTH_MODE: dev
+      NOTES_DB_PATH: data/dev.db
   test:
     desc: Run the Notes Go and client tests
     cmds:
