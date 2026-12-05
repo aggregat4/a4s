@@ -45,12 +45,18 @@ function attachmentExtension(type: string, name: string): string {
 
 /**
  * The Markdown that embeds an attachment: an image for an image type, a
- * link named after the file for any other.
+ * link for any other. The label defaults to the file name, without its
+ * extension for an image.
  */
-export function attachmentReference(hash: string, type: string, name: string): string {
+export function attachmentReference(hash: string, type: string, name: string, label?: string): string {
   const ext = attachmentExtension(type, name);
   const target = `attachments/${hash}${ext ? `.${ext}` : ""}`;
   // Brackets would end the label early.
-  const label = name.replace(/[[\]]/g, "");
-  return isImage(type) ? `![${label.replace(/\.[^.]*$/, "")}](${target})` : `[${label}](${target})`;
+  const text = (label ?? (isImage(type) ? name.replace(/\.[^.]*$/, "") : name)).replace(/[[\]]/g, "");
+  return isImage(type) ? `![${text}](${target})` : `[${text}](${target})`;
+}
+
+/** Whether a Markdown target is an attachment reference. */
+export function isAttachmentTarget(target: string): boolean {
+  return /^attachments\/[0-9a-f]{64}(?:\.[a-z0-9]{1,10})?$/.test(target);
 }

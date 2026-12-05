@@ -77,7 +77,12 @@ export class NotesAppElement extends HTMLElement {
     this.renderView();
     // The pane and the import dialog are in the page now.
     this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!, this.app.files);
-    this.importDialog.setup({ session: this.app.session, model: this.app.model, device: this.app.device });
+    this.importDialog.setup({
+      session: this.app.session,
+      model: this.app.model,
+      device: this.app.device,
+      edited: (noteIds) => void this.othersSaved(noteIds),
+    });
     this.settingsDialog.setup(this.app.settings);
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());

@@ -842,7 +842,9 @@ production code.
   attachments with the note in its transaction, and rewritten as
   `![photo](attachments/<sha256>.png)`. Embeds of other files become links
   (`[report.pdf](attachments/<sha256>.pdf)`). An embed that cannot be
-  resolved stays unchanged as text and is listed in the report.
+  resolved, or whose file is larger than an attachment can be, stays
+  unchanged as text and is listed in the report. Embeds of other notes,
+  of web addresses and inside code stay as text.
 - Notes imported before attachments existed keep their embeds as text.
   Rerunning the import converts them: a note found by `importedFrom` whose
   file has not changed since gets its embeds rewritten by an ordinary edit,

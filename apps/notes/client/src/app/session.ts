@@ -8,12 +8,16 @@ import { attachmentReference, MAX_ATTACHMENT_BYTES, sha256Hex } from "../domain/
 import type { LocalRegistryOperation, Metadata } from "../crdt/registry.js";
 import { newActorId, newNoteId } from "../shared/ids.js";
 import { localTimestamp } from "../shared/time.js";
+import type { TextEdit } from "../domain/tag-edits.js";
 import type { NoteRow, NoteStore } from "../storage/note-store.js";
 
 /** How long typing may go unsaved before a save starts (notes-spec §5.3). */
 const SAVE_DELAY_MS = 300;
 
 export type SaveStatus = "saved" | "unsaved" | "failed";
+
+/** An attachment to save, named by the SHA-256 of its bytes. */
+type StoredAttachment = { hash: string; type: string; bytes: ArrayBuffer };
 
 /** A file to attach to a note. */
 export type AttachedFile = { name: string; type: string; bytes: ArrayBuffer };
@@ -87,11 +91,11 @@ export class Session {
   }
 
   /**
-   * Creates a note with its capture metadata and text in one save, as an
-   * import does. The text counts as written when the note was created, so
-   * the note shows no later edit.
+   * Creates a note with its capture metadata, text and the attachments it
+   * embeds in one save, as an import does. The text counts as written when
+   * the note was created, so the note shows no later edit.
    */
-  async createNote(metadata: Metadata, text: string): Promise<NoteRow> {
+  async createNote(metadata: Metadata, text: string, attachments: StoredAttachment[] = []): Promise<NoteRow> {
     const noteId = newNoteId(this.now().getTime());
     const doc = new RgaDocument(this.actorId);
     const ops = text === "" ? [] : [doc.insert(ROOT_ID, text)];
@@ -99,11 +103,28 @@ export class Session {
       actorId: this.actorId,
       notes: [{ noteId, ops }],
       registry: [{ type: "createNote", noteId, metadata }],
+      attachments,
       wallTime: metadata.createdAt,
     });
     this.rememberSequence(noteId, doc.nextSequenceNumber());
     this.onSaved(rows);
     return rows.find((r) => r.noteId === noteId)!;
+  }
+
+  /**
+   * Edits a saved note, as typing would, and saves the attachments the
+   * edits embed with them. `edit` gives the edits, in code points, for the
+   * note's text as saved; they are saved at once.
+   */
+  async editNote(noteId: string, edit: (text: string) => { edits: TextEdit[]; attachments: StoredAttachment[] }): Promise<void> {
+    const doc = this.document(noteId, await this.store.crdtState(noteId));
+    const { edits, attachments } = edit(doc.visibleText());
+    // From the end, so each edit's offsets still hold.
+    const ops = [...edits].sort((a, b) => b.from - a.from).flatMap((e) => replaceText(doc, e.from, e.to, e.insert));
+    if (ops.length === 0) return;
+    this.rememberSequence(noteId, doc.nextSequenceNumber());
+    const { rows } = await this.store.saveLocal({ actorId: this.actorId, notes: [{ noteId, ops }], attachments, wallTime: this.wallTime() });
+    this.onSaved(rows);
   }
 
   /** Saves registry changes, such as moving a note to Trash. */
@@ -167,21 +188,7 @@ export class OpenNote {
    * Returns the operations it made.
    */
   replace(from: number, to: number, insert: string): Operation[] {
-    const ops: Operation[] = [];
-    if (to > from) {
-      const targets: ElementId[] = [];
-      for (let i = from; i < to; i++) {
-        const id = this.doc.elementAtOffset(i);
-        if (!id) throw new RangeError(`offset ${i} is outside the text`);
-        targets.push(id);
-      }
-      ops.push(this.doc.delete(targets));
-    }
-    if (insert !== "") {
-      const after = from === 0 ? ROOT_ID : this.doc.elementAtOffset(from - 1);
-      if (!after) throw new RangeError(`offset ${from} is outside the text`);
-      ops.push(this.doc.insert(after, insert));
-    }
+    const ops = replaceText(this.doc, from, to, insert);
     if (ops.length > 0) {
       if (this.create && this.create.metadata === null) this.create.metadata = this.create.metadataAt(this.session.now());
       this.session.rememberSequence(this.noteId, this.doc.nextSequenceNumber());
@@ -259,4 +266,24 @@ export class OpenNote {
     this.statusValue = s;
     for (const l of this.listeners) l(s);
   }
+}
+
+/** Replaces the code points [from, to) of a document with `insert`; returns the operations it made. */
+function replaceText(doc: RgaDocument, from: number, to: number, insert: string): Operation[] {
+  const ops: Operation[] = [];
+  if (to > from) {
+    const targets: ElementId[] = [];
+    for (let i = from; i < to; i++) {
+      const id = doc.elementAtOffset(i);
+      if (!id) throw new RangeError(`offset ${i} is outside the text`);
+      targets.push(id);
+    }
+    ops.push(doc.delete(targets));
+  }
+  if (insert !== "") {
+    const after = from === 0 ? ROOT_ID : doc.elementAtOffset(from - 1);
+    if (!after) throw new RangeError(`offset ${from} is outside the text`);
+    ops.push(doc.insert(after, insert));
+  }
+  return ops;
 }

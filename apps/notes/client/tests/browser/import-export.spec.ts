@@ -2,10 +2,10 @@
  * Importing an Obsidian vault and exporting all notes (notes-spec §10).
  */
 
-import { readFile } from "node:fs/promises";
+import { cp, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "./fixtures";
-import { card, editor, newNote, openApp } from "./helpers";
+import { card, editor, newNote, openApp, pushed } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");
 
@@ -15,11 +15,13 @@ async function fromSettings(page: Page, action: string): Promise<void> {
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: action }).click();
 }
 
-async function chooseVault(page: Page): Promise<void> {
+async function chooseVault(page: Page, vault = VAULT): Promise<void> {
   await fromSettings(page, "Import from Obsidian…");
   await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden();
-  await page.getByLabel("Vault folder").setInputFiles(VAULT);
+  await page.getByLabel("Vault folder").setInputFiles(vault);
 }
+
+const image = (page: Page) => page.locator(".note-editor .cm-attachment img");
 
 test("a vault is imported after its report is checked, and importing again skips what came in", async ({ page }) => {
   await openApp(page);
@@ -34,7 +36,8 @@ test("a vault is imported after its report is checked, and importing again skips
   await expect(folders.getByRole("row", { name: /\.obsidian/ })).toHaveCount(0);
   await expect(dialog.getByText("2 from front matter")).toBeVisible();
   await expect(dialog.getByText("1 from the file name")).toBeVisible();
-  await expect(dialog.getByText(/1 wikilinks in 1 notes stay as text\. 1 embedded files/)).toBeVisible();
+  await expect(dialog.getByText("1 wikilinks in 1 notes stay as text.")).toBeVisible();
+  await expect(dialog.getByText("1 embed. 1 image and 0 other files become attachments, 1 KB in all.")).toBeVisible();
   await expect(page.locator(".note-card")).toHaveCount(0);
 
   // Choices: leave a folder out, keep a field as text.
@@ -50,6 +53,9 @@ test("a vault is imported after its report is checked, and importing again skips
   await card(page, "Backups").click();
   await expect(editor(page)).toContainText("mood: calm");
   await expect(editor(page)).toContainText("#sysadmin/hetzner-servers");
+  // The embedded image is an attachment, shown below its line.
+  await expect(editor(page)).toContainText(/!\[diagram\]\(attachments\/[0-9a-f]{64}\.png\)/);
+  await expect.poll(() => image(page).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
   const meta = page.locator(".note-meta");
   await expect(meta).toContainText(/Created\s*Mon,? 10 May 2021,? 17:32/);
   await expect(meta).toContainText("Sysadmin/Hetzner Servers/Backups.md");
@@ -70,6 +76,52 @@ test("a vault is imported after its report is checked, and importing again skips
   await dialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: /^All notes/ }).first().click();
   await expect(page.locator(".note-card")).toHaveCount(5);
+});
+
+test("importing again adds the files that notes imported before embed, by an edit that syncs", async ({ page, newDevice }) => {
+  // A first import without the attachments folder leaves the embed as text.
+  const partial = test.info().outputPath("vault");
+  await cp(VAULT, partial, { recursive: true, filter: (from) => !from.includes("Attachments") });
+  await openApp(page);
+  await chooseVault(page, partial);
+  const dialog = page.getByRole("dialog", { name: "Import from Obsidian" });
+  await expect(dialog.getByText("Not in the vault, so they stay as text:")).toBeVisible();
+  await expect(dialog.getByText("Sysadmin/Hetzner Servers/Backups.md: diagram.png")).toBeVisible();
+  await dialog.getByRole("button", { name: "Import 5 notes" }).click();
+  await expect(dialog.getByText("Imported 5 of 5 notes.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  // The note is open, and edited in Notes since.
+  await card(page, "Backups").click();
+  await editor(page).getByText("restic runs nightly").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Checked.");
+  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+
+  // Offline, so only the import itself can update the open note.
+  await page.context().setOffline(true);
+  await chooseVault(page);
+  await expect(dialog.getByText("0 notes to import. 5 imported before and skipped. 1 note imported before gets its embedded files as attachments.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Update 1 note" }).click();
+  await expect(dialog.getByText("Updated 1 of 1 note.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  // The open note shows the image, and keeps the edit made in Notes.
+  await expect(editor(page)).toContainText("Checked.");
+  await expect(editor(page)).not.toContainText("![[diagram.png]]");
+  await expect.poll(() => image(page).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+
+  // Another device gets the edit and the image.
+  await page.context().setOffline(false);
+  await pushed(page);
+  const other = await newDevice();
+  await openApp(other);
+  await card(other, "Backups").click();
+  await expect.poll(() => image(other).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+
+  // A third import finds nothing left to do.
+  await chooseVault(page);
+  await expect(dialog.getByText("0 notes to import. 5 imported before and skipped.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Import 0 notes" })).toBeDisabled();
 });
 
 /** The import paths of the notes stored in IndexedDB, one per note. */

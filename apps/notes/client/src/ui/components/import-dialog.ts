@@ -1,7 +1,7 @@
 import { html, nothing, render, type TemplateResult } from "lit";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
-import { importedBefore, importNotes, pickedFiles, readVault } from "../../app/vault.js";
+import { importedBefore, importNotes, pickedFiles, readVault, type ReadVault } from "../../app/vault.js";
 import {
   DEFAULT_INBOX_FOLDER,
   planImport,
@@ -9,17 +9,22 @@ import {
   type ImportOptions,
   type ImportPlan,
   type ImportReport,
-  type Vault,
 } from "../../domain/obsidian-import.js";
 
-export type ImportSetup = { session: Session; model: NotesModel; device: string };
+export type ImportSetup = {
+  session: Session;
+  model: NotesModel;
+  device: string;
+  /** Called with notes the import edited, which may be open. */
+  edited: (noteIds: string[]) => void;
+};
 
 type Step =
   | { name: "choose"; error: string }
   | { name: "reading" }
-  | { name: "report"; vault: Vault; plan: ImportPlan }
-  | { name: "running"; total: number; done: number; stopping: boolean }
-  | { name: "finished"; imported: number; total: number; error: string };
+  | { name: "report"; read: ReadVault; plan: ImportPlan }
+  | { name: "running"; plan: ImportPlan; done: number; stopping: boolean }
+  | { name: "finished"; plan: ImportPlan; done: number; error: string };
 
 const CHOICES: { value: FieldChoice; label: string }[] = [
   { value: "createdAt", label: "Use as creation date" },
@@ -75,11 +80,11 @@ export class ImportDialogElement extends HTMLElement {
     this.fields = {};
     this.renderView();
     try {
-      const vault = await readVault(files);
-      if (vault.notes.length === 0) {
+      const read = await readVault(files);
+      if (read.vault.notes.length === 0) {
         this.step = { name: "choose", error: "That folder has no Markdown files." };
       } else {
-        this.step = { name: "report", vault, plan: this.plan(vault) };
+        this.step = { name: "report", read, plan: this.plan(read) };
       }
     } catch (err) {
       this.step = { name: "choose", error: `The folder could not be read: ${String(err)}` };
@@ -87,15 +92,15 @@ export class ImportDialogElement extends HTMLElement {
     this.renderView();
   }
 
-  private plan(vault: Vault): ImportPlan {
+  private plan(read: ReadVault): ImportPlan {
     const options: ImportOptions = { inboxFolder: this.inboxFolder.trim(), excludedFolders: this.excluded, fields: this.fields, timeZone: this.timeZone };
-    return planImport(vault, options, importedBefore(this.app.model.rows()));
+    return planImport(read.vault, options, importedBefore(this.app.model.rows()));
   }
 
   /** Plans again after a choice in the report changed. */
   private replan(): void {
     if (this.step.name !== "report") return;
-    this.step = { ...this.step, plan: this.plan(this.step.vault) };
+    this.step = { ...this.step, plan: this.plan(this.step.read) };
     this.renderView();
   }
 
@@ -105,28 +110,27 @@ export class ImportDialogElement extends HTMLElement {
     this.replan();
   }
 
-  private async run(plan: ImportPlan): Promise<void> {
-    const total = plan.notes.length;
-    const running = { name: "running" as const, total, done: 0, stopping: false };
+  private async run(read: ReadVault, plan: ImportPlan): Promise<void> {
+    const running = { name: "running" as const, plan, done: 0, stopping: false };
     this.step = running;
     this.renderView();
-    let imported = 0;
     let error = "";
     try {
-      imported = await importNotes(this.app.session, plan.notes, {
+      await importNotes(this.app.session, read, plan, {
         device: this.app.device,
         timeZone: this.timeZone,
         stopped: () => running.stopping,
         progress: (done) => {
-          imported = done;
           running.done = done;
           this.renderView();
         },
       });
     } catch (err) {
-      error = String(err);
+      error = err instanceof Error ? err.message : String(err);
     }
-    this.step = { name: "finished", imported, total, error };
+    const converted = running.done - plan.notes.length;
+    if (converted > 0) this.app.edited(plan.conversions.slice(0, converted).map((c) => c.noteId));
+    this.step = { name: "finished", plan, done: running.done, error };
     if (!this.dialog.open) this.dialog.showModal();
     this.renderView();
   }
@@ -160,7 +164,6 @@ export class ImportDialogElement extends HTMLElement {
             Choose your vault's folder. Its notes are read on this device, and a report shows what will be imported before
             anything is saved. Importing again later skips the notes imported already.
           </p>
-          <p class="import-hint">Attachments are not imported yet; embeds stay in the notes as text.</p>
           ${step.error ? html`<p class="import-error" role="alert">${step.error}</p>` : nothing}
           <div class="dialog-actions">
             <button type="button" @click=${() => this.close()}>Cancel</button>
@@ -180,19 +183,17 @@ export class ImportDialogElement extends HTMLElement {
       case "reading":
         return html`<p role="status">Reading the vault…</p>`;
       case "report":
-        return this.report(step.plan);
+        return this.report(step.read, step.plan);
       case "running":
-        return html`<p role="status">
-            ${step.stopping ? "Stopping…" : html`Imported ${step.done} of ${step.total} notes.`}
-          </p>
-          <progress max=${step.total} .value=${step.done}></progress>
+        return html`<p role="status">${step.stopping ? "Stopping…" : progress(step.plan, step.done)}</p>
+          <progress max=${total(step.plan)} .value=${step.done}></progress>
           <div class="dialog-actions">
             <button type="button" ?disabled=${step.stopping} @click=${() => this.stop()}>Stop</button>
           </div>`;
       case "finished":
         return html`<p role="status">
-            Imported ${step.imported} of ${step.total} ${step.total === 1 ? "note" : "notes"}.
-            ${step.imported < step.total ? "Import again to bring in the rest; the notes imported now are skipped." : nothing}
+            ${progress(step.plan, step.done)}
+            ${step.done < total(step.plan) ? "Import again to bring in the rest; the notes imported now are skipped." : nothing}
           </p>
           ${step.error ? html`<p class="import-error" role="alert">The import stopped: ${step.error}</p>` : nothing}
           <div class="dialog-actions">
@@ -201,12 +202,14 @@ export class ImportDialogElement extends HTMLElement {
     }
   }
 
-  private report(plan: ImportPlan): TemplateResult {
+  private report(read: ReadVault, plan: ImportPlan): TemplateResult {
     const r = plan.report;
     const n = plan.notes.length;
+    const k = plan.conversions.length;
     return html`<p class="import-summary">
-        ${n} ${n === 1 ? "note" : "notes"} to import.
+        ${count(n, "note")} to import.
         ${r.alreadyImported > 0 ? html`${r.alreadyImported} imported before and skipped.` : nothing}
+        ${k > 0 ? html`${count(k, "note")} imported before ${k === 1 ? "gets its" : "get their"} embedded files as attachments.` : nothing}
       </p>
       ${r.changedSinceImport.length > 0
         ? html`<section class="import-section">
@@ -235,11 +238,8 @@ export class ImportDialogElement extends HTMLElement {
       </section>
       <section class="import-section">
         <h3>Links and embeds</h3>
-        <p>
-          ${r.wikilinks} wikilinks in ${r.notesWithWikilinks} notes stay as text. ${r.embeds} embedded files stay as text
-          until attachments can be imported${r.unresolvedEmbeds.length > 0 ? html`; ${r.unresolvedEmbeds.length} of them are not in the vault:` : "."}
-        </p>
-        ${r.unresolvedEmbeds.length > 0 ? paths(r.unresolvedEmbeds) : nothing}
+        <p>${r.wikilinks} wikilinks in ${r.notesWithWikilinks} notes stay as text.</p>
+        ${this.embeds(r)}
       </section>
       ${r.emptyNotes.length > 0 || r.largeNotes.length > 0
         ? html`<section class="import-section">
@@ -250,10 +250,23 @@ export class ImportDialogElement extends HTMLElement {
         : nothing}
       <div class="dialog-actions">
         <button type="button" @click=${() => this.close()}>Cancel</button>
-        <button type="button" class="primary" ?disabled=${n === 0} @click=${() => void this.run(plan)}>
-          Import ${n} ${n === 1 ? "note" : "notes"}
+        <button type="button" class="primary" ?disabled=${n + k === 0} @click=${() => void this.run(read, plan)}>
+          ${k === 0 ? `Import ${count(n, "note")}` : n === 0 ? `Update ${count(k, "note")}` : `Import ${count(n, "note")} and update ${k}`}
         </button>
       </div>`;
+  }
+
+  private embeds(r: ImportReport): TemplateResult {
+    const { images, others, bytes } = r.attachments;
+    return html`<p>
+        ${count(r.embeds, "embed")}.
+        ${images + others > 0
+          ? html`${count(images, "image")} and ${count(others, "other file")} become attachments, ${size(bytes)} in all.`
+          : nothing}
+        ${r.embeddedNotes > 0 ? html`${count(r.embeddedNotes, "embedded note")} ${r.embeddedNotes === 1 ? "stays" : "stay"} as text.` : nothing}
+      </p>
+      ${r.unresolvedEmbeds.length > 0 ? html`<p>Not in the vault, so they stay as text:</p>${paths(r.unresolvedEmbeds)}` : nothing}
+      ${r.tooLargeEmbeds.length > 0 ? html`<p>Larger than 16 MB, so they stay as text:</p>${paths(r.tooLargeEmbeds)}` : nothing}`;
   }
 
   private folders(r: ImportReport): TemplateResult {
@@ -345,6 +358,26 @@ export class ImportDialogElement extends HTMLElement {
         : nothing}
     </section>`;
   }
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** A size in bytes, for people. */
+function size(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The notes an import creates and those it updates. */
+function total(plan: ImportPlan): number {
+  return plan.notes.length + plan.conversions.length;
+}
+
+/** How far an import got. */
+function progress(plan: ImportPlan, done: number): string {
+  const verb = plan.conversions.length === 0 ? "Imported" : plan.notes.length === 0 ? "Updated" : "Imported or updated";
+  return `${verb} ${done} of ${count(total(plan), "note")}.`;
 }
 
 function paths(list: string[]): TemplateResult {

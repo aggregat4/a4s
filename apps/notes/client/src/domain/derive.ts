@@ -86,7 +86,7 @@ function trimSpace(s: string): string {
  * Every line with its prose: the line with code spans blanked, or null inside
  * and on the fences of fenced code blocks.
  */
-function proseLines(lines: string[]): { line: string; prose: string | null }[] {
+export function proseLines(lines: string[]): { line: string; prose: string | null }[] {
   const out: { line: string; prose: string | null }[] = [];
   let fence = "";
   let fenceLen = 0;

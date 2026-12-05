@@ -1,13 +1,15 @@
 /**
  * The basic Obsidian import (notes-spec §10): turns the Markdown files of a
  * vault into the notes to create, and the pre-import report that is shown
- * before anything is written. Attachments come in milestone 3; embeds stay
- * as text until then. Pure logic: reading the files, hashing them and
+ * before anything is written. Embedded files become attachments
+ * (obsidian-embeds.ts). Pure logic: reading the files, hashing them and
  * saving the notes happen elsewhere.
  */
 
+import { isImage } from "./attachments.js";
 import { zonedInstant, zonedTimestamp } from "../shared/time.js";
 import { derive, tagOccurrences } from "./derive.js";
+import { applyEdits, baseName, embeddedFiles, embedResolver, folderOf, hidden, noteEmbeds, type EmbeddedFile, type VaultFile } from "./obsidian-embeds.js";
 import { addTagEdit, cleanTag, type TextEdit } from "./tag-edits.js";
 
 /** A Markdown file of the vault. */
@@ -23,8 +25,8 @@ type VaultNote = {
 
 export type Vault = {
   notes: VaultNote[];
-  /** Every other file, by path, to tell which embeds can be found. */
-  otherFiles: string[];
+  /** Every other file, which embeds refer to. */
+  otherFiles: VaultFile[];
 };
 
 /** What happens to a front-matter field (notes-spec §10, the table). */
@@ -40,18 +42,26 @@ export type ImportOptions = {
   timeZone: string;
 };
 
-/** A note imported earlier, from the importedFrom of its metadata. */
-export type ImportedBefore = { path: string; sha256: string };
+/** A note imported earlier: its importedFrom, and its text now. */
+export type ImportedBefore = { path: string; sha256: string; noteId: string; text: string };
 
 type DateSource = "frontMatter" | "fileName" | "fileTime";
 
-export type PlannedNote = {
+type PlannedNote = {
   path: string;
   sha256: string;
   text: string;
   createdAt: string;
   dateSource: DateSource;
+  /** The files its text embeds, saved with it as attachments. */
+  attachments: EmbeddedFile[];
 };
+
+/**
+ * A note imported before attachments existed, from a file that has not
+ * changed since, whose embeds become attachment references (notes-spec §10).
+ */
+type PlannedConversion = { noteId: string; path: string; attachments: EmbeddedFile[] };
 
 type FolderReport = {
   /** "" for the vault's top folder. */
@@ -87,8 +97,14 @@ export type ImportReport = {
   wikilinks: number;
   notesWithWikilinks: number;
   embeds: number;
-  /** Embeds whose file is not in the vault. */
+  /** The distinct files embedded, which become attachments. */
+  attachments: { images: number; others: number; bytes: number };
+  /** Embeds of other notes, which stay as text. */
+  embeddedNotes: number;
+  /** Embeds whose file is not in the vault, as `note: target`. */
   unresolvedEmbeds: string[];
+  /** Embeds of files larger than an attachment can be, as `note: file`. */
+  tooLargeEmbeds: string[];
   emptyNotes: string[];
   largeNotes: string[];
   /** Notes imported before, unchanged, which are skipped. */
@@ -97,7 +113,7 @@ export type ImportReport = {
   changedSinceImport: string[];
 };
 
-export type ImportPlan = { notes: PlannedNote[]; report: ImportReport };
+export type ImportPlan = { notes: PlannedNote[]; conversions: PlannedConversion[]; report: ImportReport };
 
 /** Notes above this size get a warning in the editor (notes-spec §5.5). */
 const LARGE_NOTE_BYTES = 256 * 1024;
@@ -117,20 +133,6 @@ function defaultChoice(key: string, suspicious: boolean): FieldChoice {
 type Field = { key: string; value: string; items: string[]; lines: string[] };
 
 type Parsed = { fields: Field[]; otherLines: string[]; body: string };
-
-/** Folders and files starting with a dot (.obsidian, .trash) are never imported. */
-function hidden(path: string): boolean {
-  return path.split("/").some((part) => part.startsWith("."));
-}
-
-function folderOf(path: string): string {
-  const i = path.lastIndexOf("/");
-  return i < 0 ? "" : path.slice(0, i);
-}
-
-function baseName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
-}
 
 function withoutExtension(name: string): string {
   return name.replace(/\.[^.]+$/, "");
@@ -269,40 +271,19 @@ function applyEdit(text: string, edit: TextEdit | null): string {
 }
 
 const WIKILINK = /(?<!!)\[\[[^\]\n]+\]\]/g;
-const WIKI_EMBED = /!\[\[([^\]\n]+)\]\]/g;
-const MARKDOWN_EMBED = /!\[[^\]\n]*\]\(([^)\n]+)\)/g;
-
-/** Embedded files of a note, as written, that are not web addresses. */
-function embeds(body: string): { target: string; wiki: boolean }[] {
-  const out: { target: string; wiki: boolean }[] = [];
-  for (const m of body.matchAll(WIKI_EMBED)) out.push({ target: m[1].split("|")[0].split("#")[0].trim(), wiki: true });
-  for (const m of body.matchAll(MARKDOWN_EMBED)) {
-    const target = m[1].trim().replace(/^<|>$/g, "").split(/\s+"/)[0];
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(target)) out.push({ target, wiki: false });
-  }
-  return out;
-}
 
 /** Plans the import of a vault with the choices made in its report. */
 export function planImport(vault: Vault, options: ImportOptions, before: readonly ImportedBefore[]): ImportPlan {
-  const importedBefore = new Map<string, Set<string>>();
+  const importedBefore = new Map<string, ImportedBefore[]>();
   for (const b of before) {
-    if (!importedBefore.has(b.path)) importedBefore.set(b.path, new Set());
-    importedBefore.get(b.path)!.add(b.sha256);
+    if (!importedBefore.has(b.path)) importedBefore.set(b.path, []);
+    importedBefore.get(b.path)!.push(b);
   }
   const vaultNotes = vault.notes.filter((n) => !hidden(n.path)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-
-  // Embeds are found by their path, or by their name anywhere in the vault,
-  // as Obsidian does.
-  const allFiles = [...vaultNotes.map((n) => n.path), ...vault.otherFiles.filter((p) => !hidden(p))];
-  const byPath = new Set(allFiles.map((p) => p.toLowerCase()));
-  const byName = new Set(allFiles.flatMap((p) => [baseName(p).toLowerCase(), withoutExtension(baseName(p)).toLowerCase()]));
-  const resolves = (e: { target: string; wiki: boolean }, from: string): boolean => {
-    const target = decodeTarget(e.target).toLowerCase();
-    if (e.wiki) return byPath.has(target) || byPath.has(`${target}.md`) || byName.has(baseName(target));
-    const folder = folderOf(from).toLowerCase();
-    return byPath.has(normalizePath(folder === "" ? target : `${folder}/${target}`)) || byPath.has(normalizePath(target));
-  };
+  const resolve = embedResolver(
+    vaultNotes.map((n) => n.path),
+    vault.otherFiles,
+  );
 
   const excluded = (folder: string) => [...options.excludedFolders].some((f) => isWithin(folder, f));
   const inInbox = (folder: string) => options.inboxFolder !== "" && isWithin(folder, options.inboxFolder);
@@ -330,7 +311,10 @@ export function planImport(vault: Vault, options: ImportOptions, before: readonl
     wikilinks: 0,
     notesWithWikilinks: 0,
     embeds: 0,
+    attachments: { images: 0, others: 0, bytes: 0 },
+    embeddedNotes: 0,
     unresolvedEmbeds: [],
+    tooLargeEmbeds: [],
     emptyNotes: [],
     largeNotes: [],
     alreadyImported: 0,
@@ -338,15 +322,26 @@ export function planImport(vault: Vault, options: ImportOptions, before: readonl
   };
   // The notes to import, parsed, and what their fields hold.
   const toImport: { note: VaultNote; parsed: Parsed }[] = [];
+  const conversions: PlannedConversion[] = [];
+  const attachments = new Map<string, EmbeddedFile>();
   const fieldReports = new Map<string, FieldReport>();
   for (const n of vaultNotes) {
     if (excluded(folderOf(n.path))) continue;
-    const hashes = importedBefore.get(n.path);
-    if (hashes?.has(n.sha256)) {
+    const earlier = importedBefore.get(n.path);
+    const same = earlier?.filter((b) => b.sha256 === n.sha256) ?? [];
+    if (same.length > 0) {
       report.alreadyImported++;
+      // Its notes get the embeds they still have as text.
+      for (const b of same) {
+        const found = noteEmbeds(b.text, n.path, resolve);
+        if (found.conversions.length === 0) continue;
+        const files = embeddedFiles(found.conversions);
+        conversions.push({ noteId: b.noteId, path: n.path, attachments: files });
+        for (const f of files) attachments.set(f.sha256, f);
+      }
       continue;
     }
-    if (hashes) {
+    if (earlier) {
       report.changedSinceImport.push(n.path);
       continue;
     }
@@ -373,16 +368,20 @@ export function planImport(vault: Vault, options: ImportOptions, before: readonl
     const folder = folderOf(n.path);
     report.otherFrontMatterLines += parsed.otherLines.length;
 
-    const body = parsed.body.replace(/^\s*\n/, "").trimEnd();
-    if (body.trim() === "") report.emptyNotes.push(n.path);
+    const written = parsed.body.replace(/^\s*\n/, "").trimEnd();
+    if (written.trim() === "") report.emptyNotes.push(n.path);
     if (new TextEncoder().encode(n.text).length > LARGE_NOTE_BYTES) report.largeNotes.push(n.path);
-    const links = body.match(WIKILINK)?.length ?? 0;
+    const links = written.match(WIKILINK)?.length ?? 0;
     report.wikilinks += links;
     if (links > 0) report.notesWithWikilinks++;
-    for (const e of embeds(body)) {
-      report.embeds++;
-      if (!resolves(e, n.path)) report.unresolvedEmbeds.push(`${n.path}: ${e.target}`);
-    }
+    const found = noteEmbeds(written, n.path, resolve);
+    report.embeds += found.conversions.length + found.notes + found.unresolved.length + found.tooLarge.length;
+    report.embeddedNotes += found.notes;
+    report.unresolvedEmbeds.push(...found.unresolved.map((t) => `${n.path}: ${t}`));
+    report.tooLargeEmbeds.push(...found.tooLarge.map((t) => `${n.path}: ${t}`));
+    const files = embeddedFiles(found.conversions);
+    for (const f of files) attachments.set(f.sha256, f);
+    const body = applyEdits(written, found.conversions);
     for (const tag of new Set(tagOccurrences(body).map((t) => t.tag))) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
 
     // Creation date: front matter, then the file name, then the file's time.
@@ -433,28 +432,15 @@ export function planImport(vault: Vault, options: ImportOptions, before: readonl
     }
     for (const t of tags) text = applyEdit(text, addTagEdit(text, t));
 
-    notes.push({ path: n.path, sha256: n.sha256, text, createdAt: zonedTimestamp(created, options.timeZone), dateSource });
+    notes.push({ path: n.path, sha256: n.sha256, text, createdAt: zonedTimestamp(created, options.timeZone), dateSource, attachments: files });
+  }
+  for (const f of attachments.values()) {
+    if (isImage(f.type)) report.attachments.images++;
+    else report.attachments.others++;
+    report.attachments.bytes += f.size;
   }
 
   report.fields = [...fieldReports.values()].sort((a, b) => b.notes - a.notes || (a.key < b.key ? -1 : 1));
   report.tags = [...tagCounts].map(([tag, count]) => ({ tag, notes: count })).sort((a, b) => b.notes - a.notes || (a.tag < b.tag ? -1 : 1));
-  return { notes, report };
-}
-
-function decodeTarget(target: string): string {
-  try {
-    return decodeURIComponent(target);
-  } catch {
-    return target;
-  }
-}
-
-/** Resolves `.` and `..` in a path inside the vault. */
-function normalizePath(path: string): string {
-  const out: string[] = [];
-  for (const part of path.split("/")) {
-    if (part === "..") out.pop();
-    else if (part !== "." && part !== "") out.push(part);
-  }
-  return out.join("/");
+  return { notes, conversions, report };
 }

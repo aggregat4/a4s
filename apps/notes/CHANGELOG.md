@@ -49,8 +49,12 @@ Release notes for a tag are taken from the matching version section, so the
 - Import an Obsidian vault, from Settings. A report shows the folders and the tags they
   become, the tags and front-matter fields found, where creation dates come
   from, and links and embeds, before anything is saved. Folders can be left
-  out and each field used, kept as text or dropped. Importing again skips
-  the notes imported already and lists those changed in Obsidian since.
+  out and each field used, kept as text or dropped. Embedded images and
+  files (`![[photo.png]]`, `![alt](photo.png)`) are imported as attachments,
+  and the report lists their total size and those not found in the vault.
+  Importing again skips the notes imported already, adds the embedded files
+  of notes imported before without them, and lists those changed in
+  Obsidian since.
 - Notes sync between devices through the server. Each device keeps working
   without a connection and sends its changes once it is back, and edits
   made to one note on several devices at once all end up in it. A device's
