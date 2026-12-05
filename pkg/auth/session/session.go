@@ -173,6 +173,18 @@ func DevUserMiddleware(userID string) func(http.Handler) http.Handler {
 	}
 }
 
+// DevCookieUserMiddleware takes the user of a request from the dev user
+// cookie alone: without the cookie the request is signed out. Apps that
+// work offline use it to test signing in and out in dev mode.
+func DevCookieUserMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cookie, err := r.Cookie(DevUserCookie); err == nil && cookie.Value != "" && len(cookie.Value) <= 128 {
+			r = r.WithContext(ContextWithUserID(r.Context(), cookie.Value))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (m *Manager) handleIDToken(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken) error {
 	var claims struct {
 		Subject string `json:"sub"`

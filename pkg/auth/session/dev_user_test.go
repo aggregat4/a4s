@@ -26,3 +26,23 @@ func TestDevUserMiddlewareUsesTheRequestedUser(t *testing.T) {
 		}
 	}
 }
+
+func TestDevCookieUserMiddlewareIsSignedOutWithoutTheCookie(t *testing.T) {
+	var got string
+	var signedIn bool
+	handler := DevCookieUserMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, signedIn = UserIDFromContext(r.Context())
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	if signedIn {
+		t.Errorf("without a cookie: signed in as %q", got)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: DevUserCookie, Value: "e2e-1"})
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	if !signedIn || got != "e2e-1" {
+		t.Errorf("with a cookie: user %q, signed in %v", got, signedIn)
+	}
+}
