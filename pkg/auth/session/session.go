@@ -1,6 +1,8 @@
 // Package session signs users in through an OpenID Provider and keeps them
-// signed in with an encrypted session cookie, which records the OIDC
-// subject as the user id. In dev mode, DevUserMiddleware stands in for it.
+// signed in with an encrypted session cookie, which records the user id: the
+// OIDC subject, or the application's own user when Config.ResolveUser maps
+// the subject to one. The cookie also carries flash messages. In dev mode,
+// DevUserMiddleware stands in for it.
 package session
 
 import (
@@ -36,6 +38,10 @@ type Config struct {
 	CookieSameSite http.SameSite
 	CookieDomain   string
 	FallbackURL    string
+	// ResolveUser maps a verified ID token to the user id the session
+	// records, for applications that keep users of their own. It runs once
+	// per sign-in. When nil, the session records the token's subject.
+	ResolveUser func(ctx context.Context, idToken *oidc.IDToken) (userID string, err error)
 }
 
 type Manager struct {
@@ -43,6 +49,7 @@ type Manager struct {
 	sessionStore  *sessions.CookieStore
 	cookieOptions *sessions.Options
 	fallbackURL   string
+	resolveUser   func(ctx context.Context, idToken *oidc.IDToken) (string, error)
 }
 
 func NewManager(cfg Config) (*Manager, error) {
@@ -77,6 +84,7 @@ func NewManager(cfg Config) (*Manager, error) {
 		sessionStore:  store,
 		cookieOptions: options,
 		fallbackURL:   cfg.FallbackURL,
+		resolveUser:   cfg.ResolveUser,
 	}, nil
 }
 
@@ -175,6 +183,24 @@ func (m *Manager) handleIDToken(w http.ResponseWriter, r *http.Request, idToken 
 	if claims.Subject == "" {
 		return errors.New("id token missing sub claim")
 	}
+	userID := claims.Subject
+	if m.resolveUser != nil {
+		var err error
+		userID, err = m.resolveUser(r.Context(), idToken)
+		if err != nil {
+			return err
+		}
+	}
+	return m.StartSession(w, r, userID)
+}
+
+// StartSession signs the request's browser in as userID, replacing any
+// session it had. The OIDC callback calls it; tests use it to sign in
+// without an OpenID Provider.
+func (m *Manager) StartSession(w http.ResponseWriter, r *http.Request, userID string) error {
+	if userID == "" {
+		return errors.New("session user id is empty")
+	}
 	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
 	if err != nil {
 		// An undecodable cookie (for example after a session key rotation)
@@ -185,8 +211,48 @@ func (m *Manager) handleIDToken(w http.ResponseWriter, r *http.Request, idToken 
 		}
 	}
 	session.Options = cloneOptions(m.cookieOptions)
-	session.Values["user_id"] = claims.Subject
+	session.Values["user_id"] = userID
 	return session.Save(r, w)
+}
+
+// Flash is a message kept in the session until the next page shows it.
+type Flash struct {
+	Kind    string
+	Message string
+}
+
+// AddFlash keeps a message of the given kind, such as "error" or "success",
+// in the session for the next page to show.
+func (m *Manager) AddFlash(w http.ResponseWriter, r *http.Request, kind, message string) error {
+	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	if session == nil {
+		return err
+	}
+	session.Options = cloneOptions(m.cookieOptions)
+	session.AddFlash(message, kind)
+	return session.Save(r, w)
+}
+
+// TakeFlashes returns the messages of the given kinds, in that order, and
+// removes them from the session.
+func (m *Manager) TakeFlashes(w http.ResponseWriter, r *http.Request, kinds ...string) ([]Flash, error) {
+	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	if err != nil {
+		return nil, err
+	}
+	var flashes []Flash
+	for _, kind := range kinds {
+		for _, value := range session.Flashes(kind) {
+			if message, ok := value.(string); ok {
+				flashes = append(flashes, Flash{Kind: kind, Message: message})
+			}
+		}
+	}
+	if len(flashes) == 0 {
+		return nil, nil
+	}
+	session.Options = cloneOptions(m.cookieOptions)
+	return flashes, session.Save(r, w)
 }
 
 func (m *Manager) userIDFromSession(r *http.Request) (string, bool) {
@@ -205,6 +271,9 @@ func (m *Manager) userIDFromSession(r *http.Request) (string, bool) {
 	return userID, true
 }
 
+// parseSessionKey reads the session key as base64 when it decodes to a key
+// that is long enough, and otherwise as text of at least 32 characters, so
+// that a long hex or text key that happens to be valid base64 still works.
 func parseSessionKey(raw string) ([]byte, error) {
 	if raw == "" {
 		key := make([]byte, 32)
@@ -214,14 +283,11 @@ func parseSessionKey(raw string) ([]byte, error) {
 		return key, nil
 	}
 	trimmed := strings.TrimSpace(raw)
-	if decoded, err := base64.StdEncoding.DecodeString(trimmed); err == nil {
-		if len(decoded) < 32 {
-			return nil, errors.New("session key must decode to at least 32 bytes")
-		}
+	if decoded, err := base64.StdEncoding.DecodeString(trimmed); err == nil && len(decoded) >= 32 {
 		return decoded, nil
 	}
 	if len(trimmed) < 32 {
-		return nil, errors.New("session key must be at least 32 characters or base64")
+		return nil, errors.New("session key must be at least 32 characters, or base64 of at least 32 bytes")
 	}
 	return []byte(trimmed), nil
 }
