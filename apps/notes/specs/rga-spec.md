@@ -141,7 +141,13 @@ anything.
 Go — package `rga`: `NewDocument(actorID)`, `Insert`, `Delete`,
 `ApplyRemote`, `VisibleText`, `Elements`, `ElementAtOffset`,
 `OffsetOfElement`, `Lamport`, `PendingCount`, `ExportState`, `MergeState`,
-`LoadState(actorID, State) (*Document, error)`.
+`LoadState(actorID, State) (*Document, error)`, and
+`MissingOperations(State, deleter)` for recovering a restored server from a
+device's state (notes-spec §5.8): the operations that give the document
+what the state holds and it lacks. Inserts are rebuilt with the actor,
+sequence and Lamport value they were made with, found again from the
+elements, which share them; deletes, whose authors a state does not
+record, come as one delete by the actor `deleter`.
 
 TypeScript — module `client/src/crdt/rga.ts`: `RgaDocument` with the same
 methods in camel case, `RgaDocument.loadState(actorId, state)` throwing on an

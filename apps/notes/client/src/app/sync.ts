@@ -17,8 +17,8 @@ import type { NoteRow, NoteStore, RemoteEntry, SnapshotNote, SyncCursor } from "
  * - signedOut: the server needs a sign-in;
  * - otherAccount: this database belongs to another account than the one
  *   signed in, so nothing is synced (notes-spec §5.6);
- * - restored: the server was restored from a backup; the device must
- *   recover before it syncs again (notes-spec §5.8).
+ * - restored: the server was restored from a backup again while this
+ *   device recovered from an earlier restore; the next sync starts over.
  */
 export type SyncState = "synced" | "offline" | "unreachable" | "signedOut" | "otherAccount" | "restored";
 
@@ -51,12 +51,17 @@ const INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 /** At most this many outbox entries per push; the server takes 5000. */
 const PUSH_BATCH = 500;
+/** At most this many notes, and about this many bytes, per recovery request. */
+const RECOVER_NOTES = 200;
+const RECOVER_BYTES = 4 << 20;
 
 /** A sync step stopped: sync stands at `state` until the next try. */
 class Stopped extends Error {
   constructor(
     readonly state: SyncState,
     readonly accounts?: SyncStatus["accounts"],
+    /** For restored: the server's generation now. */
+    readonly generation?: string,
   ) {
     super(state);
   }
@@ -181,7 +186,53 @@ export class SyncEngine {
     const account = await this.bindAccount();
     await this.push(account);
     const cursor = await this.store.syncCursor();
-    await this.pull(cursor ?? (await this.bootstrap()));
+    if (cursor === undefined) return this.pull(await this.bootstrap());
+    try {
+      await this.pull(cursor);
+    } catch (err) {
+      if (!(err instanceof Stopped && err.state === "restored" && err.generation)) throw err;
+      await this.recover(account, err.generation);
+      await this.pull(await this.bootstrap());
+    }
+  }
+
+  /**
+   * After a restore from backup (notes-spec §5.8), sends this device's
+   * registry and note states, in batches, so the server gets back what it
+   * lost. Only then does the device forget its cursor, to take in the
+   * server's snapshot like a new device, merging it into what it has. An
+   * interrupted recovery starts again at the next sync: the server stores
+   * nothing twice.
+   */
+  private async recover(account: string, generation: string): Promise<void> {
+    // Note states are sent as the JSON they are, joined into batches.
+    const post = (fields: string) =>
+      this.call("/sync/recover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: `{"account":${JSON.stringify(account)},"generation":${JSON.stringify(generation)},${fields}}`,
+      });
+    await post(`"registry":${JSON.stringify((await this.store.registryState()) ?? null)},"notes":[]`);
+    let batch: string[] = [];
+    let bytes = 0;
+    const flush = async () => {
+      if (batch.length > 0) await post(`"notes":[${batch.join(",")}]`);
+      batch = [];
+      bytes = 0;
+    };
+    for (let after = ""; ; ) {
+      const page = await this.store.noteStates(after, RECOVER_NOTES);
+      for (const note of page) {
+        const json = JSON.stringify(note);
+        if (batch.length === RECOVER_NOTES || (batch.length > 0 && bytes + json.length > RECOVER_BYTES)) await flush();
+        batch.push(json);
+        bytes += json.length;
+      }
+      if (page.length < RECOVER_NOTES) break;
+      after = page[page.length - 1].noteId;
+    }
+    await flush();
+    await this.store.forgetSyncCursor();
   }
 
   /**
@@ -267,7 +318,7 @@ export class SyncEngine {
       this.again = true;
       throw new Stopped("otherAccount");
     }
-    if (body.error === "generationMismatch") throw new Stopped("restored");
+    if (body.error === "generationMismatch") throw new Stopped("restored", undefined, body.generation);
     console.error(`sync: ${path} answered ${response.status}`, body);
     throw new Stopped("unreachable");
   }

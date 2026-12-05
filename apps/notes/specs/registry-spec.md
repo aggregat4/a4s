@@ -94,7 +94,10 @@ Go — package `registry`: `New(actorID)`, `Create`, `SetNoteDate`,
 TypeScript — module `client/src/crdt/registry.ts` with the same operations. It also has
 `mergeState(state)`, which merges a saved state as if the operations that
 made it had been applied, for taking in a server snapshot (notes-spec
-§5.2); Go gets it with restore recovery (notes-spec §5.8).
+§5.2). Go instead has `MissingOperations(state)`, the operations that give
+the registry what a device's state holds and it lacks, each with the stamp
+of the write it rebuilds, for recovering a restored server (notes-spec
+§5.8).
 
 ## 5. Shared fixtures (`registry-fixtures/*.json`)
 

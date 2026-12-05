@@ -31,6 +31,7 @@ func newServer(t *testing.T) server {
 	t.Cleanup(func() { _ = db.Close() })
 	mux := http.NewServeMux()
 	Register(mux, db)
+	RegisterDev(mux, db)
 	s := httptest.NewServer(session.DevCookieUserMiddleware(mux))
 	t.Cleanup(s.Close)
 	return server{t, s}
@@ -313,4 +314,83 @@ func TestABootstrapOfAnotherGenerationIsRefused(t *testing.T) {
 	if status := s.do("ann", http.MethodGet, "/sync/bootstrap?after="+noteID+"&generation=older", nil, &e); status != http.StatusConflict || e.Code != CodeGenerationMismatch {
 		t.Fatalf("bootstrap = %d %+v", status, e)
 	}
+}
+
+func TestADeviceRecoversWhatARestoreLost(t *testing.T) {
+	s := newServer(t)
+	ops := newNote(t, "actorA", "Hello")
+	s.push("ann", ops...)
+	kept := s.pull("ann", 0)
+
+	// The device's note gets an edit the server acknowledges, and then
+	// loses in a restore from a backup taken before it.
+	device := rga.NewDocument("actorB")
+	var first rga.Operation
+	if err := json.Unmarshal(ops[1].Payload, &first); err != nil {
+		t.Fatal(err)
+	}
+	device.ApplyRemote(first)
+	more := device.Insert(rga.ElementID{ActorID: "actorA", Sequence: 5}, " world")
+	s.push("ann", envelope(t, "note", noteID, more, "actorB", more.Lamport))
+	if status := s.do("ann", http.MethodPost, fmt.Sprintf("/dev/restore?keep=%d", kept.Latest), nil, nil); status != http.StatusNoContent {
+		t.Fatalf("restore: %d", status)
+	}
+	var e ErrorResponse
+	if status := s.do("ann", http.MethodGet, "/sync/pull?since=0&generation="+kept.Generation, nil, &e); status != http.StatusConflict || e.Code != CodeGenerationMismatch || e.Generation == kept.Generation {
+		t.Fatalf("pull after restore = %d %+v", status, e)
+	}
+
+	reg := registry.New("actorA")
+	var create registry.Operation
+	if err := json.Unmarshal(ops[0].Payload, &create); err != nil {
+		t.Fatal(err)
+	}
+	reg.Apply(create)
+	state := reg.ExportState()
+	req := RecoverRequest{Account: "ann", Generation: e.Generation, Registry: &state, Notes: []RecoverNote{{NoteID: noteID, State: device.ExportState(), ModifiedAt: "2026-11-25T10:00:00+01:00"}}}
+	var ok RecoverResponse
+	if status := s.do("ann", http.MethodPost, "/sync/recover", req, &ok); status != http.StatusOK || ok.Generation != e.Generation {
+		t.Fatalf("recover = %d %+v", status, ok)
+	}
+	after := s.pull("ann", 0)
+	b := s.bootstrap("ann", "")
+	loaded, err := rga.LoadState("reader", mustState(t, b.Notes[0].State))
+	if err != nil || loaded.VisibleText() != "Hello world" {
+		t.Fatalf("recovered text %q, %v", loaded.VisibleText(), err)
+	}
+	// The rebuilt insert is the edit as it was made.
+	last := after.Ops[len(after.Ops)-1]
+	if last.Actor != "actorB" || last.Clock != more.Lamport {
+		t.Fatalf("rebuilt op %+v", last)
+	}
+
+	// Recovering again, as after an interruption, stores nothing new.
+	if status := s.do("ann", http.MethodPost, "/sync/recover", req, &ok); status != http.StatusOK {
+		t.Fatalf("recover again = %d", status)
+	}
+	if again := s.pull("ann", 0); again.Latest != after.Latest {
+		t.Fatalf("latest %d after recovering again, was %d", again.Latest, after.Latest)
+	}
+
+	req.Generation = kept.Generation
+	if status := s.do("ann", http.MethodPost, "/sync/recover", req, &e); status != http.StatusConflict || e.Code != CodeGenerationMismatch {
+		t.Fatalf("recover with the old generation = %d %+v", status, e)
+	}
+	req.Generation, req.Account = ok.Generation, "bob"
+	if status := s.do("ann", http.MethodPost, "/sync/recover", req, &e); status != http.StatusConflict || e.Code != CodeAccountMismatch {
+		t.Fatalf("recover for another account = %d %+v", status, e)
+	}
+	req.Account, req.Notes[0].State.Format = "ann", 99
+	if status := s.do("ann", http.MethodPost, "/sync/recover", req, &e); status != http.StatusBadRequest || e.Code != CodeInvalid {
+		t.Fatalf("recover with a broken state = %d %+v", status, e)
+	}
+}
+
+func mustState(t *testing.T, raw json.RawMessage) rga.State {
+	t.Helper()
+	var s rga.State
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

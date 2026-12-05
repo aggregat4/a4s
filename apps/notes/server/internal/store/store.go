@@ -178,7 +178,15 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 	if err != nil {
 		return "", err
 	}
-	now := s.now()
+	if err := storeOps(ctx, tx, userID, ops, s.now()); err != nil {
+		return "", err
+	}
+	return generation, tx.Commit()
+}
+
+// storeOps stores operations received at now that are not stored yet, and
+// applies them to the states.
+func storeOps(ctx context.Context, tx *sql.Tx, userID int64, ops []Op, now time.Time) error {
 	receivedAt := timestamp(now)
 	// The operations stored now, by what they change, in order.
 	var registryOps []Op
@@ -191,7 +199,7 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 			ON CONFLICT (user_id, actor, clock, scope, resource_id) DO NOTHING`,
 			userID, op.Scope, op.ResourceID, op.Actor, op.Clock, op.WallTime, string(op.Payload), receivedAt)
 		if err != nil {
-			return "", fmt.Errorf("store op: %w", err)
+			return fmt.Errorf("store op: %w", err)
 		}
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			continue // stored before
@@ -207,32 +215,62 @@ func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, err
 	}
 	if len(registryOps) > 0 {
 		if err := applyToRegistry(ctx, tx, userID, registryOps); err != nil {
-			return "", err
+			return err
 		}
 	}
 	for _, noteID := range noteOrder {
 		if err := applyToNote(ctx, tx, userID, noteID, noteOps[noteID], now); err != nil {
-			return "", err
+			return err
 		}
 	}
-	return generation, tx.Commit()
+	return nil
 }
 
-func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) error {
-	r := registry.New(serverActor)
+// loadRegistry returns the user's registry, empty when there is none yet.
+func loadRegistry(ctx context.Context, tx *sql.Tx, userID int64) (*registry.Registry, error) {
 	var stored string
 	switch err := tx.QueryRowContext(ctx, `SELECT state FROM registry_states WHERE user_id = ?`, userID).Scan(&stored); {
 	case errors.Is(err, sql.ErrNoRows):
+		return registry.New(serverActor), nil
 	case err != nil:
-		return fmt.Errorf("load registry: %w", err)
-	default:
-		var state registry.State
-		if err := json.Unmarshal([]byte(stored), &state); err != nil {
-			return fmt.Errorf("read registry: %w", err)
-		}
-		if r, err = registry.LoadState(serverActor, state); err != nil {
-			return fmt.Errorf("read registry: %w", err)
-		}
+		return nil, fmt.Errorf("load registry: %w", err)
+	}
+	var state registry.State
+	if err := json.Unmarshal([]byte(stored), &state); err != nil {
+		return nil, fmt.Errorf("read registry: %w", err)
+	}
+	r, err := registry.LoadState(serverActor, state)
+	if err != nil {
+		return nil, fmt.Errorf("read registry: %w", err)
+	}
+	return r, nil
+}
+
+// loadNote returns a note's text and modified time; an empty document and
+// "" for a note the user has no state for.
+func loadNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string) (*rga.Document, string, error) {
+	var stored, modifiedAt string
+	switch err := tx.QueryRowContext(ctx, `SELECT state, modified_at FROM note_states WHERE user_id = ? AND note_id = ?`, userID, noteID).Scan(&stored, &modifiedAt); {
+	case errors.Is(err, sql.ErrNoRows):
+		return rga.NewDocument(serverActor), "", nil
+	case err != nil:
+		return nil, "", fmt.Errorf("load note %s: %w", noteID, err)
+	}
+	var state rga.State
+	if err := json.Unmarshal([]byte(stored), &state); err != nil {
+		return nil, "", fmt.Errorf("read note %s: %w", noteID, err)
+	}
+	doc, err := rga.LoadState(serverActor, state)
+	if err != nil {
+		return nil, "", fmt.Errorf("read note %s: %w", noteID, err)
+	}
+	return doc, modifiedAt, nil
+}
+
+func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) error {
+	r, err := loadRegistry(ctx, tx, userID)
+	if err != nil {
+		return err
 	}
 	for _, op := range ops {
 		var payload registry.Operation
@@ -257,20 +295,9 @@ func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) er
 // and moves its modified time to the latest of their wall times, each no
 // later than receivedAt (notes-spec §4.6).
 func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, ops []Op, receivedAt time.Time) error {
-	doc := rga.NewDocument(serverActor)
-	var stored, modifiedAt string
-	switch err := tx.QueryRowContext(ctx, `SELECT state, modified_at FROM note_states WHERE user_id = ? AND note_id = ?`, userID, noteID).Scan(&stored, &modifiedAt); {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
-		return fmt.Errorf("load note %s: %w", noteID, err)
-	default:
-		var state rga.State
-		if err := json.Unmarshal([]byte(stored), &state); err != nil {
-			return fmt.Errorf("read note %s: %w", noteID, err)
-		}
-		if doc, err = rga.LoadState(serverActor, state); err != nil {
-			return fmt.Errorf("read note %s: %w", noteID, err)
-		}
+	doc, modifiedAt, err := loadNote(ctx, tx, userID, noteID)
+	if err != nil {
+		return err
 	}
 	for _, op := range ops {
 		var payload rga.Operation

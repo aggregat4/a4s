@@ -111,7 +111,7 @@ export class NotesAppElement extends HTMLElement {
               <button type="button" @click=${() => this.app.signInAgain()}>Sign in as ${accounts.bound}</button>`
           : html`The notes on this device belong to another account, so nothing is synced.`;
       case "restored":
-        return html`The server was restored from a backup. Sync is paused.${waiting}`;
+        return html`The server was restored from a backup. This device sends it its notes again at the next sync.${waiting}`;
     }
   }
 

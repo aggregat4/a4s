@@ -28,6 +28,8 @@ class FakeServer {
   signedIn = true;
   pageSize = 2;
   pushes = 0;
+  /** What recovery requests sent: whether a registry came, and which notes. */
+  recovered: { registry: boolean; notes: string[] }[] = [];
 
   readonly fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), "http://notes.test");
@@ -43,6 +45,12 @@ class FakeServer {
         if (body.account !== this.account) return json(409, { error: "accountMismatch" });
         this.pushes++;
         for (const op of body.ops) this.store(op);
+        return json(200, { generation: this.generation });
+      }
+      case "/sync/recover": {
+        const body = JSON.parse(String(init.body)) as { account: string; generation: string; registry?: unknown; notes: { noteId: string }[] };
+        if (body.generation !== this.generation) return json(409, { error: "generationMismatch", generation: this.generation });
+        this.recovered.push({ registry: body.registry !== undefined && body.registry !== null, notes: body.notes.map((n) => n.noteId) });
         return json(200, { generation: this.generation });
       }
       case "/sync/pull": {
@@ -163,16 +171,22 @@ test("signed out, changes stay on the device and are counted", async () => {
   assert.equal(server.log.length, 2);
 });
 
-test("after the server was restored, the device stops before pulling and keeps its cursor", async () => {
+test("after the server was restored, the device sends its states back before it pulls again", async () => {
   const server = new FakeServer();
   server.writeNote("01JDE2Q7K0000000000000000A", "Before the restore");
   const d = await device(server);
   await d.syncNow();
+  // A restore loses everything; the device's state is the only copy left.
   server.generation = "g2";
-  await d.session.createNote(metadata, "After the restore");
+  server.log = [];
   await d.syncNow();
-  assert.equal(d.sync.status().state, "restored");
-  assert.deepEqual(await d.store.syncCursor(), { generation: "g1", serverSeq: 2 });
+  assert.deepEqual(server.recovered, [
+    { registry: true, notes: [] },
+    { registry: false, notes: ["01JDE2Q7K0000000000000000A"] },
+  ]);
+  assert.deepEqual(d.sync.status(), { state: "synced", pending: 0 });
+  assert.deepEqual(await d.store.syncCursor(), { generation: "g2", serverSeq: 0 });
+  assert.deepEqual((await d.store.rows()).map((r) => r.text), ["Before the restore"]);
 });
 
 test("after the session changes to another account, the device pulls nothing of it", async () => {

@@ -56,6 +56,7 @@ func New(cfg Config) (http.Handler, error) {
 			http.SetCookie(w, &http.Cookie{Name: session.DevUserCookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			http.Redirect(w, r, "/", http.StatusFound)
 		})
+		syncapi.RegisterDev(mux, cfg.Store)
 		handler = web.Protect(session.DevCookieUserMiddleware(mux))
 	}
 	return handler, nil

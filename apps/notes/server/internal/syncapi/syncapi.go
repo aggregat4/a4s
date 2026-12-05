@@ -26,8 +26,10 @@ const (
 	// BootstrapPageSize is the most notes one bootstrap page returns.
 	BootstrapPageSize = 500
 	// A push holds at most this many operations and bytes.
-	maxPushOps   = 5000
-	maxPushBytes = 16 << 20
+	maxPushOps = 5000
+	// maxRecoverNotes is the most note states one recovery batch takes.
+	maxRecoverNotes = 500
+	maxPushBytes    = 16 << 20
 )
 
 var (
@@ -87,6 +89,26 @@ type NoteState struct {
 	ModifiedAt string `json:"modifiedAt"`
 }
 
+// RecoverRequest is a batch of a device's states after a restore from
+// backup (notes-spec §5.8). Generation is the one the device learned from
+// the server's refusal; the registry comes in one of the batches.
+type RecoverRequest struct {
+	Account    string          `json:"account"`
+	Generation string          `json:"generation"`
+	Registry   *registry.State `json:"registry,omitempty"`
+	Notes      []RecoverNote   `json:"notes"`
+}
+
+type RecoverNote struct {
+	NoteID     string    `json:"noteId"`
+	State      rga.State `json:"state"`
+	ModifiedAt string    `json:"modifiedAt"`
+}
+
+type RecoverResponse struct {
+	Generation string `json:"generation"`
+}
+
 type SessionResponse struct {
 	Account string `json:"account"`
 }
@@ -116,6 +138,29 @@ func Register(mux *http.ServeMux, s *store.Store) {
 	mux.HandleFunc("POST /sync/push", a.push)
 	mux.HandleFunc("GET /sync/pull", a.pull)
 	mux.HandleFunc("GET /sync/bootstrap", a.bootstrap)
+	mux.HandleFunc("POST /sync/recover", a.recover)
+}
+
+// RegisterDev adds routes for dev mode only: POST /dev/restore?keep=N
+// makes the signed-in user's data what a backup taken at server sequence
+// N would restore, so tests simulate a restore for their own user.
+func RegisterDev(mux *http.ServeMux, s *store.Store) {
+	mux.HandleFunc("POST /dev/restore", func(w http.ResponseWriter, r *http.Request) {
+		subject, ok := user(w, r)
+		if !ok {
+			return
+		}
+		keep, err := strconv.ParseInt(r.URL.Query().Get("keep"), 10, 64)
+		if err != nil || keep < 0 {
+			refuse(w, http.StatusBadRequest, CodeInvalid, "keep must be a server sequence, 0 or more")
+			return
+		}
+		if err := s.RestoreTo(r.Context(), subject, keep); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -183,6 +228,47 @@ func (a api) push(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, PushResponse{Generation: generation})
+}
+
+func (a api) recover(w http.ResponseWriter, r *http.Request) {
+	subject, ok := user(w, r)
+	if !ok {
+		return
+	}
+	var req RecoverRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPushBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		refuse(w, http.StatusBadRequest, CodeInvalid, "the request is not a recovery: "+err.Error())
+		return
+	}
+	if req.Account != subject {
+		refuse(w, http.StatusConflict, CodeAccountMismatch, "these notes belong to another account")
+		return
+	}
+	if len(req.Notes) > maxRecoverNotes {
+		refuse(w, http.StatusRequestEntityTooLarge, CodeInvalid, fmt.Sprintf("at most %d notes per recovery", maxRecoverNotes))
+		return
+	}
+	notes := make([]store.RecoveredNote, 0, len(req.Notes))
+	for i, n := range req.Notes {
+		if !noteIDPattern.MatchString(n.NoteID) {
+			refuse(w, http.StatusBadRequest, CodeInvalid, fmt.Sprintf("note %d: noteId must be a note id", i))
+			return
+		}
+		notes = append(notes, store.RecoveredNote{NoteID: n.NoteID, State: n.State, ModifiedAt: n.ModifiedAt})
+	}
+	generation, err := a.store.Recover(r.Context(), subject, req.Generation, req.Registry, notes)
+	switch {
+	case errors.Is(err, store.ErrGenerationMismatch):
+		writeJSON(w, http.StatusConflict, ErrorResponse{Code: CodeGenerationMismatch, Message: "the server was restored from a backup again", Generation: generation})
+	case errors.Is(err, store.ErrInvalidState):
+		refuse(w, http.StatusBadRequest, CodeInvalid, err.Error())
+	case err != nil:
+		serverError(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, RecoverResponse{Generation: generation})
+	}
 }
 
 // validate checks an operation's envelope and that its payload is an

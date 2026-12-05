@@ -369,6 +369,28 @@ export class NoteStore {
     return this.setMeta(SYNC_CURSOR, cursor);
   }
 
+  /** Forgets the cursor, so the next sync takes in the server's snapshot. */
+  async forgetSyncCursor(): Promise<void> {
+    const tx = this.db.transaction(META, "readwrite");
+    tx.objectStore(META).delete(SYNC_CURSOR);
+    await done(tx);
+  }
+
+  /**
+   * The text states of up to `limit` notes after the note `after`, in note
+   * id order, with their modified times, for recovering a restored server.
+   */
+  async noteStates(after: string, limit: number): Promise<SnapshotNote[]> {
+    const tx = this.db.transaction([CRDT, NOTES]);
+    const range = after === "" ? undefined : IDBKeyRange.lowerBound(after, true);
+    const [keys, states] = await Promise.all([
+      request(tx.objectStore(CRDT).getAllKeys(range, limit)),
+      request(tx.objectStore(CRDT).getAll(range, limit) as IDBRequest<RgaState[]>),
+    ]);
+    const rows = await Promise.all(keys.map((k) => request(tx.objectStore(NOTES).get(k) as IDBRequest<NoteRow | undefined>)));
+    return keys.map((k, i) => ({ noteId: String(k), state: states[i], modifiedAt: rows[i]?.modifiedAt ?? "" }));
+  }
+
   /** The oldest outbox entries, at most `limit`, with their keys. */
   async outboxPage(limit: number): Promise<{ keys: IDBValidKey[]; entries: OutboxEntry[] }> {
     const store = this.db.transaction(OUTBOX).objectStore(OUTBOX);

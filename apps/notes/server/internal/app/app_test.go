@@ -115,6 +115,10 @@ func TestSigningInThroughTheOpenIDProvider(t *testing.T) {
 	if got := account(t, c, srv.URL); got != "ann-sub" {
 		t.Fatalf("account = %q, want ann-sub", got)
 	}
+	// Simulating a restore is for dev mode only.
+	if res, _ := request(t, c, http.MethodPost, srv.URL+"/dev/restore?keep=0"); res.StatusCode == http.StatusNoContent {
+		t.Fatal("a restore was simulated outside dev mode")
+	}
 	request(t, c, http.MethodPost, srv.URL+"/auth/logout")
 	if got := account(t, c, srv.URL); got != "" {
 		t.Fatalf("still signed in as %q after signing out", got)

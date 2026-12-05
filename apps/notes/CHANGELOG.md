@@ -48,3 +48,6 @@ Release notes for a tag are taken from the matching version section, so the
   and the app offers to sign in with the notes' account. Settings show the account, when
   the device last synced, what waits to sync, and whether the browser keeps
   the notes.
+- After the server is restored from a backup, each device sends back the
+  notes and edits it has that the server lost, edits the server had
+  already received included.

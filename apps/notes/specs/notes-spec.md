@@ -554,16 +554,24 @@ them in their note and registry states. Recovery therefore works from the
 devices' states, not from their outboxes:
 
 1. A device that sees a new server generation (§5.1) keeps all its local
-   data. It never rebootstraps over it.
+   data. It never replaces it with the server's.
 2. It pushes its outbox as usual, then sends its registry state and the
    state of every note to `POST /sync/recover`, in batches. The server
    merges each state into its own with the shared CRDT code (§5.2) and
    stores whatever it lacked as ops, keeping their original actor and clock
-   where the state records them. Merging is idempotent, so an interrupted
-   recovery simply starts again.
-3. Only after the server has acknowledged every batch does the device store
-   the new generation, reset its cursor and pull, merging what it receives
-   into its local state like any other remote ops.
+   where the state records them: inserts and registry writes keep theirs,
+   so an op the server still has is stored once; deletes, whose authors a
+   state does not record, are stored as one delete per note by an actor of
+   that recovery's own (rga-spec §5). Merging is idempotent, so an
+   interrupted recovery simply starts again.
+3. Only after the server has acknowledged every batch does the device
+   forget its cursor and take in the server's snapshot like a new device
+   (§5.2), merging it into its local state, and pull from there.
+
+The dev-mode server has `POST /dev/restore?keep=N`, which makes the
+signed-in user's data what a backup taken at server sequence N would
+restore, with a new generation, so tests simulate a restore for their own
+user.
 
 **What cannot be recovered:** ops that reached the server after the backup
 and that no remaining device still holds, for example from a device that
