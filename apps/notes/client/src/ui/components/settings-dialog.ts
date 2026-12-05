@@ -16,6 +16,8 @@ type Info = { bound: string | undefined; lastSynced: string | undefined; persist
 /**
  * Settings (notes-spec §5.6, §5.7): the account, when this device last
  * synced and what waits to sync, and whether the browser keeps the notes.
+ * It also holds the rarely used Obsidian import and Markdown export (§10),
+ * which it asks for with the `import-notes` and `export-notes` events.
  */
 export class SettingsDialogElement extends HTMLElement {
   private app!: SettingsSetup;
@@ -40,6 +42,16 @@ export class SettingsDialogElement extends HTMLElement {
     const [bound, lastSynced, persisted] = await Promise.all([this.app.sync.boundAccount(), this.app.sync.lastSynced(), this.app.storagePersisted()]);
     this.info = { bound, lastSynced, persisted };
     this.renderView();
+  }
+
+  /** Asks for the import, which opens a dialog of its own in place of this one. */
+  private importNotes(): void {
+    this.dialog.close();
+    this.dispatchEvent(new CustomEvent("import-notes", { bubbles: true }));
+  }
+
+  private exportNotes(): void {
+    this.dispatchEvent(new CustomEvent("export-notes", { bubbles: true }));
   }
 
   private async signOut(): Promise<void> {
@@ -80,6 +92,13 @@ export class SettingsDialogElement extends HTMLElement {
               </div>
             </dl>`
           : nothing}
+        <section class="settings-section" aria-labelledby="settings-notes-title">
+          <h3 id="settings-notes-title">Import and export</h3>
+          <div class="settings-tools">
+            <button type="button" @click=${() => this.importNotes()}>Import from Obsidian…</button>
+            <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
+          </div>
+        </section>
         <div class="dialog-actions">
           <button type="button" @click=${() => this.app.sync.request()}>Sync now</button>
           ${signedIn === null

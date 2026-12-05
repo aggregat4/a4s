@@ -9,8 +9,15 @@ import { card, editor, newNote, openApp } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");
 
+/** Opens a rarely used action, which Settings holds. */
+async function fromSettings(page: Page, action: string): Promise<void> {
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: action }).click();
+}
+
 async function chooseVault(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Import from Obsidian…" }).click();
+  await fromSettings(page, "Import from Obsidian…");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden();
   await page.getByLabel("Vault folder").setInputFiles(VAULT);
 }
 
@@ -162,7 +169,7 @@ test("all notes are exported as Markdown files with front matter in a zip", asyn
   await newNote(page, "Größe: 42?");
 
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export all notes" }).click();
+  await fromSettings(page, "Export all notes");
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("notes-2026-11-25.zip");
   const files = unzip(await readFile((await download.path())!));

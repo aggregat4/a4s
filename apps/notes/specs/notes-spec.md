@@ -705,7 +705,10 @@ production code.
   here rather than above the note, so the note's text starts at the top
   of its pane and nothing above it comes and goes. Search sits in the top bar rather than in the
   sidebar as in Tasklists, because it is the main way to find notes.
-- **Sidebar:** Inbox (with count), All notes, tag tree with counts, Trash.
+- **Sidebar:** under the wordmark, which heads its column in the top bar:
+  Inbox (with count), All notes, tag tree with counts, Trash, and Settings
+  at the bottom. The Obsidian import and the export (§10) are rarely used,
+  so they are in Settings.
 - **List:** with an empty search, notes grouped by month and day of their
   note date, newest or oldest first, or by "Recently edited"; with a search,
   ranked by relevance (the order can be switched). Days are grouped in the

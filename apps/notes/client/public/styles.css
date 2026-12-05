@@ -607,6 +607,17 @@
 
 .settings-dialog {
     width: min(520px, calc(100vw - 2 * var(--space-md)));
+
+    h3 {
+        margin: var(--space-lg) 0 var(--space-sm);
+        font-size: var(--font-size-base);
+    }
+
+    .settings-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+    }
 }
 
 .settings-list {

@@ -74,6 +74,8 @@ export class NotesAppElement extends HTMLElement {
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
     this.addEventListener("back", () => this.setView("list"));
+    this.addEventListener("import-notes", () => this.importDialog.open());
+    this.addEventListener("export-notes", () => this.exportNotes());
     document.addEventListener("keydown", (e) => this.shortcut(e));
     // Saves are batched; these save at once (notes-spec §5.3).
     document.addEventListener("visibilitychange", () => {
@@ -309,11 +311,9 @@ export class NotesAppElement extends HTMLElement {
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
-            <section class="sidebar-tools" aria-label="Tools">
-              <button type="button" @click=${() => this.importDialog.open()}>Import from Obsidian…</button>
-              <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
+            <div class="sidebar-tools">
               <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
-            </section>
+            </div>
           </nav>
           <section class="list-pane" aria-label=${scopeLabel}>
             <div class="list-head">
