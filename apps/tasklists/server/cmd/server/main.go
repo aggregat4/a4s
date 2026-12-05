@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aggregat4/a4s/apps/tasklists/server/internal/auth"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/httpapi"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 )
 
 //go:embed all:static
@@ -74,13 +74,13 @@ func main() {
 	authMode := strings.ToLower(strings.TrimSpace(os.Getenv("SERVER_AUTH_MODE")))
 	devUserID := os.Getenv("SERVER_DEV_USER_ID")
 
-	var authManager *auth.Manager
+	var authManager *session.Manager
 	if authMode != "dev" {
 		if issuerURL == "" || clientID == "" || redirectURL == "" {
 			log.Fatalf("oidc config error: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_REDIRECT_URL are required unless SERVER_AUTH_MODE=dev")
 		}
 		var err error
-		authManager, err = auth.NewManager(auth.Config{
+		authManager, err = session.NewManager(session.Config{
 			IssuerURL:      issuerURL,
 			ClientID:       clientID,
 			ClientSecret:   clientSecret,
@@ -141,7 +141,7 @@ func main() {
 
 	handler := http.Handler(mux)
 	if authMode == "dev" {
-		handler = auth.DevUserMiddleware(devUserID)(handler)
+		handler = session.DevUserMiddleware(devUserID)(handler)
 	} else {
 		handler = authManager.WithUser(handler)
 	}

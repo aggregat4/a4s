@@ -1,4 +1,7 @@
-package auth
+// Package session signs users in through an OpenID Provider and keeps them
+// signed in with an encrypted session cookie, which records the OIDC
+// subject as the user id. In dev mode, DevUserMiddleware stands in for it.
+package session
 
 import (
 	"context"
@@ -19,7 +22,7 @@ import (
 type contextKey string
 
 const (
-	userIDContextKey contextKey = "auth.user_id"
+	userIDContextKey contextKey = "session.user_id"
 )
 
 type Config struct {

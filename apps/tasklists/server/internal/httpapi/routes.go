@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/aggregat4/a4s/apps/tasklists/server/internal/auth"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 )
 
 type jsonResponse map[string]any
@@ -329,7 +329,7 @@ func writeError(w http.ResponseWriter, status int, err error) {
 }
 
 func requireUserID(w http.ResponseWriter, r *http.Request) (string, bool) {
-	userID, ok := auth.UserIDFromContext(r.Context())
+	userID, ok := session.UserIDFromContext(r.Context())
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthorized"})
 		return "", false

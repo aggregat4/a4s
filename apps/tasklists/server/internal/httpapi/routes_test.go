@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aggregat4/a4s/apps/tasklists/server/internal/auth"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 )
 
 type bootstrapResponse struct {
@@ -381,7 +381,7 @@ func fetchBootstrap(t *testing.T, mux *http.ServeMux) bootstrapResponse {
 func doRequest(t *testing.T, mux *http.ServeMux, method, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
-	req = req.WithContext(auth.ContextWithUserID(req.Context(), "user-1"))
+	req = req.WithContext(session.ContextWithUserID(req.Context(), "user-1"))
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -512,7 +512,7 @@ func TestPushUpdatesClientCursor(t *testing.T) {
 func TestEventsStream(t *testing.T) {
 	mux, broadcaster := newTestMuxWithBroadcaster(t)
 
-	ctx, cancel := context.WithCancel(auth.ContextWithUserID(context.Background(), "user-1"))
+	ctx, cancel := context.WithCancel(session.ContextWithUserID(context.Background(), "user-1"))
 	req := httptest.NewRequest(http.MethodGet, "/sync/events", nil).WithContext(ctx)
 	recorder := newSSERecorder()
 	done := make(chan struct{})
@@ -537,7 +537,7 @@ func TestPushNotifiesBroadcaster(t *testing.T) {
 	bootstrap := fetchBootstrap(t, mux)
 
 	// Start SSE connection
-	ctx, cancel := context.WithCancel(auth.ContextWithUserID(context.Background(), "user-1"))
+	ctx, cancel := context.WithCancel(session.ContextWithUserID(context.Background(), "user-1"))
 	sseReq := httptest.NewRequest(http.MethodGet, "/sync/events", nil).WithContext(ctx)
 	sseRecorder := newSSERecorder()
 	done := make(chan struct{})
