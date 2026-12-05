@@ -11,6 +11,17 @@
     --list-width: 400px;
     --note-width: 760px;
     --note-padding-inline: var(--space-xl);
+
+    /* Room in the note's margin for heading and list markers (notes-spec
+       §7): as wide as "##### " at the body's size. */
+    --heading-gutter: 3.5rem;
+
+    /* List markers sit in boxes this wide, so an item's wrapped rows line up
+       under its text. Nested items move in by a bullet's width. */
+    --list-bullet-width: 1.25em;
+    --list-digit-width: 0.6em;
+    --list-number-end-width: 0.75em;
+    --list-checkbox-width: 1.5em;
     --bottombar-button-size: 52px;
     --tag-underline: 1px dashed currentcolor;
     --tag-border: 1px dashed var(--color-border-strong);
@@ -491,6 +502,79 @@
         padding: 0;
     }
 
+    /* A list item's first row starts with its marker's box; the rows it
+       wraps to start where its text does. */
+    .cm-list-line {
+        --list-box: calc(var(--list-level, 0) * var(--list-bullet-width) + var(--list-marker-width) + var(--list-task-width, 0em));
+        padding-left: var(--list-box);
+        text-indent: calc(-1 * var(--list-box));
+    }
+
+    .cm-list-depth-2 {
+        --list-level: 1;
+    }
+
+    .cm-list-depth-3 {
+        --list-level: 2;
+    }
+
+    .cm-list-depth-4 {
+        --list-level: 3;
+    }
+
+    .cm-list-depth-5 {
+        --list-level: 4;
+    }
+
+    .cm-list-depth-6 {
+        --list-level: 5;
+    }
+
+    .cm-list-bullet {
+        --list-marker-width: var(--list-bullet-width);
+    }
+
+    .cm-list-ordered-1 {
+        --list-marker-width: calc(var(--list-digit-width) + var(--list-number-end-width));
+    }
+
+    .cm-list-ordered-2 {
+        --list-marker-width: calc(2 * var(--list-digit-width) + var(--list-number-end-width));
+    }
+
+    .cm-list-ordered-3 {
+        --list-marker-width: calc(3 * var(--list-digit-width) + var(--list-number-end-width));
+    }
+
+    .cm-list-task {
+        --list-task-width: var(--list-checkbox-width);
+    }
+
+    /* The box's width is fixed, so the text after it starts at the same
+       place whatever the marker's own width. */
+    .cm-list-indent,
+    .cm-list-marker {
+        display: inline-block;
+        text-indent: 0;
+        white-space: pre;
+    }
+
+    .cm-list-indent {
+        overflow: hidden;
+        width: calc(var(--list-level, 0) * var(--list-bullet-width));
+        vertical-align: bottom;
+    }
+
+    .cm-list-marker {
+        width: calc(var(--list-marker-width) + var(--list-task-width, 0em));
+    }
+
+    /* Numbers end at the same place, whatever their digits. */
+    .cm-list-number {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
+
     .cm-cursor {
         border-left-color: var(--color-text);
     }
@@ -837,6 +921,43 @@
 }
 
 /* ---------- One pane at a time ---------- */
+
+/* Heading and list markers hang in the note's margin, so headings and list
+   items line up with the text. The editor reaches into the margin, which
+   would otherwise clip them. On a phone there is no margin for them, and
+   they stay in the line. */
+@media (width > 760px) {
+    :root {
+        --note-padding-inline: var(--heading-gutter);
+    }
+
+    .note-pane .note-editor {
+        margin-left: calc(-1 * var(--heading-gutter));
+
+        .cm-content {
+            padding-left: var(--heading-gutter);
+        }
+
+        .cm-heading-marker {
+            display: inline-block;
+            width: var(--heading-gutter);
+            margin-left: calc(-1 * var(--heading-gutter));
+            text-align: right;
+            text-indent: 0;
+            white-space: pre;
+        }
+
+        .cm-list-line {
+            margin-left: calc(-1 * (var(--list-marker-width) + var(--list-task-width, 0em)));
+        }
+
+        /* In the margin, markers end one space before the text, as heading
+           markers do. */
+        .cm-list-marker {
+            text-align: right;
+        }
+    }
+}
 
 @media (width <= 1100px) {
     .panes {

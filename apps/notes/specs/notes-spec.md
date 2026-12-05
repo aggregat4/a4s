@@ -633,6 +633,14 @@ after the backup comes back on devices that still have it, as in §4.5.
   edit mode.
 - Markdown syntax characters stay in the text and are de-emphasized rather
   than hidden, so what is stored is always what is shown.
+- Markers hang, so text lines up. Where the note pane has a margin (wider
+  than a phone), heading markers (`#`) and list markers (`-`, `1.`,
+  `- [ ]`) sit in it, one space before their text, so headings and list
+  items start where the body text does; on a phone they stay in the line. A
+  list item's marker sits in a box of a fixed width, so the rows a long item
+  wraps to start under its text, not under its marker. The items of a
+  numbered list share the width of its longest number, and nested items
+  move in by a bullet's width.
 - Pressing Enter in a list item continues the list; Enter on an empty item
   ends it.
 - Links are opened with a modifier-click on desktop and through a visible

@@ -48,6 +48,31 @@ const quoteLine = Decoration.line({ class: "cm-quote-line" });
 const tag = Decoration.mark({ class: "cm-tag" });
 const inlineCode = Decoration.mark({ class: "cm-inline-code" });
 const match = Decoration.mark({ class: "cm-search-match" });
+/** A heading's marker, hung in the margin where the pane has room. */
+const headingMarker = Decoration.mark({ class: "cm-heading-marker" });
+/** A list item's marker, in a box of a fixed width. */
+const listMarker = Decoration.mark({ class: "cm-list-marker" });
+const listNumber = Decoration.mark({ class: "cm-list-marker cm-list-number" });
+/** The spaces before a nested item's marker, in a box as wide as its nesting. */
+const listIndent = Decoration.mark({ class: "cm-list-indent" });
+/** Nesting deeper than this is laid out as this deep. */
+const MAX_LIST_DEPTH = 6;
+const listLines = new Map<string, Decoration>();
+
+/**
+ * The line of a list item that starts with its marker. Its classes give the
+ * widths of the boxes before its text (notes-spec §7): the item's nesting
+ * depth, its kind of marker, and whether it is a task. The items of a
+ * numbered list share the width of its longest number, so their text lines
+ * up.
+ */
+function listLine(depth: number, digits: number, task: boolean): Decoration {
+  const kind = digits > 0 ? `cm-list-ordered-${Math.min(digits, 3)}` : "cm-list-bullet";
+  const cls = `cm-list-line cm-list-depth-${Math.min(depth, MAX_LIST_DEPTH)} ${kind}${task ? " cm-list-task" : ""}`;
+  let deco = listLines.get(cls);
+  if (!deco) listLines.set(cls, (deco = Decoration.line({ class: cls })));
+  return deco;
+}
 
 export class NoteEditor {
   private readonly view: EditorView;
@@ -182,6 +207,26 @@ function safeUrl(url: string): string | null {
   return /^(https?:|mailto:)/i.test(u) ? u : /^www\./i.test(u) ? `https://${u}` : null;
 }
 
+type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
+
+/** The digits of the longest number of a numbered list; 0 for other lists. */
+function numberDigits(list: SyntaxNode | null | undefined): number {
+  if (list?.name !== "OrderedList") return 0;
+  let digits = 1;
+  for (let item = list.firstChild; item; item = item.nextSibling) {
+    const mark = item.firstChild;
+    if (mark?.name === "ListMark") digits = Math.max(digits, mark.to - mark.from - 1);
+  }
+  return digits;
+}
+
+/** Where a line's marker ends, with the spaces after it: an offset in the line. */
+function markerEnd(line: string, markEnd: number): number {
+  let end = markEnd;
+  while (end < line.length && (line[end] === " " || line[end] === "\t")) end++;
+  return end;
+}
+
 function decorate(state: EditorState): DecorationSet {
   const doc = state.doc;
   const text = doc.toString();
@@ -202,9 +247,29 @@ function decorate(state: EditorState): DecorationSet {
         marks.push(inlineCode.range(node.from, node.to));
         return false;
       }
+      if (node.name === "ListMark") {
+        const line = doc.lineAt(node.from);
+        // A marker after other syntax, as in a quote, stays in the line.
+        if (line.text.slice(0, node.from - line.from).trim() !== "") return;
+        const next = node.node.nextSibling;
+        const checkbox = next?.name === "Task" ? next.firstChild : null;
+        const task = checkbox?.name === "TaskMarker" && doc.lineAt(checkbox.from).number === line.number;
+        let depth = 0;
+        for (let p = node.node.parent; p; p = p.parent) if (p.name === "BulletList" || p.name === "OrderedList") depth++;
+        const digits = numberDigits(node.node.parent?.parent);
+        lines.push(listLine(depth, digits, task).range(line.from));
+        if (node.from > line.from) marks.push(listIndent.range(line.from, node.from));
+        marks.push((digits > 0 ? listNumber : listMarker).range(node.from, markerEnd(line.text, (task ? checkbox!.to : node.to) - line.from) + line.from));
+        return;
+      }
       const heading = /^(?:ATXHeading|SetextHeading)(\d)$/.exec(node.name);
       const deco = heading ? headings[Number(heading[1]) - 1] : node.name === "FencedCode" || node.name === "CodeBlock" ? codeLine : node.name === "Blockquote" ? quoteLine : null;
       if (!deco) return;
+      const mark = heading ? node.node.firstChild : null;
+      const line = doc.lineAt(node.from);
+      if (mark?.name === "HeaderMark" && line.text.slice(0, mark.from - line.from).trim() === "") {
+        marks.push(headingMarker.range(line.from, markerEnd(line.text, mark.to - line.from) + line.from));
+      }
       for (let at = doc.lineAt(node.from).number; at <= doc.lineAt(node.to).number; at++) lines.push(deco.range(doc.line(at).from));
       return deco === quoteLine || heading ? false : undefined;
     },

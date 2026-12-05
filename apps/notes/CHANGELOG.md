@@ -24,7 +24,9 @@ Release notes for a tag are taken from the matching version section, so the
   filters. Matches are marked in the list and in the open note.
 - The open note is always editable Markdown, styled to read well. Tags are
   written in the text (`#house/garden`) and can also be added and removed
-  below the note. Enter continues a list. Links open with Ctrl- or Cmd-click,
+  below the note. Enter continues a list. Heading and list markers sit in
+  the margin, so headings and list items line up with the text, and a long
+  list item wraps under its text, not under its marker. Links open with Ctrl- or Cmd-click,
   or with the Open link control when the cursor is in one.
 - A check mark in the top bar shows when an edit is saved, and only once it
   is: faint while edits wait, full once they are saved. Notes open in
