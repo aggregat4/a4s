@@ -165,3 +165,21 @@ test("the cursor in a link shows a control to open it", async ({ page }) => {
   await editor(page).getByText("https://example.org/page").click();
   await expect(page.getByRole("link", { name: "Open link" })).toHaveAttribute("href", "https://example.org/page");
 });
+
+test("buttons drawn without a background stay readable under the pointer", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, "Errands #shop");
+  const text = await page.evaluate(() => getComputedStyle(document.body).color);
+  const colorOf = (button: ReturnType<typeof page.getByRole>) => button.evaluate((el) => getComputedStyle(el).color);
+  const tags = page.getByRole("list", { name: "Tags" });
+  for (const button of [tags.getByRole("button", { name: "#shop" }), tags.getByRole("button", { name: "Remove tag shop" })]) {
+    await button.hover();
+    await expect.poll(() => colorOf(button)).toBe(text);
+  }
+
+  // On a phone, a tapped button keeps its hover look.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const notes = page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Notes" });
+  await notes.hover();
+  await expect.poll(() => colorOf(notes)).toBe(text);
+});
