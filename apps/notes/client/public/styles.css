@@ -552,6 +552,108 @@
     }
 }
 
+/* ---------- Import ---------- */
+
+.import-dialog {
+    width: min(760px, calc(100vw - 2 * var(--space-md)));
+    max-height: calc(100dvh - 2 * var(--space-xl));
+    padding: var(--space-xl);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-dialog);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--font-size-md);
+
+    &::backdrop {
+        background-color: var(--color-dialog-backdrop);
+    }
+
+    h2 {
+        margin-top: 0;
+    }
+
+    h3 {
+        font-size: var(--font-size-md);
+        margin-bottom: var(--space-xs);
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--space-xs) var(--space-sm) var(--space-xs) 0;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    tbody th {
+        font-weight: normal;
+    }
+
+    progress {
+        width: 100%;
+    }
+}
+
+.import-section {
+    margin-top: var(--space-lg);
+}
+
+.import-summary {
+    font-weight: var(--font-weight-bold);
+}
+
+.import-hint,
+.import-paths {
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+}
+
+.import-paths {
+    max-height: 10em;
+    overflow-y: auto;
+}
+
+.import-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-md);
+    padding: 0;
+    list-style: none;
+
+    .count {
+        color: var(--color-muted);
+    }
+}
+
+.import-inbox {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+}
+
+.import-warning {
+    display: block;
+    color: var(--color-danger);
+}
+
+.import-error {
+    color: var(--color-danger);
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+    margin-top: var(--space-lg);
+}
+
 /* ---------- Phone bottom bar ---------- */
 
 .bottombar {

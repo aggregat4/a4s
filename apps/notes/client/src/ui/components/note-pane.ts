@@ -241,7 +241,11 @@ export class NotePaneElement extends HTMLElement {
                     : nothing}
                   <div><dt>Time zone</dt><dd>${meta.timeZone}</dd></div>
                   <div><dt>Device</dt><dd>${meta.device}</dd></div>
-                  ${meta.context ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>` : nothing}
+                  ${meta.importedFrom
+                    ? html`<div><dt>Imported from</dt><dd>${meta.importedFrom.path}</dd></div>`
+                    : meta.context
+                      ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>`
+                      : nothing}
                   <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>
                 </dl>`
               : preview

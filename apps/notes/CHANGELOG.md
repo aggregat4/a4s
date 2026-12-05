@@ -33,3 +33,8 @@ Release notes for a tag are taken from the matching version section, so the
   Home Screen, where Safari does not clear its notes.
 - Export all notes as a zip of Markdown files with front matter (created,
   time zone, device and tags), which opens in Obsidian or any Markdown tool.
+- Import an Obsidian vault. A report shows the folders and the tags they
+  become, the tags and front-matter fields found, where creation dates come
+  from, and links and embeds, before anything is saved. Folders can be left
+  out and each field used, kept as text or dropped. Importing again skips
+  the notes imported already and lists those changed in Obsidian since.

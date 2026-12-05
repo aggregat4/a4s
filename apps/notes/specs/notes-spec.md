@@ -149,7 +149,7 @@ Recorded once in the `createNote` operation, never edited:
 | `timeZone` | IANA zone from `Intl.DateTimeFormat().resolvedOptions()`. |
 | `device` | Per-device label, defaulting to a guess (`phone`, `tablet`, `desktop`) and editable in settings. |
 | `source` | `typed`, `share` (web share target or iOS Shortcut, §8), `import`. |
-| `context` | Where capture was started: `all`, `inbox`, `tag:<path>`, `search`, `share`. |
+| `context` | Where capture was started: `all`, `inbox`, `tag:<path>`, `search`, `share`, `import`. |
 | `location` | Coarse location, only when enabled in settings. Off by default. |
 | `importedFrom` | Imported notes only: the file's path in the vault and the SHA-256 of its content, so a rerun can skip it (§10). |
 
@@ -761,12 +761,19 @@ production code.
   `20210510T173233` with optional suffixes such as `_edited`, which the
   current vault uses), else a date in the file name (`YYYY-MM-DD` or
   `YYYYMMDD` prefix), else the file's birth time, else its modification time.
+  Browsers give no birth time, so the client import uses the modification
+  time. A date without a time is taken as noon, and a time without an
+  offset is read in the importing device's time zone, which the notes
+  record.
 - Folder path becomes a hierarchical tag (`Sysadmin/Hetzner Servers` →
   `#sysadmin/hetzner-servers`), written as a tag line at the end of the note.
   Notes in an inbox folder (configurable, default `_INBOX`) get no tag.
 - The title becomes the first line if the body does not start with it, after
   ignoring case and punctuation. In Obsidian the file name is the title, so
   most notes get one (374 of 388 in the current vault).
+- Front-matter lines that are not `key: value` fields or their list items
+  are kept as text below the title, like fields kept as text, so nothing in
+  a malformed block is lost.
 - Wikilinks stay as text. Before attachments exist (§11), embeds such as
   `![[photo.png]]` are kept unchanged as text, so nothing is lost; the full
   import in milestone 3 converts them in already imported notes, found by
@@ -778,9 +785,9 @@ production code.
 ### Pre-import verification
 
 Before anything is written, the importer scans the vault and shows a report;
-the import runs only after the user confirms the choices in it. It is also
-available as a dry run (`--dry-run` on the command line, or before confirming
-in the UI).
+the import runs only after the user confirms the choices in it. The report
+before confirming is the dry run; a command-line import with `--dry-run`
+can follow with the server import (milestone 3).
 
 The report lists:
 
@@ -808,7 +815,7 @@ For each front-matter key the user picks what happens:
 | Use as title | Becomes the first line (default for `title`). |
 | Use as tags | Values become inline `#tags` (default for `tags`). |
 | Keep as text | Written at the top of the note as a plain `key: value` line. |
-| Drop | Not imported (default for all other keys). |
+| Drop | Not imported (default for all other keys, except suspicious ones, which are kept as text). |
 
 ### Export *(Planned, milestones 1 and 3)*
 

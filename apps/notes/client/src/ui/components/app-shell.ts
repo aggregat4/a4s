@@ -7,6 +7,8 @@ import { captureMetadata } from "../../domain/capture.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
 import { download, exportArchive } from "../../app/export.js";
+import "./import-dialog.js";
+import type { ImportDialogElement } from "./import-dialog.js";
 import "./note-pane.js";
 import type { NotePaneElement } from "./note-pane.js";
 
@@ -56,8 +58,9 @@ export class NotesAppElement extends HTMLElement {
   connectedCallback(): void {
     this.classList.add("notes-app");
     this.renderView();
-    // The pane is in the page now.
+    // The pane and the import dialog are in the page now.
     this.pane.setup(this.app.session, this.app.model);
+    this.importDialog.setup({ session: this.app.session, model: this.app.model, device: this.app.device });
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
@@ -86,6 +89,10 @@ export class NotesAppElement extends HTMLElement {
 
   private get pane(): NotePaneElement {
     return this.querySelector("a4-note-pane")!;
+  }
+
+  private get importDialog(): ImportDialogElement {
+    return this.querySelector("a4-import-dialog")!;
   }
 
   /** Downloads every note as Markdown in a zip (notes-spec §10). */
@@ -156,6 +163,8 @@ export class NotesAppElement extends HTMLElement {
   private shortcut(e: KeyboardEvent): void {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
+    // A dialog's keys are its own.
+    if (target.closest("dialog")) return;
     const typing = target.closest("input, textarea, select, [contenteditable]") !== null;
     if (typing) {
       if (target === this.searchField) this.searchKey(e);
@@ -248,7 +257,8 @@ export class NotesAppElement extends HTMLElement {
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
-            <section class="sidebar-tools" aria-label="Export">
+            <section class="sidebar-tools" aria-label="Import and export">
+              <button type="button" @click=${() => this.importDialog.open()}>Import from Obsidian…</button>
               <button type="button" @click=${() => this.exportNotes()}>Export all notes</button>
             </section>
           </nav>
@@ -279,6 +289,7 @@ export class NotesAppElement extends HTMLElement {
           </button>
           <button type="button" class="primary new-note-button" aria-label="New note" @click=${() => this.newNote()}>＋</button>
         </nav>
+        <a4-import-dialog></a4-import-dialog>
       `,
       this,
     );
