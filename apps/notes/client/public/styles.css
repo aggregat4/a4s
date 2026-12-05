@@ -10,6 +10,7 @@
     --sidebar-width: 280px;
     --list-width: 400px;
     --note-width: 760px;
+    --note-padding-inline: var(--space-xl);
     --bottombar-button-size: 52px;
     --tag-underline: 1px dashed currentcolor;
     --tag-border: 1px dashed var(--color-border-strong);
@@ -440,10 +441,11 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+    box-sizing: border-box;
     width: 100%;
-    max-width: var(--note-width);
+    max-width: calc(var(--note-width) + 2 * var(--note-padding-inline));
     margin: 0 auto;
-    padding: var(--space-md) var(--space-xl) var(--space-xl);
+    padding: var(--space-md) var(--note-padding-inline) var(--space-xl);
 }
 
 /* Only for the way back to the list, when the note has the window. */
@@ -868,6 +870,7 @@
     }
 
     .note {
-        padding: var(--space-xs) var(--space-md) var(--space-xl);
+        --note-padding-inline: var(--space-md);
+        padding-top: var(--space-xs);
     }
 }

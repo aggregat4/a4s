@@ -231,6 +231,12 @@ test("a short note's footer sits at the bottom of its pane, and a click above it
   const foot = await page.locator(".note-foot").boundingBox();
   const note = await page.locator(".note").evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
   expect(Math.round(foot!.y + foot!.height)).toBe(Math.round(section!.y + section!.height - note));
+  // The note fits its pane: nothing to scroll sideways.
+  expect(await page.locator(".note-section").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  // Where there is room, the text column is the note width, padding aside.
+  await page.setViewportSize({ width: 1900, height: 800 });
+  expect((await page.locator(".note-foot").boundingBox())!.width).toBe(760);
+  await page.setViewportSize({ width: 1400, height: 800 });
 
   await page.mouse.click(section!.x + section!.width / 2, foot!.y - 40);
   await page.keyboard.type("!");
