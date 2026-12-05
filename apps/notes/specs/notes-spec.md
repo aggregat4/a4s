@@ -703,7 +703,10 @@ production code.
   open note's save status and, when the cursor is in a link, Open link, New
   note button (`n`), sync status (§5.6). The save status and Open link sit
   here rather than above the note, so the note's text starts at the top
-  of its pane and nothing above it comes and goes. Search sits in the top bar rather than in the
+  of its pane and nothing above it comes and goes. The save status is a
+  check mark, faint while edits wait and full once they are saved, so typing
+  does not make words flicker; its words are there for screen readers and as
+  its tooltip. A failed save is said in words. Search sits in the top bar rather than in the
   sidebar as in Tasklists, because it is the main way to find notes.
 - **Sidebar:** under the wordmark, which heads its column in the top bar:
   Inbox (with count), All notes, tag tree with counts, Trash, and Settings

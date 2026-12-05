@@ -27,6 +27,18 @@ const STATUS: Record<SaveStatus, string> = {
 };
 
 /**
+ * The save status. Saving and saved are a check mark, faint while edits
+ * wait and full once they are saved, so typing does not make words flicker;
+ * their words are for screen readers and the tooltip. A failed save says so.
+ */
+function saveStatus(status: SaveStatus | null) {
+  const words = status ? STATUS[status] : "";
+  const title = status && status !== "failed" ? words : "";
+  const content = status === "failed" ? words : html`<span class="visually-hidden">${words}</span>`;
+  return html`<p class="save-status" role="status" data-status=${status ?? "none"} title=${title}>${content}</p>`;
+}
+
+/**
  * The open note: the editor, and a footer with the note's tags and capture
  * metadata. Its save status, and a control to open the link the cursor is
  * in, go in the top bar, so nothing above the text comes and goes. Edits go
@@ -280,7 +292,7 @@ export class NotePaneElement extends HTMLElement {
     );
     render(
       html`
-        <p class="save-status" role="status" data-status=${status ?? "none"}>${status ? STATUS[status] : ""}</p>
+        ${saveStatus(status)}
         ${this.link ? html`<a class="open-link" href=${this.link} target="_blank" rel="noopener noreferrer">Open link ↗</a>` : nothing}
       `,
       this.statusArea,

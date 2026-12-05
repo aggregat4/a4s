@@ -26,7 +26,8 @@ Release notes for a tag are taken from the matching version section, so the
   written in the text (`#house/garden`) and can also be added and removed
   below the note. Enter continues a list. Links open with Ctrl- or Cmd-click,
   or with the Open link control when the cursor is in one.
-- The app says when an edit is saved, and only once it is. Notes open in
+- A check mark in the top bar shows when an edit is saved, and only once it
+  is: faint while edits wait, full once they are saved. Notes open in
   several tabs at once stay in step, and no tab's edit is lost.
 - Every view has an address: All notes (`/`), the Inbox (`/inbox`), a note
   (`/notes/…`) and a search (`?q=…`). Bookmarks and reloading return to the

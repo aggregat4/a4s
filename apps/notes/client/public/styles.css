@@ -14,6 +14,7 @@
     --tag-underline: 1px dashed currentcolor;
     --tag-border: 1px dashed var(--color-border-strong);
     --card-edge: 2px solid var(--color-border-strong);
+    --save-pending-opacity: 0.3;
 }
 
 /* Additions to the shared base layer (web/styles/base.css). */
@@ -31,6 +32,16 @@
 
     [hidden] {
         display: none !important;
+    }
+
+    /* Read by screen readers, not shown. */
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 
     input,
@@ -153,19 +164,35 @@
     gap: var(--space-md);
     font-size: var(--font-size-sm);
 
-    .save-status {
-        min-width: 4.5em;
-        margin: 0;
-        color: var(--color-muted);
-    }
-
-    .save-status[data-status="failed"] {
-        color: var(--color-danger);
-    }
-
     .open-link {
         color: inherit;
         text-underline-offset: 2px;
+    }
+}
+
+/* Saving and saved are a check mark, faint while edits wait (note pane). */
+.save-status {
+    min-width: 1.5em;
+    margin: 0;
+    color: var(--color-muted);
+
+    &[data-status="saved"]::before,
+    &[data-status="unsaved"]::before {
+        content: "✓";
+
+        /* The words are in the status already; browsers that know
+           alternative text read none for the mark. */
+        content: "✓" / "";
+        font-size: var(--font-size-base);
+        transition: opacity var(--transition-fast);
+    }
+
+    &[data-status="unsaved"]::before {
+        opacity: var(--save-pending-opacity);
+    }
+
+    &[data-status="failed"] {
+        color: var(--color-danger);
     }
 }
 

@@ -183,3 +183,23 @@ test("buttons drawn without a background stay readable under the pointer", async
   await notes.hover();
   await expect.poll(() => colorOf(notes)).toBe(text);
 });
+
+test("the save status is a check mark, faint while an edit waits, with its words for screen readers", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, "Calm");
+  const status = page.locator(".note-status .save-status");
+  const mark = () => status.evaluate((el) => {
+    const before = getComputedStyle(el, "::before");
+    return { content: before.content, opacity: Number(before.opacity) };
+  });
+  await expect(status).toHaveAttribute("data-status", "saved");
+  await expect(status).toHaveAttribute("title", "Saved");
+  await expect.poll(mark).toEqual({ content: '"✓" / ""', opacity: 1 });
+
+  await page.keyboard.type("!");
+  await expect(status).toHaveAttribute("data-status", "unsaved");
+  await expect(status).toHaveText("Saving…");
+  await expect.poll(async () => (await mark()).opacity).toBeLessThan(1);
+  await expect(status).toHaveAttribute("data-status", "saved");
+  await expect.poll(async () => (await mark()).opacity).toBe(1);
+});
