@@ -28,6 +28,8 @@
     --card-edge: 2px solid var(--color-border-strong);
     --save-pending-opacity: 0.3;
     --attachment-max-height: 60vh;
+    --tag-tree-indent: 1.25rem;
+    --tag-count-opacity: 0.65;
 }
 
 /* Additions to the shared base layer (web/styles/base.css). */
@@ -154,6 +156,9 @@
 
     .search {
         flex: 1;
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
         max-width: var(--note-width);
         margin: 0 auto;
 
@@ -162,7 +167,23 @@
         }
     }
 
+    /* The tag a search is limited to (notes-spec §6), removed to search all notes. */
+    .scope-chip {
+        flex: none;
+        max-width: 40%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border: var(--tag-border);
+        border-radius: var(--radius-pill);
+        padding: var(--space-xs) var(--space-sm);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-bold);
+    }
+
     .search-field {
+        flex: 1;
+        min-width: 0;
         width: 100%;
         font-size: var(--font-size-base);
         padding: var(--space-sm) var(--space-md);
@@ -280,6 +301,88 @@
         padding-top: var(--space-lg);
         display: grid;
         gap: var(--space-xs);
+    }
+}
+
+/* The tag tree: each level indented, a toggle before the tags that have tags below them. */
+.tag-tree {
+    margin-top: var(--space-lg);
+
+    h2 {
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-bold);
+        color: var(--color-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 0 0 var(--space-xs);
+    }
+
+    .tags .tags {
+        margin-left: var(--tag-tree-indent);
+    }
+
+    .tag-row {
+        display: flex;
+        align-items: center;
+        padding-left: var(--tag-tree-indent);
+    }
+}
+
+.tag-toggle {
+    flex: none;
+    width: var(--tag-tree-indent);
+    margin-left: calc(-1 * var(--tag-tree-indent));
+    padding: var(--space-xs) 0;
+    border: 0;
+    background: none;
+    color: var(--color-muted);
+
+    &::before {
+        content: "▸";
+    }
+
+    &[aria-expanded="true"]::before {
+        content: "▾";
+    }
+
+    &:hover {
+        color: var(--color-text);
+    }
+}
+
+.tag-item {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: var(--space-sm);
+    text-align: left;
+    border-color: transparent;
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--font-size-md);
+
+    .tag-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-decoration: var(--tag-underline);
+        text-underline-offset: 3px;
+    }
+
+    .count {
+        margin-left: auto;
+        opacity: var(--tag-count-opacity);
+    }
+
+    &:hover {
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        border-color: var(--color-border);
+    }
+
+    &[aria-current="page"] {
+        background-color: var(--color-text);
+        border-color: var(--color-text);
+        color: var(--color-surface);
     }
 }
 
@@ -734,6 +837,16 @@
     gap: var(--space-xs);
     font-size: var(--font-size-sm);
 
+    /* The tag of the collection a new note was started in (notes-spec §8). */
+    .tag-offer {
+        border: var(--tag-border);
+        border-radius: var(--radius-pill);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        padding: 1px var(--space-sm);
+        font-weight: var(--font-weight-bold);
+    }
+
     .tag-add input {
         width: 12em;
         border-style: dashed;
@@ -1024,6 +1137,7 @@
     }
 
     .panes[data-view="list"] .note-section,
+    .panes[data-view="tags"] .note-section,
     .panes[data-view="note"] .list-pane {
         display: none;
     }
@@ -1047,6 +1161,18 @@
 
     .bottombar {
         display: flex;
+    }
+
+    /* Phones show the sidebar on its own, as Tags. */
+    .panes[data-view="tags"] {
+        .sidebar {
+            display: flex;
+            border-right: 0;
+        }
+
+        .list-pane {
+            display: none;
+        }
     }
 
     .note {

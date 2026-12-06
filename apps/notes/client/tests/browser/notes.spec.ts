@@ -130,9 +130,9 @@ test("inline tags are found in the text and can be added and removed", async ({ 
   await expect(editor(page)).not.toContainText("#errands");
   await expect(tags.locator(".tag-link")).toHaveText(["#home"]);
 
-  // A tag searches for its notes.
+  // A tag opens its notes.
   await tags.getByRole("button", { name: "#home" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search notes" })).toHaveValue("#home");
+  await expect(page.getByRole("region", { name: "#home" })).toBeVisible();
   await expect(page.locator(".note-card")).toHaveCount(1);
 
   // Undo is per note and covers tag changes.

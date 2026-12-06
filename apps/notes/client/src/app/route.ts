@@ -2,16 +2,20 @@
  * The app's addresses (notes-spec §9): which view an address names, and the
  * address of a view. Pure logic.
  *
- *   /                 All notes
- *   /inbox            the Inbox
- *   /notes/<noteId>   a note
- *   ?q=<query>        a search, on any of them
+ *   /                   All notes
+ *   /inbox              the Inbox
+ *   /tags/<tag path>    the notes of a tag and the tags below it
+ *   /notes/<noteId>     a note
+ *   ?q=<query>          a search, on any of them
  *
  * A note's address does not name the list it was opened from; history
  * keeps that in its state.
  */
 
-export type Scope = "all" | "inbox";
+import { normalizeTag } from "../domain/derive.js";
+
+/** A collection of notes. A tag's is written as the capture context names it (notes-spec §4.3). */
+export type Scope = "all" | "inbox" | `tag:${string}`;
 
 export type Route = {
   scope: Scope;
@@ -27,32 +31,69 @@ export type HistoryState = {
 };
 
 const NOTE_PATH = /^\/notes\/([^/]+)$/;
+const TAG_PATH = /^\/tags\/(.+)$/;
+
+/** The tag a scope is, or null for All notes and the Inbox. */
+export function scopeTag(scope: Scope): string | null {
+  return scope.startsWith("tag:") ? scope.slice(4) : null;
+}
+
+/** A tag path as written in an address, or null if it is not one. */
+function tagOf(written: string): string | null {
+  let parts: string[];
+  try {
+    parts = written.split("/").map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  if (parts.some((p) => p === "")) return null;
+  return normalizeTag(parts.join("/"));
+}
+
+function isScope(scope: unknown): scope is Scope {
+  return scope === "all" || scope === "inbox" || (typeof scope === "string" && scope.startsWith("tag:") && scope.length > 4);
+}
 
 /** The view an address names, or null for an address that is not the app's. */
 export function parseRoute(url: URL, state: Partial<HistoryState> | null): Route | null {
   const query = url.searchParams.get("q") ?? "";
   if (url.pathname === "/") return { scope: "all", query, noteId: null };
   if (url.pathname === "/inbox") return { scope: "inbox", query, noteId: null };
+  const tag = TAG_PATH.exec(url.pathname);
+  if (tag) {
+    const path = tagOf(tag[1]);
+    return path === null ? null : { scope: `tag:${path}`, query, noteId: null };
+  }
   const note = NOTE_PATH.exec(url.pathname);
-  if (note) return { scope: state?.scope === "inbox" ? "inbox" : "all", query, noteId: decodeURIComponent(note[1]) };
+  if (note) return { scope: isScope(state?.scope) ? state.scope : "all", query, noteId: decodeURIComponent(note[1]) };
   return null;
 }
 
 /** The address of a view: its path and query. */
 export function routeAddress(route: Route): string {
-  const path = route.noteId !== null ? `/notes/${encodeURIComponent(route.noteId)}` : route.scope === "inbox" ? "/inbox" : "/";
+  const tag = scopeTag(route.scope);
+  const path =
+    route.noteId !== null
+      ? `/notes/${encodeURIComponent(route.noteId)}`
+      : tag !== null
+        ? `/tags/${tag.split("/").map(encodeURIComponent).join("/")}`
+        : route.scope === "inbox"
+          ? "/inbox"
+          : "/";
   return route.query === "" ? path : `${path}?${new URLSearchParams({ q: route.query }).toString()}`;
 }
 
 /** The page title of a view; `noteTitle` is the open note's, if it has one. */
 export function routeTitle(route: Route, noteTitle: string | undefined): string {
+  const tag = scopeTag(route.scope);
+  const search = route.query.trim() === "" ? null : `“${route.query.trim()}”`;
   const name =
     route.noteId !== null
       ? noteTitle
-      : route.query.trim() !== ""
-        ? `“${route.query.trim()}”`
-        : route.scope === "inbox"
-          ? "Inbox"
-          : undefined;
+      : tag !== null
+        ? search
+          ? `${search} in #${tag}`
+          : `#${tag}`
+        : (search ?? (route.scope === "inbox" ? "Inbox" : undefined));
   return name ? `${name} – A4 Notes` : "A4 Notes";
 }

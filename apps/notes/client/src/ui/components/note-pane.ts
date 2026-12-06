@@ -254,9 +254,14 @@ export class NotePaneElement extends HTMLElement {
       input.reportValidity();
       return;
     }
+    this.applyTag(tag);
+    input.value = "";
+  }
+
+  private applyTag(tag: string): void {
+    if (!this.editor) return;
     const edit = addTagEdit(this.editor.text(), tag);
     if (edit) this.editor.edit([edit]);
-    input.value = "";
     void this.flush();
   }
 
@@ -266,8 +271,8 @@ export class NotePaneElement extends HTMLElement {
     void this.flush();
   }
 
-  private searchTag(tag: string): void {
-    this.dispatchEvent(new CustomEvent("search-tag", { detail: tag, bubbles: true }));
+  private openTag(tag: string): void {
+    this.dispatchEvent(new CustomEvent("open-tag", { detail: tag, bubbles: true }));
   }
 
   private renderView(): void {
@@ -276,6 +281,9 @@ export class NotePaneElement extends HTMLElement {
     // A new note says nothing about saving until it exists.
     const status = this.note && !this.note.isNew() ? this.status : null;
     const preview = meta ? null : this.newPreview;
+    // A note started in a tag is offered that tag (notes-spec §8).
+    const context = (meta ?? preview)?.context ?? "";
+    const offered = context.startsWith("tag:") && !(row?.tags ?? []).includes(context.slice(4)) ? context.slice(4) : null;
     const large = row !== undefined && row.text.length * 3 > LARGE_NOTE_BYTES && new TextEncoder().encode(row.text).length > LARGE_NOTE_BYTES;
     render(
       html`
@@ -299,10 +307,15 @@ export class NotePaneElement extends HTMLElement {
             <ul class="note-tags" aria-label="Tags">
               ${(row?.tags ?? []).map(
                 (t) => html`<li class="tag-chip">
-                  <button type="button" class="tag-link" @click=${() => this.searchTag(t)}>#${t}</button
+                  <button type="button" class="tag-link" @click=${() => this.openTag(t)}>#${t}</button
                   ><button type="button" class="tag-remove" aria-label=${`Remove tag ${t}`} @click=${() => this.removeTag(t)}>×</button>
                 </li>`,
               )}
+              ${offered !== null
+                ? html`<li>
+                    <button type="button" class="tag-offer" aria-label=${`Add tag ${offered}`} @click=${() => this.applyTag(offered)}>+ #${offered}</button>
+                  </li>`
+                : nothing}
               <li>
                 <form class="tag-add" @submit=${(e: SubmitEvent) => this.addTag(e)}>
                   <input

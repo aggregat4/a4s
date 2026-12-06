@@ -36,8 +36,13 @@ Release notes for a tag are taken from the matching version section, so the
 - A check mark in the top bar shows when an edit is saved, and only once it
   is: faint while edits wait, full once they are saved. Notes open in
   several tabs at once stay in step, and no tab's edit is lost.
-- Every view has an address: All notes (`/`), the Inbox (`/inbox`), a note
-  (`/notes/…`) and a search (`?q=…`). Bookmarks and reloading return to the
+- The sidebar lists every tag as a tree, with the number of notes in each
+  tag and the tags below it; on a phone it is under Tags. A tag shows its
+  notes, a search there stays inside the tag until its chip in the search
+  box is removed, and a new note started there is offered the tag. A tag on
+  a note opens that tag.
+- Every view has an address: All notes (`/`), the Inbox (`/inbox`), a tag
+  (`/tags/house/garden`), a note (`/notes/…`) and a search (`?q=…`). Bookmarks and reloading return to the
   view, Back and Forward move between views, and a search is one step in
   history. A bookmarked note that is not on the device yet says so, and
   opens once it arrives with a sync.

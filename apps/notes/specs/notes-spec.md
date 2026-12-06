@@ -746,7 +746,12 @@ production code.
   oldest note, as on wide screens; the triage header has a "← List" control
   to see the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and a prominent
-  ＋, which opens a new note in the note view. Keyboard hints are hidden.
+  ＋, which opens a new note in the note view. Tags shows the sidebar on its
+  own: the collections, the tag tree and Settings. Keyboard hints are hidden.
+- **Tag tree:** in the sidebar under the collections, sorted by name, each
+  tag with its count (§4.2). A tag with tags below it has a toggle that
+  shows them; which tags are open is kept on the device, and the tags above
+  the open one are always shown. A tag's chip on a note opens that tag.
 - **Addresses and history.** Every view has an address, so it can be
   bookmarked, reloaded and shared between one's own devices, and Back and
   Forward move between views:
@@ -755,10 +760,11 @@ production code.
   |---|---|
   | `/` | All notes |
   | `/inbox` | The Inbox |
+  | `/tags/<tag path>` | The notes of a tag and the tags below it, each part of the path percent-encoded |
   | `/notes/<noteId>` | A note, with the list it was opened from |
   | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address |
 
-  Tags (milestone 4) get `/tags/<tag path>`. Opening a note, a collection
+  Opening a note, a collection
   or a new note adds a history entry; moving through the list with `j` and
   `k` replaces the current one. Any other address shows All notes. A search is one entry: its first keystroke
   adds it and the following ones replace it, so Back returns to the view

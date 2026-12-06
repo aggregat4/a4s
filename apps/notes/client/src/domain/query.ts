@@ -4,6 +4,7 @@
  */
 
 import { normalizeTag } from "./derive.js";
+import { hasTag } from "./tag-tree.js";
 import { recencyBoost, tokenize, type SearchIndex } from "./search.js";
 import type { NoteRow } from "../storage/note-store.js";
 
@@ -45,10 +46,6 @@ export function noteDate(row: NoteRow): string {
  */
 export function dayOf(timestamp: string): string {
   return timestamp.slice(0, 10);
-}
-
-function hasTag(row: NoteRow, tag: string): boolean {
-  return row.tags.some((t) => t === tag || t.startsWith(tag + "/"));
 }
 
 /** A note is in the Inbox when it has no tag, is not filed and is not trashed. */

@@ -4,9 +4,10 @@ import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import type { SyncStatus } from "../../app/sync.js";
 import { signInUrl } from "../../app/account.js";
-import { parseRoute, routeAddress, routeTitle, type HistoryState, type Route, type Scope } from "../../app/route.js";
+import { parseRoute, routeAddress, routeTitle, scopeTag, type HistoryState, type Route, type Scope } from "../../app/route.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
+import { ancestors, hasTag, tagTree, type TagNode } from "../../domain/tag-tree.js";
 import { captureMetadata } from "../../domain/capture.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
@@ -22,6 +23,18 @@ type OrderChoice = "auto" | Order;
 
 /** The list shows this many notes, and more on request, so typing stays fast. */
 const PAGE = 200;
+
+/** Where the tags opened in the tag tree are kept, on this device only. */
+const EXPANDED_KEY = "notes.expandedTags";
+
+function readExpanded(): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.filter((t): t is string => typeof t === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 
 export type AppSetup = {
   session: Session;
@@ -39,8 +52,9 @@ export type AppSetup = {
 
 /**
  * The Notes app (notes-spec §9): a top bar with the wordmark, search, the
- * open note's save status and New note, a sidebar with Inbox and All notes, the list of notes, and the open note.
- * Narrow windows show the list or the note, one at a time.
+ * open note's save status and New note, a sidebar with Inbox, All notes and
+ * the tag tree, the list of notes, and the open note. Narrow windows show
+ * the list or the note, one at a time; phones show the sidebar as Tags.
  */
 export class NotesAppElement extends HTMLElement {
   private app!: AppSetup;
@@ -48,7 +62,10 @@ export class NotesAppElement extends HTMLElement {
   private query = "";
   private order: OrderChoice = "auto";
   private selected: string | null = null;
-  private view: "list" | "note" = "list";
+  /** What a narrow window shows; "tags" is the sidebar, which phones show on its own. */
+  private view: "list" | "note" | "tags" = "list";
+  /** Tags whose children the tag tree shows. */
+  private expanded = readExpanded();
   private limit = PAGE;
   private shown: string[] = [];
   private renderQueued = false;
@@ -86,7 +103,7 @@ export class NotesAppElement extends HTMLElement {
     this.settingsDialog.setup(this.app.settings);
     this.renderView();
     this.app.model.subscribe(() => this.queueRender());
-    this.addEventListener("search-tag", (e) => this.search(`#${(e as CustomEvent<string>).detail}`));
+    this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
     this.addEventListener("back", () => this.backToList());
     window.addEventListener("popstate", () => {
       this.followAddress();
@@ -198,8 +215,8 @@ export class NotesAppElement extends HTMLElement {
   private followAddress(): void {
     const state = history.state as Partial<HistoryState> | null;
     const route = parseRoute(new URL(location.href), state) ?? { scope: "all", query: "", noteId: null };
-    // Searching from the Inbox covers all notes (notes-spec §6).
-    this.scope = route.query.trim() !== "" ? "all" : route.scope;
+    // Searching from the Inbox covers all notes; in a tag, that tag (notes-spec §6).
+    this.scope = route.query.trim() !== "" && route.scope === "inbox" ? "all" : route.scope;
     this.query = route.query;
     if (route.noteId !== null) this.selected = route.noteId;
     this.view = route.noteId !== null ? "note" : "list";
@@ -235,14 +252,40 @@ export class NotesAppElement extends HTMLElement {
   /** A search is one history entry: its first keystroke adds it, the rest replace it. */
   private search(query: string): void {
     this.query = query;
-    // Searching covers all notes; the Inbox is for sorting (notes-spec §6).
-    if (query.trim() !== "") this.scope = "all";
+    // Searching covers all notes, or the open tag; the Inbox is for sorting (notes-spec §6).
+    if (query.trim() !== "" && this.scope === "inbox") this.scope = "all";
     this.limit = PAGE;
     this.view = "list";
     this.write(this.searching ? "replace" : "push");
     this.searching = true;
     this.renderView();
     this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
+  }
+
+  /** Searches all notes rather than the open tag. */
+  private searchEverywhere(): void {
+    this.scope = "all";
+    this.limit = PAGE;
+    this.view = "list";
+    this.navigate();
+    this.searchField.focus();
+  }
+
+  /** On phones: the sidebar, with the tag tree, on its own. */
+  private showTags(): void {
+    this.view = "tags";
+    this.renderView();
+  }
+
+  private toggleTag(path: string): void {
+    if (this.expanded.has(path)) this.expanded.delete(path);
+    else this.expanded.add(path);
+    try {
+      localStorage.setItem(EXPANDED_KEY, JSON.stringify([...this.expanded]));
+    } catch {
+      // Not kept; the tree still opens for now.
+    }
+    this.renderView();
   }
 
   /** The way back from a note on narrow layouts: a step back, if there is one. */
@@ -280,7 +323,7 @@ export class NotesAppElement extends HTMLElement {
   /** Opens a new note in the note pane (notes-spec §8). */
   private newNote(): void {
     // notes-spec §4.3: where the note was started.
-    const context = this.query.trim() !== "" ? "search" : this.scope;
+    const context = this.query.trim() !== "" && scopeTag(this.scope) === null ? "search" : this.scope;
     const { device } = this.app;
     // On narrow layouts the note pane must show before the editor takes the
     // focus, in this same tap, or a phone opens no keyboard.
@@ -346,12 +389,15 @@ export class NotesAppElement extends HTMLElement {
     const { model } = this.app;
     const q = parseQuery(this.query);
     const order = this.effectiveOrder(q.terms.length > 0);
+    const tag = scopeTag(this.scope);
     let listed = listNotes(model.rows(), model.index, q, { order, now: Date.now(), opened: model.opened() });
     if (this.scope === "inbox") listed = listed.filter((l) => inInbox(l.row));
+    if (tag !== null) listed = listed.filter((l) => hasTag(l.row, tag));
     this.shown = listed.map((l) => l.row.noteId);
     let inboxCount = 0;
     for (const r of model.rows()) if (inInbox(r)) inboxCount++;
-    const scopeLabel = this.scope === "inbox" ? "Inbox" : "All notes";
+    const scopeLabel = tag !== null ? `#${tag}` : this.scope === "inbox" ? "Inbox" : "All notes";
+    const tree = tagTree(model.rows());
     const route = this.route();
     document.title = routeTitle(route, route.noteId !== null ? model.row(route.noteId)?.title || undefined : undefined);
 
@@ -360,11 +406,16 @@ export class NotesAppElement extends HTMLElement {
         <header class="topbar">
           <h1 class="wordmark"><span>Notes</span></h1>
           <form class="search" role="search" @submit=${(e: Event) => e.preventDefault()}>
+            ${tag !== null
+              ? html`<button type="button" class="scope-chip" aria-label=${`Search all notes, not only #${tag}`} @click=${() => this.searchEverywhere()}>
+                  in #${tag} <span aria-hidden="true">×</span>
+                </button>`
+              : nothing}
             <input
               class="search-field"
               type="search"
-              placeholder="Search notes"
-              aria-label="Search notes"
+              placeholder=${tag !== null ? `Search #${tag}` : "Search notes"}
+              aria-label=${tag !== null ? `Search #${tag}` : "Search notes"}
               aria-keyshortcuts="/"
               autocomplete="off"
               .value=${this.query}
@@ -391,6 +442,12 @@ export class NotesAppElement extends HTMLElement {
             <ul class="collections">
               ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
             </ul>
+            ${tree.length > 0
+              ? html`<section class="tag-tree" aria-labelledby="tag-tree-head">
+                  <h2 id="tag-tree-head">Tags</h2>
+                  ${this.tagList(tree, tag === null ? new Set() : new Set(ancestors(tag)))}
+                </section>`
+              : nothing}
             <div class="sidebar-tools">
               <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
             </div>
@@ -417,10 +474,12 @@ export class NotesAppElement extends HTMLElement {
           <button type="button" aria-current=${this.scope === "all" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("all")}>
             Notes
           </button>
+          <button type="button" aria-current=${this.view === "tags" || (tag !== null && this.view === "list") ? "page" : "false"} @click=${() => this.showTags()}>
+            Tags
+          </button>
           <button type="button" aria-current=${this.scope === "inbox" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("inbox")}>
             Inbox <span class="badge">${inboxCount}</span>
           </button>
-          <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
           <button type="button" class="primary new-note-button" aria-label="New note" @click=${() => this.newNote()}>＋</button>
         </nav>
         <a4-import-dialog></a4-import-dialog>
@@ -442,6 +501,37 @@ export class NotesAppElement extends HTMLElement {
     this.renderView();
   }
 
+  /** A level of the tag tree; `open` holds the tags above the open one, which show their children. */
+  private tagList(nodes: TagNode[], open: Set<string>): TemplateResult {
+    return html`<ul class="tags">
+      ${nodes.map((n) => {
+        const expanded = n.children.length > 0 && (this.expanded.has(n.path) || open.has(n.path));
+        return html`<li>
+          <div class="tag-row">
+            ${n.children.length > 0
+              ? html`<button
+                  type="button"
+                  class="tag-toggle"
+                  aria-expanded=${expanded ? "true" : "false"}
+                  aria-label=${`Tags under #${n.path}`}
+                  @click=${() => this.toggleTag(n.path)}
+                ></button>`
+              : nothing}
+            <button
+              type="button"
+              class="tag-item"
+              aria-current=${this.scope === `tag:${n.path}` ? "page" : "false"}
+              @click=${() => this.setScope(`tag:${n.path}`)}
+            >
+              <span class="tag-name">#${n.name}</span><span class="count">${n.count}</span>
+            </button>
+          </div>
+          ${expanded ? this.tagList(n.children, open) : nothing}
+        </li>`;
+      })}
+    </ul>`;
+  }
+
   private collection(scope: Scope, label: string, count: number): TemplateResult {
     return html`<li>
       <button type="button" class="collection" aria-current=${this.scope === scope ? "page" : "false"} @click=${() => this.setScope(scope)}>
@@ -452,12 +542,20 @@ export class NotesAppElement extends HTMLElement {
 
   private list(listed: Listed[], order: Order, terms: string[]): TemplateResult {
     if (listed.length === 0) {
+      if (this.query.trim() !== "" && scopeTag(this.scope) !== null) {
+        return html`<p class="list-empty">
+          No notes in #${scopeTag(this.scope)} match.
+          <button type="button" @click=${() => this.searchEverywhere()}>Search all notes</button>
+        </p>`;
+      }
       const empty =
         this.query.trim() !== ""
           ? "No notes match."
           : this.scope === "inbox"
             ? "The Inbox is empty."
-            : "No notes yet. Press New note to write one.";
+            : scopeTag(this.scope) !== null
+              ? `No notes are tagged #${scopeTag(this.scope)}.`
+              : "No notes yet. Press New note to write one.";
       return html`<p class="list-empty">${empty}</p>`;
     }
     const page = listed.slice(0, this.limit);
