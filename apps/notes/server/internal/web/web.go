@@ -119,6 +119,7 @@ func Register(mux *http.ServeMux, client fs.FS, version string) error {
 	// client draws the view the address names.
 	page := func(w http.ResponseWriter, r *http.Request) { serve(w, r, "index.html") }
 	mux.HandleFunc("GET /inbox", page)
+	mux.HandleFunc("GET /trash", page)
 	mux.HandleFunc("GET /notes/{noteId}", page)
 	mux.HandleFunc("GET /tags/{tag...}", func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("tag") == "" {

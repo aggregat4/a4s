@@ -5,6 +5,7 @@
  *   /                   All notes
  *   /inbox              the Inbox
  *   /tags/<tag path>    the notes of a tag and the tags below it
+ *   /trash              Trash
  *   /notes/<noteId>     a note
  *   ?q=<query>          a search, on any of them
  *
@@ -15,7 +16,7 @@
 import { normalizeTag } from "../domain/derive.js";
 
 /** A collection of notes. A tag's is written as the capture context names it (notes-spec §4.3). */
-export type Scope = "all" | "inbox" | `tag:${string}`;
+export type Scope = "all" | "inbox" | "trash" | `tag:${string}`;
 
 export type Route = {
   scope: Scope;
@@ -51,7 +52,7 @@ function tagOf(written: string): string | null {
 }
 
 function isScope(scope: unknown): scope is Scope {
-  return scope === "all" || scope === "inbox" || (typeof scope === "string" && scope.startsWith("tag:") && scope.length > 4);
+  return scope === "all" || scope === "inbox" || scope === "trash" || (typeof scope === "string" && scope.startsWith("tag:") && scope.length > 4);
 }
 
 /** The view an address names, or null for an address that is not the app's. */
@@ -59,6 +60,7 @@ export function parseRoute(url: URL, state: Partial<HistoryState> | null): Route
   const query = url.searchParams.get("q") ?? "";
   if (url.pathname === "/") return { scope: "all", query, noteId: null };
   if (url.pathname === "/inbox") return { scope: "inbox", query, noteId: null };
+  if (url.pathname === "/trash") return { scope: "trash", query, noteId: null };
   const tag = TAG_PATH.exec(url.pathname);
   if (tag) {
     const path = tagOf(tag[1]);
@@ -77,8 +79,8 @@ export function routeAddress(route: Route): string {
       ? `/notes/${encodeURIComponent(route.noteId)}`
       : tag !== null
         ? `/tags/${tag.split("/").map(encodeURIComponent).join("/")}`
-        : route.scope === "inbox"
-          ? "/inbox"
+        : route.scope === "inbox" || route.scope === "trash"
+          ? `/${route.scope}`
           : "/";
   return route.query === "" ? path : `${path}?${new URLSearchParams({ q: route.query }).toString()}`;
 }
@@ -94,6 +96,10 @@ export function routeTitle(route: Route, noteTitle: string | undefined): string 
         ? search
           ? `${search} in #${tag}`
           : `#${tag}`
-        : (search ?? (route.scope === "inbox" ? "Inbox" : undefined));
+        : route.scope === "trash"
+          ? search
+            ? `${search} in Trash`
+            : "Trash"
+          : (search ?? (route.scope === "inbox" ? "Inbox" : undefined));
   return name ? `${name} – A4 Notes` : "A4 Notes";
 }

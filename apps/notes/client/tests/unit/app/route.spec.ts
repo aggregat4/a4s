@@ -14,6 +14,9 @@ test("each view's address names that view again", () => {
     { scope: "tag:house/garden", query: "", noteId: null },
     { scope: "tag:größe/2026", query: "roses", noteId: null },
     { scope: "tag:house", query: "", noteId: "01JDE2Q7K0000000000000000A" },
+    { scope: "trash", query: "", noteId: null },
+    { scope: "trash", query: "hose", noteId: null },
+    { scope: "trash", query: "", noteId: "01JDE2Q7K0000000000000000A" },
   ];
   for (const route of routes) {
     const address = routeAddress(route);
@@ -41,7 +44,7 @@ test("a note's address opens in All notes unless history says otherwise", () => 
 });
 
 test("other addresses are not the app's", () => {
-  for (const path of ["/nothing", "/notes", "/notes/", "/notes/a/b", "/inbox/x", "/tags", "/tags/", "/tags/a//b", "/tags/a/", "/tags/%E0"]) assert.equal(parseRoute(at(path), null), null, path);
+  for (const path of ["/nothing", "/notes", "/notes/", "/notes/a/b", "/inbox/x", "/tags", "/tags/", "/tags/a//b", "/tags/a/", "/tags/%E0", "/trash/x"]) assert.equal(parseRoute(at(path), null), null, path);
 });
 
 test("the page title names the view", () => {
@@ -52,4 +55,6 @@ test("the page title names the view", () => {
   assert.equal(routeTitle({ scope: "all", query: "", noteId: "n1" }, undefined), "A4 Notes");
   assert.equal(routeTitle({ scope: "tag:house/garden", query: "", noteId: null }, undefined), "#house/garden – A4 Notes");
   assert.equal(routeTitle({ scope: "tag:house", query: "roses", noteId: null }, undefined), "“roses” in #house – A4 Notes");
+  assert.equal(routeTitle({ scope: "trash", query: "", noteId: null }, undefined), "Trash – A4 Notes");
+  assert.equal(routeTitle({ scope: "trash", query: "hose", noteId: null }, undefined), "“hose” in Trash – A4 Notes");
 });

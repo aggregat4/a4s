@@ -42,8 +42,12 @@ Release notes for a tag are taken from the matching version section, so the
   notes, a search there stays inside the tag until its chip in the search
   box is removed, and a new note started there is offered the tag. A tag on
   a note opens that tag.
+- Move to Trash, below a note, asks first, in place. A note in Trash is
+  left out of every list, count, tag and search, except in Trash, where it
+  can be found, searched and restored.
 - Every view has an address: All notes (`/`), the Inbox (`/inbox`), a tag
-  (`/tags/house/garden`), a note (`/notes/…`) and a search (`?q=…`). Bookmarks and reloading return to the
+  (`/tags/house/garden`), Trash (`/trash`), a note (`/notes/…`) and a search
+  (`?q=…`). Bookmarks and reloading return to the
   view, Back and Forward move between views, and a search is one step in
   history. A bookmarked note that is not on the device yet says so, and
   opens once it arrives with a sync.

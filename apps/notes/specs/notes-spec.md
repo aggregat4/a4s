@@ -616,7 +616,7 @@ after the backup comes back on devices that still have it, as in §4.5.
   `before:…`, `is:untagged`, `is:filed`, `is:trashed`. Trashed notes are
   excluded unless `is:trashed` is given or Trash is open.
 - **Scope:** searching from the Inbox or All notes covers all notes; inside a
-  tag it is limited to that tag. The active scope is shown as a removable
+  tag it is limited to that tag, and in Trash to Trash. The active scope is shown as a removable
   chip in the search box ("in #sysadmin ×"), and "Search all notes" is
   offered when nothing matches.
 - Highlighted matches in titles, snippets and the open note.
@@ -731,7 +731,8 @@ production code.
   title. There is no Edit button. Below the text, a footer holds the tags as
   removable chips with an add field, the capture metadata, the note date
   (editable, §4.4), and **Move to Trash…**, which asks for confirmation inline
-  before acting.
+  before acting. The note stays open; a note in Trash says so above its text,
+  with a Restore button, and can still be edited.
 - **Inbox triage:** when the Inbox is selected, the note pane shows the triage
   controls above the note: a tag field, Tag & next, File without tag (`f`),
   Skip (`s`) and Move to Trash (`d`), with suggested tags (from similar
@@ -762,8 +763,9 @@ production code.
   | `/` | All notes |
   | `/inbox` | The Inbox |
   | `/tags/<tag path>` | The notes of a tag and the tags below it, each part of the path percent-encoded |
+  | `/trash` | Trash |
   | `/notes/<noteId>` | A note, with the list it was opened from |
-  | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address |
+  | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address, and within Trash on `/trash` |
 
   Opening a note, a collection
   or a new note adds a history entry; moving through the list with `j` and

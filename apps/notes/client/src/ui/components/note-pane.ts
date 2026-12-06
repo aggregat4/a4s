@@ -68,6 +68,8 @@ export class NotePaneElement extends HTMLElement {
   private newPreview: Metadata | null = null;
   /** A note asked for that this device does not have (notes-spec §9). */
   private missing: string | null = null;
+  /** Whether Move to Trash is asking for confirmation. */
+  private confirmingTrash = false;
 
   /** Called once, after the element is in the page. */
   setup(session: Session, model: NotesModel, statusArea: HTMLElement, files: AttachmentFiles): void {
@@ -231,6 +233,7 @@ export class NotePaneElement extends HTMLElement {
     this.note = null;
     this.link = null;
     this.attachError = null;
+    this.confirmingTrash = false;
     this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
   }
@@ -270,6 +273,23 @@ export class NotePaneElement extends HTMLElement {
     void this.flush();
   }
 
+  /** Moves the open note to Trash, or back out of it (notes-spec §4.4). It stays open. */
+  private async setTrashed(trashed: boolean): Promise<void> {
+    const note = this.note;
+    if (!note) return;
+    this.confirmingTrash = false;
+    await this.flush();
+    await this.session.changeRegistry([{ type: "setTrashed", noteId: note.noteId, trashed }]);
+    this.renderView();
+  }
+
+  private askTrash(asking: boolean): void {
+    this.confirmingTrash = asking;
+    this.renderView();
+    if (asking) this.querySelector<HTMLButtonElement>(".trash-yes")?.focus();
+    else this.querySelector<HTMLButtonElement>(".trash-ask")?.focus();
+  }
+
   private openTag(tag: string): void {
     this.dispatchEvent(new CustomEvent("open-tag", { detail: tag, bubbles: true }));
   }
@@ -295,6 +315,12 @@ export class NotePaneElement extends HTMLElement {
           <div class="note-bar">
             <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
           </div>
+          ${row?.trashed
+            ? html`<p class="trash-notice">
+                This note is in Trash.
+                <button type="button" @click=${() => void this.setTrashed(false)}>Restore</button>
+              </p>`
+            : nothing}
           ${large ? html`<p class="large-note">This note is larger than 256 KB, so editing it may be slow.</p>` : nothing}
           ${this.attachError ? html`<p class="attach-error" role="alert">${this.attachError}</p>` : nothing}
           <div class="note-editor"></div>
@@ -302,6 +328,15 @@ export class NotePaneElement extends HTMLElement {
             <div class="note-actions">
               <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
               <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
+              ${meta && !row!.trashed
+                ? this.confirmingTrash
+                  ? html`<span class="trash-confirm">
+                      <span>Move this note to Trash?</span>
+                      <button type="button" class="danger trash-yes" @click=${() => void this.setTrashed(true)}>Move to Trash</button>
+                      <button type="button" @click=${() => this.askTrash(false)}>Cancel</button>
+                    </span>`
+                  : html`<button type="button" class="trash-ask" @click=${() => this.askTrash(true)}>Move to Trash…</button>`
+                : nothing}
             </div>
             <ul class="note-tags" aria-label="Tags">
               ${(row?.tags ?? []).map(

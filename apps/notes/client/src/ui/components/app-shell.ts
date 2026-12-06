@@ -215,7 +215,7 @@ export class NotesAppElement extends HTMLElement {
   private followAddress(): void {
     const state = history.state as Partial<HistoryState> | null;
     const route = parseRoute(new URL(location.href), state) ?? { scope: "all", query: "", noteId: null };
-    // Searching from the Inbox covers all notes; in a tag, that tag (notes-spec §6).
+    // Searching from the Inbox covers all notes; in a tag or Trash, only those (notes-spec §6).
     this.scope = route.query.trim() !== "" && route.scope === "inbox" ? "all" : route.scope;
     this.query = route.query;
     if (route.noteId !== null) this.selected = route.noteId;
@@ -252,7 +252,7 @@ export class NotesAppElement extends HTMLElement {
   /** A search is one history entry: its first keystroke adds it, the rest replace it. */
   private search(query: string): void {
     this.query = query;
-    // Searching covers all notes, or the open tag; the Inbox is for sorting (notes-spec §6).
+    // Searching covers all notes, or the open tag or Trash; the Inbox is for sorting (notes-spec §6).
     if (query.trim() !== "" && this.scope === "inbox") this.scope = "all";
     this.limit = PAGE;
     this.view = "list";
@@ -262,7 +262,13 @@ export class NotesAppElement extends HTMLElement {
     this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
   }
 
-  /** Searches all notes rather than the open tag. */
+  /** The collection a search stays in, as the search box names it: a tag or Trash; null for all notes. */
+  private within(): string | null {
+    const tag = scopeTag(this.scope);
+    return tag !== null ? `#${tag}` : this.scope === "trash" ? "Trash" : null;
+  }
+
+  /** Searches all notes rather than the open tag or Trash. */
   private searchEverywhere(): void {
     this.scope = "all";
     this.limit = PAGE;
@@ -323,7 +329,7 @@ export class NotesAppElement extends HTMLElement {
   /** Opens a new note in the note pane (notes-spec §8). */
   private newNote(): void {
     // notes-spec §4.3: where the note was started.
-    const context = this.query.trim() !== "" && scopeTag(this.scope) === null ? "search" : this.scope;
+    const context = this.scope === "trash" ? "all" : this.query.trim() !== "" && scopeTag(this.scope) === null ? "search" : this.scope;
     const { device } = this.app;
     // On narrow layouts the note pane must show before the editor takes the
     // focus, in this same tap, or a phone opens no keyboard.
@@ -390,13 +396,18 @@ export class NotesAppElement extends HTMLElement {
     const q = parseQuery(this.query);
     const order = this.effectiveOrder(q.terms.length > 0);
     const tag = scopeTag(this.scope);
-    let listed = listNotes(model.rows(), model.index, q, { order, now: Date.now(), opened: model.opened() });
+    const within = this.within();
+    let listed = listNotes(model.rows(), model.index, q, { order, trash: this.scope === "trash", now: Date.now(), opened: model.opened() });
     if (this.scope === "inbox") listed = listed.filter((l) => inInbox(l.row));
     if (tag !== null) listed = listed.filter((l) => hasTag(l.row, tag));
     this.shown = listed.map((l) => l.row.noteId);
     let inboxCount = 0;
-    for (const r of model.rows()) if (inInbox(r)) inboxCount++;
-    const scopeLabel = tag !== null ? `#${tag}` : this.scope === "inbox" ? "Inbox" : "All notes";
+    let trashCount = 0;
+    for (const r of model.rows()) {
+      if (inInbox(r)) inboxCount++;
+      if (r.metadata !== null && r.trashed) trashCount++;
+    }
+    const scopeLabel = within ?? (this.scope === "inbox" ? "Inbox" : "All notes");
     const tree = tagTree(model.rows());
     const route = this.route();
     document.title = routeTitle(route, route.noteId !== null ? model.row(route.noteId)?.title || undefined : undefined);
@@ -406,16 +417,16 @@ export class NotesAppElement extends HTMLElement {
         <header class="topbar">
           <h1 class="wordmark"><span>Notes</span></h1>
           <form class="search" role="search" @submit=${(e: Event) => e.preventDefault()}>
-            ${tag !== null
-              ? html`<button type="button" class="scope-chip" aria-label=${`Search all notes, not only #${tag}`} @click=${() => this.searchEverywhere()}>
-                  in #${tag} <span aria-hidden="true">×</span>
+            ${within !== null
+              ? html`<button type="button" class="scope-chip" aria-label=${`Search all notes, not only ${within}`} @click=${() => this.searchEverywhere()}>
+                  in ${within} <span aria-hidden="true">×</span>
                 </button>`
               : nothing}
             <input
               class="search-field"
               type="search"
-              placeholder=${tag !== null ? `Search #${tag}` : "Search notes"}
-              aria-label=${tag !== null ? `Search #${tag}` : "Search notes"}
+              placeholder=${within !== null ? `Search ${within}` : "Search notes"}
+              aria-label=${within !== null ? `Search ${within}` : "Search notes"}
               aria-keyshortcuts="/"
               autocomplete="off"
               .value=${this.query}
@@ -448,6 +459,9 @@ export class NotesAppElement extends HTMLElement {
                   ${this.tagList(tree, tag === null ? new Set() : new Set(ancestors(tag)))}
                 </section>`
               : nothing}
+            <ul class="collections trash-collection">
+              ${this.collection("trash", "Trash", trashCount)}
+            </ul>
             <div class="sidebar-tools">
               <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
             </div>
@@ -542,9 +556,10 @@ export class NotesAppElement extends HTMLElement {
 
   private list(listed: Listed[], order: Order, terms: string[]): TemplateResult {
     if (listed.length === 0) {
-      if (this.query.trim() !== "" && scopeTag(this.scope) !== null) {
+      const within = this.within();
+      if (this.query.trim() !== "" && within !== null) {
         return html`<p class="list-empty">
-          No notes in #${scopeTag(this.scope)} match.
+          No notes in ${within} match.
           <button type="button" @click=${() => this.searchEverywhere()}>Search all notes</button>
         </p>`;
       }
@@ -553,9 +568,11 @@ export class NotesAppElement extends HTMLElement {
           ? "No notes match."
           : this.scope === "inbox"
             ? "The Inbox is empty."
-            : scopeTag(this.scope) !== null
-              ? `No notes are tagged #${scopeTag(this.scope)}.`
-              : "No notes yet. Press New note to write one.";
+            : this.scope === "trash"
+              ? "Trash is empty."
+              : scopeTag(this.scope) !== null
+                ? `No notes are tagged #${scopeTag(this.scope)}.`
+                : "No notes yet. Press New note to write one.";
       return html`<p class="list-empty">${empty}</p>`;
     }
     const page = listed.slice(0, this.limit);
