@@ -947,7 +947,7 @@ For each front-matter key the user picks what happens:
 | Keep as text | Written at the top of the note as a plain `key: value` line. |
 | Drop | Not imported (default for all other keys, except suspicious ones, which are kept as text). |
 
-### Export *(Planned, milestones 1 to 3)*
+### Export *(Decided)*
 
 - A zip of Markdown files, one per note, with YAML front matter (`created`,
   `date` if corrected, `timeZone`, `device`, `tags`) so the export opens in
