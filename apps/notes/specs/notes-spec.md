@@ -974,6 +974,19 @@ For each front-matter key the user picks what happens:
   button, which downloads it (asking the server if this device does not
   have it yet) or says that no device has uploaded it. A modifier-click on
   the link opens it too.
+- **Previews of other files** *(Planned, milestone 5)*. Files the browser
+  shows or plays by itself get a preview in their box, on every device and
+  offline, with Open still there:
+  - audio (m4a, mp3, AAC, WAV, Ogg, Opus) and video (mp4, mov, WebM) with
+    the browser's player;
+  - SVG as an image, which never runs its scripts (it is only ever shown
+    as an image or downloaded, never opened as a page);
+  - plain text, Markdown, CSV, JSON and logs as the first lines of the
+    file in monospace, read as text only, with a control to show all.
+
+  PDFs stay a box with Open: an iPhone or iPad shows only the first page of
+  a PDF in a frame, and drawing them ourselves would need a large library.
+  Office documents and archives stay boxes too.
 - **Adding attachments.** Pasting or dropping a file into a note, or the
   Attach control in the note's footer (which opens the photo picker on a
   phone), stores the file and inserts its reference on a line of its own at
@@ -1105,7 +1118,8 @@ For each front-matter key the user picks what happens:
 4. **Organization:** tag tree, Inbox triage with suggestions and filing, note
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
-   §8), manifest shortcuts, shortcuts dialog, condensed font and dark mode
+   §8), previews of audio, video, SVG and text attachments (§11), manifest
+   shortcuts, shortcuts dialog, condensed font and dark mode
    experiments.
 
 ## 16. Open questions
