@@ -3,7 +3,7 @@
  * (notes-spec §4.2, "Tag line"). Offsets are in code points. Pure logic.
  */
 
-import { normalizeTag, tagOccurrences } from "./derive.js";
+import { normalizeTag, openFence, tagOccurrences } from "./derive.js";
 
 /** Replace the code points [from, to) with `insert`. */
 export type TextEdit = { from: number; to: number; insert: string };
@@ -36,19 +36,26 @@ function isTagLine(line: string): boolean {
 
 /**
  * The edit that adds a tag: ` #tag` at the end of the last line if it is a
- * tag line, else a new tag line at the end. Null when the note has the tag.
+ * tag line, else a new tag line at the end. A note that ends inside a fenced
+ * code block has the block closed first, which leaves the code as it shows:
+ * the block ran to the end. Null when the note has the tag.
  */
 export function addTagEdit(text: string, tag: string): TextEdit | null {
   const t = normalizeTag(tag.replace(/^#/, ""));
   if (tagOccurrences(text).some((o) => o.tag === t)) return null;
   const chars = Array.from(text);
+  const total = chars.length;
+  const fence = openFence(text);
+  if (fence !== null) {
+    const before = chars[total - 1] === "\n" ? "" : "\n";
+    return { from: total, to: total, insert: `${before}${fence}\n#${t}` };
+  }
   // The last line that is not empty, and where it ends.
   let end = chars.length;
   while (end > 0 && /\s/.test(chars[end - 1])) end--;
   const lineStart = chars.lastIndexOf("\n", end - 1) + 1;
   const lastLine = chars.slice(lineStart, end).join("");
   if (end > 0 && isTagLine(lastLine)) return { from: end, to: end, insert: ` #${t}` };
-  const total = chars.length;
   if (total === 0) return { from: 0, to: 0, insert: `#${t}` };
   return { from: total, to: total, insert: chars[total - 1] === "\n" ? `#${t}` : `\n#${t}` };
 }

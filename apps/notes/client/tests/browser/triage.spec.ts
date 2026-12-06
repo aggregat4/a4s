@@ -88,3 +88,16 @@ test("on a phone, the Inbox opens at its oldest note, with the whole Inbox one s
   await expect.poll(() => address(page)).toBe("/inbox");
   await expect(page.locator(".note-card .card-title")).toHaveText(["Kernel update", "Groceries", "Weather", "Draft"]);
 });
+
+test("a tag added to a note that ends inside a code block closes the block first", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, "Whisper\nThen translate:\n```\nwhisper.cpp -m large.bin");
+  await collection(page, "Inbox").click();
+  await expect(count(page, "Inbox")).toHaveText("1");
+  await page.keyboard.press("t");
+  await page.keyboard.type("sysadmin");
+  await page.keyboard.press("Enter");
+  await expect(count(page, "Inbox")).toHaveText("0");
+  await page.getByRole("searchbox").fill("#sysadmin");
+  await expect(page.locator(".note-card .card-title")).toHaveText(["Whisper"]);
+});

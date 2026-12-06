@@ -87,6 +87,18 @@ function trimSpace(s: string): string {
  * and on the fences of fenced code blocks.
  */
 export function proseLines(lines: string[]): { line: string; prose: string | null }[] {
+  return scanFences(lines).lines;
+}
+
+/**
+ * The fence that would close the fenced code block a text ends inside, or
+ * null when it ends outside one. CommonMark lets such a block run to the end.
+ */
+export function openFence(text: string): string | null {
+  return scanFences(splitLines(text)).open;
+}
+
+function scanFences(lines: string[]): { lines: { line: string; prose: string | null }[]; open: string | null } {
   const out: { line: string; prose: string | null }[] = [];
   let fence = "";
   let fenceLen = 0;
@@ -105,7 +117,7 @@ export function proseLines(lines: string[]): { line: string; prose: string | nul
     }
     out.push({ line, prose: blankCodeSpans(line) });
   }
-  return out;
+  return { lines: out, open: fence === "" ? null : fence.repeat(fenceLen) };
 }
 
 function fenceMarker(line: string): { ch: string; n: number; info: string } | null {

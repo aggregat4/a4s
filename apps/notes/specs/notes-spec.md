@@ -129,7 +129,9 @@ counts are numbers of distinct notes in each subtree.
 **Tag line.** A *tag line* is a line that contains only tags and whitespace.
 Applying a tag from the UI (triage, tag field) appends ` #tag` to the last
 line of the note if it is a tag line, or adds a new tag line at the end
-otherwise. Removing a tag from the UI deletes every occurrence of that tag
+otherwise. A note that ends inside a fenced code block, which CommonMark lets
+run to the end of the text, gets the closing fence first, so the code shows
+as before and the tag is a tag. Markup is not otherwise corrected. Removing a tag from the UI deletes every occurrence of that tag
 token in the text. Both are ordinary text edits and merge through the text
 CRDT. Two devices that both add a tag line offline end up with two tag lines,
 which is harmless.
