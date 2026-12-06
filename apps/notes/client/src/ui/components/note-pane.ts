@@ -592,7 +592,9 @@ export class NotePaneElement extends HTMLElement {
                   <div><dt>Device</dt><dd>${meta.device}</dd></div>
                   ${meta.importedFrom
                     ? html`<div><dt>Imported from</dt><dd>${meta.importedFrom.path}</dd></div>`
-                    : meta.context
+                    : meta.source === "share"
+                      ? html`<div><dt>From</dt><dd>Shared from another app</dd></div>`
+                      : meta.context
                       ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>`
                       : nothing}
                   <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>

@@ -17,7 +17,7 @@ A personal note app that replaces Obsidian for everyday use:
 6. Every device (desktop, laptop, phone, tablet) holds all notes, works
    offline, and reconciles edits with the other devices at any time. This
    includes iPhone and iPad, as a web app installed to the Home Screen (§5.7).
-7. Text, links and photos shared from other apps become notes (§8).
+7. Text, links, photos and files shared from other apps become notes (§8).
 
 Non-goals: real-time collaborative editing between people, sharing notes
 with other people, plugins, graph views, links between notes (wikilinks
@@ -690,27 +690,44 @@ after the backup comes back on devices that still have it, as in §4.5.
 - If a new note is started while a tag is selected, that tag is offered in
   the footer as a one-click suggestion, not applied automatically.
 
-### Sharing into Notes *(Planned, milestone 5)*
+### Sharing into Notes
 
-Other apps can share text, links and photos into Notes. Shared notes record
-`source: share` (§4.3) and, like other untagged notes, go to the Inbox.
+Other apps can share text, links, photos and other files into Notes. Shared
+notes record `source: share` (§4.3) and, like other untagged notes, go to
+the Inbox.
 
-**Web share target (Android, desktop Chrome and Edge).** The manifest
-declares a `share_target` that accepts a title, text, a URL and image files
-as a `multipart/form-data` POST. The service worker handles the POST, so
-sharing works offline: it keeps the shared content in IndexedDB and opens
-the app, which starts a new note with it (`source: share`), so tags can be
-added right away. Images are stored as attachments (§11).
+**Web share target (Android, desktop Chrome and Edge)** *(Decided)*. The
+manifest declares a `share_target` that accepts a title, text, a URL and
+files of any type as a `multipart/form-data` POST to `/share`. The service worker
+handles the POST, so sharing works offline:
 
-**iOS and iPadOS: a Shortcut.** Safari does not support web share targets,
+- It keeps the share in an IndexedDB database of its own
+  (`a4-notes-shares`), never opening the notes' database, under the note id
+  the share's note will get, and opens the app at that note's address.
+- At every start the app makes a note of each waiting share, oldest first
+  (`source: share`, created when it was shared, context All notes), and
+  then lets the share go. A share whose note exists already is only let
+  go, so a share makes one note even when the app stopped in between.
+- The note's text is the title, the text and the URL, each on a line of its
+  own and left out when the text has it already, then a reference to each
+  file: images are embedded, other files show as boxes. Files are stored as
+  attachments (§11); one over 16 MiB is left out, with a line in the note
+  saying so. The note opens with its footer, so tags can
+  be added right away, and says it was shared from another app.
+- A share with nothing in it opens the app. Only the installed app is a
+  share target, and it always has its service worker; the server does not
+  accept the POST.
+
+**iOS and iPadOS: a Shortcut** *(Planned, milestone 5)*. Safari does not support web share targets,
 so a web app cannot appear in the iOS share sheet. Instead, an iOS Shortcut
 shown in the share sheet sends the shared item to the server:
 
-- `POST /api/share` with the text, URL or image and an optional comment
+- `POST /api/share` with the text, URL or files and an optional comment
   that the Shortcut can ask for. The server creates the note (§5.2) and
-  stores images as attachments.
+  stores the files as attachments (§11), up to 16 MiB each.
 - The note's text is the comment, if any, followed by the shared text or
-  URL and any image embeds. The server does not fetch shared URLs.
+  URL and a reference to each file: images are embedded, other files show
+  as boxes. The server does not fetch shared URLs.
 - `createdAt` is the time sent by the Shortcut, else the time the server
   received the request; `timeZone` and `device` come from the share token
   (§12).
@@ -1116,7 +1133,7 @@ For each front-matter key the user picks what happens:
   fails when an expected note drops out of first place, so ranking changes
   are deliberate. The same set, copied to 10,000 notes, checks the keystroke
   time and how often the 60-word prefix limit leaves out a note.
-- **Share:** Go tests for `POST /api/share` (text, URL, image, comment,
+- **Share:** Go tests for `POST /api/share` (text, URL, image and other files, comment,
   token checks and revocation), and a Playwright test that submits the
   share target form to the service worker while offline and checks the
   new note it opens.

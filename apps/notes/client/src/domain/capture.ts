@@ -19,3 +19,20 @@ export function captureMetadata(options: { now: Date; device: string; context: s
     context: options.context,
   };
 }
+
+/**
+ * The text of a note made from a share (notes-spec §8): its title, its
+ * text, and its URL unless the text has it already, each on a line of its
+ * own, then the lines `more` gives, such as the shared images' embeds.
+ * Apps often send the same words as title and text, or the URL in the text.
+ */
+export function sharedText(share: { title: string; text: string; url: string }, more: string[] = []): string {
+  const title = share.title.trim();
+  const text = share.text.trim();
+  const url = share.url.trim();
+  const lines: string[] = [];
+  if (title !== "" && !text.startsWith(title)) lines.push(title);
+  if (text !== "") lines.push(text);
+  if (url !== "" && !text.includes(url)) lines.push(url);
+  return [...lines, ...more].join("\n");
+}

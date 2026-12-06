@@ -97,10 +97,10 @@ export class Session {
   /**
    * Creates a note with its capture metadata, text and the attachments it
    * embeds in one save, as an import does. The text counts as written when
-   * the note was created, so the note shows no later edit.
+   * the note was created, so the note shows no later edit. A share comes
+   * with the id its note gets.
    */
-  async createNote(metadata: Metadata, text: string, attachments: StoredAttachment[] = []): Promise<NoteRow> {
-    const noteId = newNoteId(this.now().getTime());
+  async createNote(metadata: Metadata, text: string, attachments: StoredAttachment[] = [], noteId = newNoteId(this.now().getTime())): Promise<NoteRow> {
     const doc = new RgaDocument(this.actorId);
     const ops = text === "" ? [] : [doc.insert(ROOT_ID, text)];
     const { rows } = await this.store.saveLocal({

@@ -4,7 +4,7 @@
  */
 
 import { expect, test, type Page } from "./fixtures";
-import { card, newNote, openApp, storedMeta } from "./helpers";
+import { card, imageOpens, newNote, openApp, PNG, storedMeta } from "./helpers";
 
 test("the manifest makes the app installable", async ({ page }) => {
   const response = await page.goto("/manifest.json");
@@ -16,6 +16,8 @@ test("the manifest makes the app installable", async ({ page }) => {
     expect(r.status(), icon.src).toBe(200);
   }
   expect(manifest.shortcuts).toMatchObject([{ name: "New note", url: "/new" }]);
+  expect(manifest.share_target).toMatchObject({ action: "/share", method: "POST", enctype: "multipart/form-data" });
+  expect(manifest.share_target.params.files).toMatchObject([{ name: "files", accept: ["*/*"] }]);
 });
 
 test("the New note shortcut opens the app at a new note, in place of its own address", async ({ page }) => {
@@ -33,6 +35,51 @@ async function controlledBySw(page: Page): Promise<void> {
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 }
+
+test("what another app shares becomes a note in the Inbox, with its files, also offline", async ({ page, context }) => {
+  await openApp(page);
+  await controlledBySw(page);
+  await context.setOffline(true);
+  // The share sheet posts the manifest's share target as a form.
+  await page.evaluate(() => {
+    const form = document.createElement("form");
+    form.method = "post";
+    form.enctype = "multipart/form-data";
+    form.action = "/share";
+    for (const [name, value] of [["title", "Sunset"], ["text", "From the pier"], ["url", "https://example.org/pier"]]) {
+      const input = document.createElement("input");
+      input.name = name;
+      input.value = value;
+      form.append(input);
+    }
+    const files = document.createElement("input");
+    files.type = "file";
+    files.name = "files";
+    files.multiple = true;
+    files.id = "shared-files";
+    form.append(files);
+    document.body.append(form);
+  });
+  await page.setInputFiles("#shared-files", [
+    { name: "IMG_1.png", mimeType: "image/png", buffer: PNG },
+    { name: "Tide table.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") },
+  ]);
+  await page.evaluate(() => document.querySelector<HTMLFormElement>("form[action='/share']")!.requestSubmit());
+
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/notes\//);
+  await expect(page.locator(".note-editor .cm-line").first()).toHaveText("Sunset");
+  await expect(page.locator(".note-editor .cm-content")).toContainText("From the pier");
+  await expect(page.locator(".note-editor .cm-content")).toContainText("https://example.org/pier");
+  await imageOpens(page);
+  await expect(page.locator(".note-editor .cm-file")).toContainText("Tide table.pdf");
+  await expect(page.locator(".note-meta")).toContainText("Shared from another app");
+  await expect(page.getByRole("navigation", { name: "Notes" }).getByRole("button", { name: /^Inbox/ })).toContainText("1");
+
+  // The share is made into a note once.
+  await page.reload();
+  await expect(card(page, "Sunset")).toHaveCount(1);
+  await context.setOffline(false);
+});
 
 test("the app opens without a network connection", async ({ page, context }) => {
   await openApp(page);

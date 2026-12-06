@@ -9,6 +9,7 @@ import { AttachmentFiles } from "../app/attachment-files.js";
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
 import { Session } from "../app/session.js";
+import { makeSharedNotes } from "../app/shared-notes.js";
 import { SyncEngine } from "../app/sync.js";
 import { TabChannel } from "../app/tab-channel.js";
 import { guessDevice } from "../domain/capture.js";
@@ -49,6 +50,10 @@ async function start(): Promise<void> {
     device = guessDevice(navigator.userAgent, navigator.maxTouchPoints);
     await store.setMeta("device", device);
   }
+
+  // What other apps shared since the app last started (notes-spec §8),
+  // before the app shows the note a share opens it at.
+  await makeSharedNotes(session, device);
 
   // Asked at every start-up (notes-spec §5.3); the result is kept for settings.
   void navigator.storage

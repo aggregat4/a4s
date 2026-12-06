@@ -135,6 +135,20 @@ func TestUnknownPathsAreNotFound(t *testing.T) {
 	}
 }
 
+// The share target is the service worker's (notes-spec §8): the server
+// does not take shares.
+func TestTheServerDoesNotTakeShares(t *testing.T) {
+	s := newServer(t)
+	res, err := s.Client().Post(s.URL+"/share", "multipart/form-data; boundary=x", strings.NewReader("--x--\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /share = %d, want 405", res.StatusCode)
+	}
+}
+
 func TestHealthAndVersion(t *testing.T) {
 	s := newServer(t)
 	if res, body := get(t, s, "/healthz", nil); res.StatusCode != http.StatusOK || body != "ok\n" {
