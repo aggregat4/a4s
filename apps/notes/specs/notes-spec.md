@@ -654,7 +654,7 @@ after the backup comes back on devices that still have it, as in §4.5.
 ## 8. Capture
 
 - A new note opens in the note pane, the same editor as every other note,
-  with the cursor in it: `n` on desktop, the ＋ button on phones, and a "New
+  with the cursor in it: `n` on desktop, the New note button in a phone's bottom bar, and a "New
   note" shortcut in the web app manifest (milestone 5). There is no separate
   capture sheet.
 - **A note exists once it has text.** Nothing is saved while a new note is
@@ -745,8 +745,9 @@ production code.
   Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the triage header has a "← List" control
   to see the whole Inbox.
-- **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and a prominent
-  ＋, which opens a new note in the note view. Tags shows the sidebar on its
+- **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and New note,
+  a solid button like the one on wider screens, which opens a new note in
+  the note view. Tags shows the sidebar on its
   own: the collections, the tag tree and Settings. Keyboard hints are hidden.
 - **Tag tree:** in the sidebar under the collections, sorted by name, each
   tag with its count (§4.2). A tag with tags below it has a toggle that

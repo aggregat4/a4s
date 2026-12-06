@@ -480,7 +480,7 @@ export class NotesAppElement extends HTMLElement {
           <button type="button" aria-current=${this.scope === "inbox" && this.view === "list" ? "page" : "false"} @click=${() => this.setScope("inbox")}>
             Inbox <span class="badge">${inboxCount}</span>
           </button>
-          <button type="button" class="primary new-note-button" aria-label="New note" @click=${() => this.newNote()}>＋</button>
+          <button type="button" class="primary new-note-button" @click=${() => this.newNote()}>New note</button>
         </nav>
         <a4-import-dialog></a4-import-dialog>
         <a4-settings-dialog></a4-settings-dialog>

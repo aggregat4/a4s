@@ -12,8 +12,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Added
 
-- Notes, a notes app that keeps its notes on the device. New note (`n`, or ＋
-  on a phone) opens an empty note in the note pane; it is saved once you
+- Notes, a notes app that keeps its notes on the device. New note (`n`, or the
+  button in a phone's bottom bar) opens an empty note in the note pane; it is saved once you
   write, and records when, where and on which device it was written. A note
   without tags goes to the Inbox, and a new note left empty leaves nothing
   behind.

@@ -22,7 +22,6 @@
     --list-digit-width: 0.6em;
     --list-number-end-width: 0.75em;
     --list-checkbox-width: 1.5em;
-    --bottombar-button-size: 52px;
     --tag-underline: 1px dashed currentcolor;
     --tag-border: 1px dashed var(--color-border-strong);
     --card-edge: 2px solid var(--color-border-strong);
@@ -1081,14 +1080,12 @@
         font-size: var(--font-size-sm);
     }
 
+    /* A solid primary button, as New note is on wider screens. */
     .new-note-button {
         flex: none;
-        width: var(--bottombar-button-size);
-        height: var(--bottombar-button-size);
-        border-radius: 50%;
+        padding: var(--space-sm) var(--space-md);
         background-color: var(--color-text);
         color: var(--color-surface);
-        font-size: var(--font-size-2xl);
     }
 }
 
