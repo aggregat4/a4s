@@ -393,7 +393,7 @@ export class NotePaneElement extends HTMLElement {
         ? html`<ul class="suggestions" aria-label="Suggested tags">
             ${suggestions.map(
               (t, i) => html`<li>
-                <button type="button" class="tag-suggestion" aria-label=${`Tag ${t}`} aria-keyshortcuts=${String(i + 1)} @click=${() => void this.sortWith(() => this.tagNote(t))}>
+                <button type="button" class="tag-suggestion" aria-label=${`Tag ${t}`} title=${`#${t}`} aria-keyshortcuts=${String(i + 1)} @click=${() => void this.sortWith(() => this.tagNote(t))}>
                   <kbd>${i + 1}</kbd> #${t}
                 </button>
               </li>`,
@@ -558,13 +558,13 @@ export class NotePaneElement extends HTMLElement {
             <ul class="note-tags" aria-label="Tags">
               ${(row?.tags ?? []).map(
                 (t) => html`<li class="tag-chip">
-                  <button type="button" class="tag-link" @click=${() => this.openTag(t)}>#${t}</button
+                  <button type="button" class="tag-link" title=${`#${t}`} @click=${() => this.openTag(t)}>#${t}</button
                   ><button type="button" class="tag-remove" aria-label=${`Remove tag ${t}`} @click=${() => this.removeTag(t)}>×</button>
                 </li>`,
               )}
               ${offered !== null
                 ? html`<li>
-                    <button type="button" class="tag-offer" aria-label=${`Add tag ${offered}`} @click=${() => this.applyTag(offered)}>+ #${offered}</button>
+                    <button type="button" class="tag-offer" aria-label=${`Add tag ${offered}`} title=${`#${offered}`} @click=${() => this.applyTag(offered)}>+ #${offered}</button>
                   </li>`
                 : nothing}
               <li>

@@ -43,6 +43,12 @@ Release notes for a tag are taken from the matching version section, so the
   notes, a search there stays inside the tag until its chip in the search
   box is removed, and a new note started there is offered the tag. A tag on
   a note opens that tag.
+- A tag's view is headed by its own name, with the tags above it as links
+  to their views. A tag can be renamed, or moved under another tag, from
+  there: Rename… shows how many notes change, and the new name is written
+  in all of them, in Trash too, together with the tags below it.
+- Long tags stay on one line in the tag tree, on notes and in the list,
+  cut short with an ellipsis, and show their whole name on hover.
 - Move to Trash, below a note, asks first, in place. A note in Trash is
   left out of every list, count, tag and search, except in Trash, where it
   can be found, searched and restored.

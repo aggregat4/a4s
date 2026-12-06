@@ -131,15 +131,19 @@ Applying a tag from the UI (triage, tag field) appends ` #tag` to the last
 line of the note if it is a tag line, or adds a new tag line at the end
 otherwise. A note that ends inside a fenced code block, which CommonMark lets
 run to the end of the text, gets the closing fence first, so the code shows
-as before and the tag is a tag. Markup is not otherwise corrected. Removing a tag from the UI deletes every occurrence of that tag
-token in the text. Both are ordinary text edits and merge through the text
+as before and the tag is a tag. Markup is not otherwise corrected. Removing a
+tag from the UI deletes every occurrence of that tag token in the text. Both are ordinary text edits and merge through the text
 CRDT. Two devices that both add a tag line offline end up with two tag lines,
 which is harmless.
 
-**Renaming and moving tags** *(Planned, milestone 4)*. Renaming `a/b` to
-`c/d` rewrites the token in every note that carries `a/b` or a descendant, as
-one batch of ordinary text edits per note. The UI shows how many notes change
-before applying.
+**Renaming and moving tags.** Renaming `a/b` to `c/d` rewrites the token in
+every note that carries `a/b` or a descendant, in Trash too, so a restored
+note does not bring the old name back: `#a/b/x` becomes `#c/d/x`. Moving a
+tag is renaming it under another path. The edits are ordinary text edits,
+saved for all the notes at once. The UI shows how many notes change before
+applying, and says so when the new name exists already, as the notes then
+join that tag. A device that adds the old tag offline brings it back for
+that note, which can be renamed again.
 
 ### 4.3 Capture metadata *(Decided)*
 
@@ -787,7 +791,15 @@ production code.
 - **Tag tree:** in the sidebar under the collections, sorted by name, each
   tag with its count (§4.2). A tag with tags below it has a toggle that
   shows them; which tags are open is kept on the device, and the tags above
-  the open one are always shown. A tag's chip on a note opens that tag.
+  the open one are always shown. A tag's chip on a note opens that tag. A
+  tag's view is headed by its own name, below the tags above it, each of
+  which opens its view; under the heading are the note count, **Rename…**
+  and the order. Rename asks for the new name, `/` placing it under another
+  tag, and shows what changes (§4.2); Escape cancels. The tag then shows
+  under its new name.
+- **Long tags:** a tag can be any length. A heading wraps; everywhere else a
+  tag stays on one line, cut short with an ellipsis, and shows its whole
+  name on hover.
 - **Addresses and history.** Every view has an address, so it can be
   bookmarked, reloaded and shared between one's own devices, and Back and
   Forward move between views:

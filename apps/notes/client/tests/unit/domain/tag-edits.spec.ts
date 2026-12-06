@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addTagEdit, cleanTag, removeTagEdits, type TextEdit } from "../../../src/domain/tag-edits.js";
+import { addTagEdit, cleanTag, removeTagEdits, renamedTag, renameTagEdits, type TextEdit } from "../../../src/domain/tag-edits.js";
 
 function apply(text: string, edits: TextEdit[]): string {
   let chars = Array.from(text);
@@ -44,4 +44,16 @@ test("typed tags are cleaned or rejected", () => {
   assert.equal(cleanTag("two words"), null);
   assert.equal(cleanTag("2026"), null);
   assert.equal(cleanTag(""), null);
+});
+
+test("renaming a tag renames it and the tags below it, and nothing else", () => {
+  const rename = (text: string, from: string, to: string) => apply(text, renameTagEdits(text, from, to));
+  assert.equal(rename("Plans #house/garden and #House/Garden/Beds\n#house #housework", "house/garden", "garden"), "Plans #garden and #garden/beds\n#house #housework");
+  assert.equal(rename("Größe 👍 #a/b `#a/b`\n```\n#a/b\n```", "a", "x/y"), "Größe 👍 #x/y/b `#a/b`\n```\n#a/b\n```");
+  // A trailing "/", which a tag ignores, stays.
+  assert.equal(rename("#a/b/ end", "a/b", "c"), "#c/ end");
+  assert.equal(rename("no tags", "a", "b"), "no tags");
+  // Moving a tag below itself.
+  assert.equal(rename("#a #a/b", "a", "a/old"), "#a/old #a/old/b");
+  assert.equal(renamedTag("ab", "a", "x"), null);
 });

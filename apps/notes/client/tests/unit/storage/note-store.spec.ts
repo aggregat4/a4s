@@ -164,6 +164,26 @@ test("a failed save keeps the edits queued and saves them on the next flush", as
   store.close();
 });
 
+test("an open note edited by its own tab elsewhere continues after those edits", async () => {
+  const dbName = newDbName();
+  const { store, session } = await openTab(dbName);
+  const created = await session.createNote(metadata, "Garden\n");
+  const open = await session.openNote(created.noteId);
+  open.replace(7, 7, "hose\n");
+  await open.flush();
+  // The same tab edits the saved note, as renaming a tag does.
+  await session.editNotes([created.noteId], (text) => ({ edits: [{ from: [...text].length, to: [...text].length, insert: "#house\n" }], attachments: [] }));
+  assert.equal(await open.refresh(), true);
+  open.replace(0, 0, "# ");
+  await open.flush();
+
+  const keys = (await store.outbox()).filter((e) => e.scope === "note").map((e) => `${e.actor}:${e.clock}`);
+  assert.equal(new Set(keys).size, keys.length, `outbox keys repeat: ${keys.join(" ")}`);
+  const reopened = await (await openTab(dbName)).session.openNote(created.noteId);
+  assert.equal(reopened.text(), "# Garden\nhose\n#house\n");
+  store.close();
+});
+
 test("saving an operation twice leaves one outbox entry", async () => {
   const { store, session } = await openTab(newDbName());
   const created = await session.createNote(metadata, "");

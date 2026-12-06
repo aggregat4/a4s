@@ -1,11 +1,11 @@
 /**
  * The tag tree (notes-spec §4.2, §9): tags with their counts in the sidebar,
- * each tag's notes at its own address, searching inside a tag, and the
- * phone's Tags view.
+ * each tag's notes at its own address, searching inside a tag, renaming and
+ * moving tags, and the phone's Tags view.
  */
 
 import { expect, test } from "./fixtures";
-import { card, editor, newNote, openApp } from "./helpers";
+import { card, editor, newNote, openApp, pushed, typeAtEnd } from "./helpers";
 import type { Page } from "@playwright/test";
 
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Notes" });
@@ -96,4 +96,94 @@ test("on a phone, Tags shows the tag tree and Settings on their own", async ({ p
   await expect(tree(page)).toBeHidden();
   await expect(card(page, "Garden hose")).toBeVisible();
   await expect(bar.getByRole("button", { name: "Tags" })).toHaveAttribute("aria-current", "page");
+});
+
+const renameField = (page: Page) => page.getByLabel(/^New name/);
+
+test("renaming a tag rewrites it in every note, the open one and those in Trash too, on every device", async ({ page, newDevice }) => {
+  await openApp(page);
+  await newNote(page, "Old plan\n#House/Garden");
+  await page.getByRole("button", { name: "Move to Trash…" }).click();
+  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await newNote(page, "Garden hose\n#house/garden");
+  await newNote(page, "Garden beds\n#house/garden/beds");
+  await newNote(page, "Roof\n#house/roof");
+  await newNote(page, "Mulch\n#garden");
+  await toggle(page, "house").click();
+  await tag(page, "garden").last().click();
+  await expect.poll(() => address(page)).toBe("/tags/house/garden");
+  await card(page, "Garden hose").click();
+
+  // Escape leaves the tag as it was.
+  await page.getByRole("button", { name: "Rename #house/garden" }).click();
+  await expect(renameField(page)).toBeFocused();
+  await expect(renameField(page)).toHaveValue("house/garden");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Rename #house/garden" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Rename #house/garden" }).click();
+  await renameField(page).fill("Garden");
+  await expect(page.locator(".rename-preview")).toHaveText("Changes 3 notes, 1 of them in Trash. #garden exists already: these notes join it.");
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(page.locator(".list-head h2")).toHaveText("#garden");
+  await expect(page.locator(".note-card .card-title")).toHaveText(["Mulch", "Garden beds", "Garden hose"]);
+  await expect.poll(() => rows(page)).toEqual(["#garden 3", "#house 1", "#roof 1"]);
+  await expect(editor(page).locator(".cm-line")).toHaveText(["Garden hose", "#garden"]);
+
+  // The open note goes on from the renamed text.
+  await typeAtEnd(page, " #hose");
+  await pushed(page);
+  const other = await newDevice();
+  await openApp(other);
+  await card(other, "Garden hose").click();
+  await expect(editor(other).locator(".cm-line")).toHaveText(["Garden hose", "#garden #hose"]);
+  await other.getByRole("navigation", { name: "Notes" }).getByRole("button", { name: /^Trash/ }).click();
+  await card(other, "Old plan").click();
+  await expect(editor(other).locator(".cm-line")).toHaveText(["Old plan", "#garden"]);
+});
+
+test("a tag moves under another, and a name that is not a tag is refused", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, "Roof\n#house/roof");
+  await tag(page, "house").click();
+  await page.getByRole("button", { name: "Rename #house" }).click();
+  await renameField(page).fill("2 places");
+  await expect(page.locator(".rename-preview")).toHaveText("");
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect.poll(() => renameField(page).evaluate((el) => (el as HTMLInputElement).validity.valid)).toBe(false);
+  await expect.poll(() => address(page)).toBe("/tags/house");
+
+  await renameField(page).fill("places/house");
+  await expect(page.locator(".rename-preview")).toHaveText("Changes 1 note.");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => address(page)).toBe("/tags/places/house");
+  await expect.poll(() => rows(page)).toEqual(["#places 1", "#house 1"]);
+});
+
+const LONG = "projects/infrastructure-modernisation-programme/kubernetes-cluster-migration-and-observability";
+
+/** How far the page or the open note's footer is wider than it may be, in pixels. */
+const overflow = (page: Page) =>
+  page.evaluate(() => {
+    const foot = document.querySelector(".note-foot");
+    return Math.max(document.documentElement.scrollWidth - innerWidth, foot ? foot.scrollWidth - foot.clientWidth : 0);
+  });
+
+test("a long tag is cut short with its whole name on hover, and its view leads up to the tags above it", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, `Cluster notes\nSome text. #${LONG} #ops`);
+  await page.goto(`/tags/${LONG}`);
+  await expect(page.locator(".list-head h2")).toHaveText("#kubernetes-cluster-migration-and-observability");
+  await card(page, "Cluster notes").click();
+  await expect(page.getByRole("button", { name: `#${LONG}`, exact: true })).toHaveAttribute("title", `#${LONG}`);
+  expect(await overflow(page)).toBe(0);
+
+  await page.getByRole("navigation", { name: "Tags above" }).getByRole("button", { name: "#infrastructure-modernisation-programme" }).click();
+  await expect(page.locator(".list-head h2")).toHaveText("#infrastructure-modernisation-programme");
+  await expect(page.getByRole("navigation", { name: "Tags above" }).getByRole("button")).toHaveText(["#projects"]);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/tags/${LONG}`);
+  await expect(page.locator(".list-head h2")).toBeVisible();
+  expect(await overflow(page)).toBe(0);
 });

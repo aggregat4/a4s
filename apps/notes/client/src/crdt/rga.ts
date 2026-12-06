@@ -250,6 +250,14 @@ export class RgaDocument {
   }
 
   /**
+   * Continues local ops at `next` or later: another document of the same
+   * actor made ops up to there, which this one may merge.
+   */
+  continueFrom(next: number): void {
+    this.nextSequence = Math.max(this.nextSequence, next);
+  }
+
+  /**
    * Rebuilds a document from its saved form. `nextSequence` continues a
    * session's numbering; it is raised past the actor's elements in the
    * state. Throws on an invalid state.

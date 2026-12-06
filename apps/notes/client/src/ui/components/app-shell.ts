@@ -9,6 +9,7 @@ import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, 
 import { matchRanges } from "../../domain/search.js";
 import { ancestors, hasTag, tagTree, type TagNode } from "../../domain/tag-tree.js";
 import { captureMetadata } from "../../domain/capture.js";
+import { cleanTag, renamedTag, renameTagEdits } from "../../domain/tag-edits.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
 import { download, exportArchive } from "../../app/export.js";
@@ -77,6 +78,8 @@ export class NotesAppElement extends HTMLElement {
   private sync: SyncStatus = { state: "synced", pending: 0 };
   /** Whether the current history entry is a search being typed. */
   private searching = false;
+  /** The tag being renamed, and the name typed for it so far. */
+  private renaming: { from: string; to: string } | null = null;
 
   setup(app: AppSetup): void {
     this.app = app;
@@ -314,12 +317,119 @@ export class NotesAppElement extends HTMLElement {
   private toggleTag(path: string): void {
     if (this.expanded.has(path)) this.expanded.delete(path);
     else this.expanded.add(path);
+    this.saveExpanded();
+    this.renderView();
+  }
+
+  private saveExpanded(): void {
     try {
       localStorage.setItem(EXPANDED_KEY, JSON.stringify([...this.expanded]));
     } catch {
       // Not kept; the tree still opens for now.
     }
+  }
+
+  /** The notes renaming a tag changes: those that carry it or a tag below it, in Trash too. */
+  private renamed(from: string): NoteRow[] {
+    return [...this.app.model.rows()].filter((r) => r.metadata !== null && !r.purged && hasTag(r, from));
+  }
+
+  private startRename(from: string): void {
+    this.renaming = { from, to: from };
     this.renderView();
+    const field = this.querySelector<HTMLInputElement>(".tag-rename input")!;
+    field.focus();
+    field.select();
+  }
+
+  private endRename(): void {
+    this.renaming = null;
+    this.renderView();
+    this.querySelector<HTMLButtonElement>(".rename-tag")?.focus();
+  }
+
+  /**
+   * Renames or moves the open tag (notes-spec §4.2): the token is written
+   * again in every note that carries it or a tag below it, in one save, and
+   * the view goes on to the tag under its new name.
+   */
+  private async submitRename(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (this.renaming === null) return;
+    const field = (e.target as HTMLFormElement).elements.namedItem("tag") as HTMLInputElement;
+    const { from } = this.renaming;
+    const to = cleanTag(field.value);
+    if (to === null) {
+      field.setCustomValidity("A tag starts with a letter, then letters, digits, -, _ or /.");
+      field.reportValidity();
+      return;
+    }
+    if (to !== from) {
+      const noteIds = this.renamed(from).map((r) => r.noteId);
+      await this.app.session.editNotes(noteIds, (text) => ({ edits: renameTagEdits(text, from, to), attachments: [] }));
+      await this.othersSaved(noteIds);
+      // Open tags stay open under their new names.
+      for (const path of [...this.expanded]) {
+        const moved = renamedTag(path, from, to);
+        if (moved !== null) {
+          this.expanded.delete(path);
+          this.expanded.add(moved);
+        }
+      }
+      this.saveExpanded();
+      // The old name's view is gone; its history entry shows the new one.
+      this.scope = `tag:${to}`;
+      this.write("replace");
+    }
+    this.endRename();
+  }
+
+  /** What a rename will change, as the new name is typed. */
+  private renamePreview(from: string, to: string): string {
+    const clean = cleanTag(to);
+    if (clean === null || clean === from) return "";
+    const rows = this.renamed(from);
+    const trashed = rows.filter((r) => r.trashed).length;
+    let text = `Changes ${rows.length} ${rows.length === 1 ? "note" : "notes"}`;
+    if (trashed > 0) text += `, ${trashed} of them in Trash`;
+    text += ".";
+    const exists = [...this.app.model.rows()].some(
+      (r) => r.metadata !== null && !r.purged && r.tags.some((t) => (t === clean || t.startsWith(`${clean}/`)) && renamedTag(t, from, clean) === null),
+    );
+    if (exists) text += ` #${clean} exists already: these notes join it.`;
+    return text;
+  }
+
+  private renameForm(from: string, to: string): TemplateResult {
+    return html`<form
+      class="tag-rename"
+      @submit=${(e: SubmitEvent) => void this.submitRename(e)}
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          this.endRename();
+        }
+      }}
+    >
+      <label for="tag-rename-name">New name, with / to place it under another tag</label>
+      <input
+        id="tag-rename-name"
+        name="tag"
+        autocomplete="off"
+        autocapitalize="none"
+        aria-describedby="tag-rename-preview"
+        .value=${to}
+        @input=${(e: Event) => {
+          const field = e.target as HTMLInputElement;
+          field.setCustomValidity("");
+          this.renaming = { from, to: field.value };
+          this.renderView();
+        }}
+      />
+      <button type="submit">Rename</button>
+      <button type="button" @click=${() => this.endRename()}>Cancel</button>
+      <p id="tag-rename-preview" class="rename-preview" aria-live="polite">${this.renamePreview(from, to)}</p>
+    </form>`;
   }
 
   /** The way back from a note on narrow layouts: a step back, if there is one. */
@@ -435,6 +545,8 @@ export class NotesAppElement extends HTMLElement {
     const order = this.effectiveOrder(q.terms.length > 0);
     const tag = scopeTag(this.scope);
     const within = this.within();
+    // A rename belongs to its tag's view; going elsewhere drops it.
+    if (this.renaming !== null && this.renaming.from !== tag) this.renaming = null;
     let listed = listNotes(model.rows(), model.index, q, { order, trash: this.scope === "trash", now: Date.now(), opened: model.opened() });
     if (this.scope === "inbox") listed = listed.filter((l) => inInbox(l.row));
     if (tag !== null) listed = listed.filter((l) => hasTag(l.row, tag));
@@ -508,8 +620,24 @@ export class NotesAppElement extends HTMLElement {
           </nav>
           <section class="list-pane" aria-label=${scopeLabel}>
             <div class="list-head">
-              <h2>${scopeLabel}</h2>
+              ${tag !== null && ancestors(tag).length > 0
+                ? html`<nav class="tag-path" aria-label="Tags above">
+                    <ol>
+                      ${ancestors(tag).map(
+                        (a) => html`<li>
+                          <button type="button" class="tag-up" title=${`#${a}`} @click=${() => this.setScope(`tag:${a}`)}>#${a.slice(a.lastIndexOf("/") + 1)}</button>
+                        </li>`,
+                      )}
+                    </ol>
+                  </nav>`
+                : nothing}
+              <h2>${tag !== null ? `#${tag.slice(tag.lastIndexOf("/") + 1)}` : scopeLabel}</h2>
+            </div>
+            <div class="list-tools">
               <span class="list-count">${listed.length} ${listed.length === 1 ? "note" : "notes"}</span>
+              ${tag !== null && this.renaming?.from !== tag
+                ? html`<button type="button" class="rename-tag" aria-label=${`Rename #${tag}`} @click=${() => this.startRename(tag)}>Rename…</button>`
+                : nothing}
               <select aria-label="Order" .value=${this.order} @change=${(e: Event) => this.changeOrder(e)}>
                 <option value="auto">${q.terms.length > 0 ? "Best match" : this.scope === "inbox" ? "Oldest first" : "Newest first"} (default)</option>
                 <option value="relevance">Best match</option>
@@ -518,6 +646,7 @@ export class NotesAppElement extends HTMLElement {
                 <option value="edited">Recently edited</option>
               </select>
             </div>
+            ${tag !== null && this.renaming?.from === tag ? this.renameForm(tag, this.renaming.to) : nothing}
             <div class="list-scroll">${this.list(listed, order, q.terms)}</div>
           </section>
           <section class="note-section" aria-label="Open note">
@@ -578,7 +707,7 @@ export class NotesAppElement extends HTMLElement {
               aria-current=${this.scope === `tag:${n.path}` ? "page" : "false"}
               @click=${() => this.setScope(`tag:${n.path}`)}
             >
-              <span class="tag-name">#${n.name}</span><span class="count">${n.count}</span>
+              <span class="tag-name" title=${`#${n.path}`}>#${n.name}</span><span class="count">${n.count}</span>
             </button>
           </div>
           ${expanded ? this.tagList(n.children, open) : nothing}
@@ -673,7 +802,7 @@ export class NotesAppElement extends HTMLElement {
         <span class="card-title">${highlight(row.title || "Untitled", terms)}</span>
         <time class="card-date" datetime=${date}>${timeOnly ? timeLabel(date) : dateLabel(date)}</time>
         ${text ? html`<span class="card-snippet">${highlight(text, terms)}</span>` : nothing}
-        ${row.tags.length > 0 ? html`<span class="card-tags">${row.tags.map((t) => html`<span class="tag">#${t}</span>`)}</span>` : nothing}
+        ${row.tags.length > 0 ? html`<span class="card-tags">${row.tags.map((t) => html`<span class="tag" title=${`#${t}`}>#${t}</span>`)}</span>` : nothing}
       </button>
     </li>`;
   }

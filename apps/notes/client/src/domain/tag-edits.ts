@@ -92,3 +92,26 @@ export function removeTagEdits(text: string, tag: string): TextEdit[] {
   }
   return edits;
 }
+
+/**
+ * What renaming `from` to `to` makes of a tag: `to` for `from` itself, the
+ * same path under `to` for a tag below it, and null for any other tag.
+ */
+export function renamedTag(tag: string, from: string, to: string): string | null {
+  if (tag === from) return to;
+  return tag.startsWith(`${from}/`) ? to + tag.slice(from.length) : null;
+}
+
+/**
+ * The edits that rename a tag and the tags below it (notes-spec §4.2): each
+ * occurrence's token is written again, normalized, under its new name. Last
+ * first, as removeTagEdits gives them.
+ */
+export function renameTagEdits(text: string, from: string, to: string): TextEdit[] {
+  const edits: TextEdit[] = [];
+  for (const o of tagOccurrences(text)) {
+    const renamed = renamedTag(o.tag, from, to);
+    if (renamed !== null) edits.push({ from: o.start, to: o.end, insert: `#${renamed}` });
+  }
+  return edits.reverse();
+}

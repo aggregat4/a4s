@@ -81,8 +81,12 @@ export class Session {
   }
 
   private document(noteId: string, state: RgaState | undefined): RgaDocument {
-    const next = this.nextSequences.get(noteId) ?? 1;
-    return RgaDocument.loadState(this.actorId, state ?? new RgaDocument("").exportState(), next);
+    return RgaDocument.loadState(this.actorId, state ?? new RgaDocument("").exportState(), this.nextSequence(noteId));
+  }
+
+  /** Where this session's next op on a note starts. */
+  nextSequence(noteId: string): number {
+    return this.nextSequences.get(noteId) ?? 1;
   }
 
   /** Records how far a note's sequence numbers got in this session. */
@@ -116,14 +120,30 @@ export class Session {
    * edits embed with them. `edit` gives the edits, in code points, for the
    * note's text as saved; they are saved at once.
    */
-  async editNote(noteId: string, edit: (text: string) => { edits: TextEdit[]; attachments: StoredAttachment[] }): Promise<void> {
-    const doc = this.document(noteId, await this.store.crdtState(noteId));
-    const { edits, attachments } = edit(doc.visibleText());
-    // From the end, so each edit's offsets still hold.
-    const ops = [...edits].sort((a, b) => b.from - a.from).flatMap((e) => replaceText(doc, e.from, e.to, e.insert));
-    if (ops.length === 0) return;
-    this.rememberSequence(noteId, doc.nextSequenceNumber());
-    const { rows } = await this.store.saveLocal({ actorId: this.actorId, notes: [{ noteId, ops }], attachments, wallTime: this.wallTime() });
+  editNote(noteId: string, edit: (text: string) => { edits: TextEdit[]; attachments: StoredAttachment[] }): Promise<void> {
+    return this.editNotes([noteId], edit);
+  }
+
+  /**
+   * Edits saved notes as editNote does, all in one save: none of the edits
+   * is saved without the others. A note open in this tab takes them in with
+   * its refresh().
+   */
+  async editNotes(noteIds: string[], edit: (text: string, noteId: string) => { edits: TextEdit[]; attachments: StoredAttachment[] }): Promise<void> {
+    const notes: { noteId: string; ops: Operation[] }[] = [];
+    const attachments = new Map<string, StoredAttachment>();
+    for (const noteId of noteIds) {
+      const doc = this.document(noteId, await this.store.crdtState(noteId));
+      const change = edit(doc.visibleText(), noteId);
+      for (const a of change.attachments) attachments.set(a.hash, a);
+      // From the end, so each edit's offsets still hold.
+      const ops = [...change.edits].sort((a, b) => b.from - a.from).flatMap((e) => replaceText(doc, e.from, e.to, e.insert));
+      if (ops.length === 0) continue;
+      this.rememberSequence(noteId, doc.nextSequenceNumber());
+      notes.push({ noteId, ops });
+    }
+    if (notes.length === 0) return;
+    const { rows } = await this.store.saveLocal({ actorId: this.actorId, notes, attachments: [...attachments.values()], wallTime: this.wallTime() });
     this.onSaved(rows);
   }
 
@@ -232,14 +252,17 @@ export class OpenNote {
   }
 
   /**
-   * Merges what the database holds for the note, as saved by other tabs.
-   * Returns whether the text changed.
+   * Merges what the database holds for the note, as saved by other tabs or
+   * by this session's editNotes. Returns whether the text changed.
    */
   async refresh(): Promise<boolean> {
     const state = await this.session.store.crdtState(this.noteId);
     if (!state) return false;
     const before = this.doc.revision();
     this.doc.mergeState(state);
+    // This session's edits elsewhere used sequence numbers up to there; an
+    // op of its own with one of them again would be dropped as a repeat.
+    this.doc.continueFrom(this.session.nextSequence(this.noteId));
     return this.doc.revision() !== before;
   }
 
