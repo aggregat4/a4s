@@ -1,5 +1,6 @@
 import { html, nothing, render, type TemplateResult } from "lit";
 import { signInUrl } from "../../app/account.js";
+import { appearance, setAppearance, type Appearance } from "../../app/appearance.js";
 import type { SyncEngine } from "../../app/sync.js";
 import type { MissingAttachment } from "../../domain/markdown-export.js";
 import { dateTimeLabel } from "../format.js";
@@ -24,7 +25,8 @@ type Exporting = { name: "idle" } | { name: "running" } | ({ name: "done" } & Ex
 /**
  * Settings (notes-spec §5.6, §5.7): the account, when this device last
  * synced and what waits to sync, and whether the browser keeps the notes.
- * Signed in, it also sets up sharing from iPhone and iPad (§8).
+ * It chooses light or dark (§9), and, signed in, sets up sharing from
+ * iPhone and iPad (§8).
  * It also holds the rarely used Obsidian import and Markdown export (§10),
  * which it asks for with the `import-notes` and `export-notes` events. The
  * app reports how an export went with exported().
@@ -130,6 +132,28 @@ export class SettingsDialogElement extends HTMLElement {
               </div>
             </dl>`
           : nothing}
+        <fieldset class="settings-section appearance">
+          <legend>Appearance</legend>
+          ${(
+            [
+              ["system", "As the system"],
+              ["light", "Light"],
+              ["dark", "Dark"],
+            ] as [Appearance, string][]
+          ).map(
+            ([value, label]) =>
+              html`<label
+                ><input
+                  type="radio"
+                  name="appearance"
+                  .value=${value}
+                  .checked=${appearance() === value}
+                  @change=${() => setAppearance(value)}
+                />
+                ${label}</label
+              >`,
+          )}
+        </fieldset>
         <section class="settings-section" aria-labelledby="settings-notes-title">
           <h3 id="settings-notes-title">Import and export</h3>
           <div class="settings-tools">

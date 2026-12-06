@@ -4,9 +4,9 @@
 
 /* Tasklists' own values; the shared ones come from web/styles/tokens.css. */
 :root {
-    --color-main-mobile: #fafafa;
-    --color-handle: #848484;
-    --color-drag-outline: #6d7dbd;
+    --color-main-mobile: light-dark(#fafafa, #1f1f1f);
+    --color-handle: light-dark(#848484, #8f8f8f);
+    --color-drag-outline: light-dark(#6d7dbd, #8f9de0);
     --shadow-drag: 0 8px 24px color-mix(in srgb, var(--color-shadow) 18%, transparent);
     --checkbox-size: 20px;
     --search-row-height: calc(var(--control-height) + 2 * var(--space-sm));

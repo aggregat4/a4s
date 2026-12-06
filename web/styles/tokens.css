@@ -14,26 +14,29 @@
     --font-weight-medium: 500;
     --font-weight-bold: 600;
 
-    /* Colors */
-    --color-background: #f5f5f5;
-    --color-surface: #fff;
-    --color-surface-muted: #f0f0f0;
-    --color-sidebar: #e7e7e7;
-    --color-sidebar-mobile: #dedede;
-    --color-text: #333;
-    --color-muted: #626262;
-    --color-border: #949494;
-    --color-border-strong: #4d4d4d;
-    --color-highlight: #ffec99;
-    --color-accent: #1c7ed6;
-    --color-danger: #c92a2a;
-    --color-wordmark-accent: #2b669d;
+    /* Colors, light and dark (light-dark()): the page follows the system's
+       color scheme, unless an application sets data-theme on the root. */
+    color-scheme: light dark;
+
+    --color-background: light-dark(#f5f5f5, #1a1a1a);
+    --color-surface: light-dark(#fff, #242424);
+    --color-surface-muted: light-dark(#f0f0f0, #2e2e2e);
+    --color-sidebar: light-dark(#e7e7e7, #202020);
+    --color-sidebar-mobile: light-dark(#dedede, #262626);
+    --color-text: light-dark(#333, #e3e3e3);
+    --color-muted: light-dark(#626262, #a3a3a3);
+    --color-border: light-dark(#949494, #707070);
+    --color-border-strong: light-dark(#4d4d4d, #b8b8b8);
+    --color-highlight: light-dark(#ffec99, #5c4d00);
+    --color-accent: light-dark(#1c7ed6, #5aa9f0);
+    --color-danger: light-dark(#c92a2a, #ff7070);
+    --color-wordmark-accent: light-dark(#2b669d, #7fb0e0);
     --color-shadow: #000;
-    --color-dialog-backdrop: color-mix(in srgb, var(--color-shadow) 30%, transparent);
-    --color-panel-backdrop: color-mix(in srgb, var(--color-shadow) 35%, transparent);
+    --color-dialog-backdrop: light-dark(color-mix(in srgb, var(--color-shadow) 30%, transparent), color-mix(in srgb, var(--color-shadow) 60%, transparent));
+    --color-panel-backdrop: light-dark(color-mix(in srgb, var(--color-shadow) 35%, transparent), color-mix(in srgb, var(--color-shadow) 60%, transparent));
 
     /* Disabled controls: dimmed but still about 3:1 against their fill. */
-    --color-disabled-text: #8a8a8a;
+    --color-disabled-text: light-dark(#8a8a8a, #7c7c7c);
 
     /* Focus rings: solid on controls, softer on fields. */
     --focus-outline: 2px solid var(--color-border-strong);
@@ -67,4 +70,13 @@
 
     /* Motion */
     --transition-fast: 0.2s ease;
+}
+
+/* An application's own choice of color scheme, over the system's. */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }

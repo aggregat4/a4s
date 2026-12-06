@@ -883,14 +883,22 @@ production code.
 - The values Notes and Tasklists share move into `web/styles` when Notes is
   built, with Tasklists switching to them in the same change. This is the
   first step of the shared a4s look described in `ROADMAP.md`.
+- **Dark mode.** The shared colors are each a `light-dark()` pair in
+  `web/styles/tokens.css`, and the root has `color-scheme: light dark`, so
+  both apps, their form controls and scroll bars follow the system's color
+  scheme. The dark palette keeps the same structure: a near-black page,
+  slightly lighter surfaces, light text, and primary buttons that stay
+  inverted (light on dark). `data-theme="light"` or `"dark"` on the root
+  overrides the system. Notes' Settings has Appearance (As the system,
+  Light, Dark), kept per device in `localStorage`, applied before the app
+  shows and followed by the device's other tabs; the browser bar's
+  `theme-color` follows it too. Tasklists follows the system only.
 
 ### Future experiments
 
 - **Condensed font for the tag tree.** Inter renders wide, so deep tag paths
   make the sidebar wide. Try a condensed variant for the sidebar (or the
   whole UI) and compare widths with the real tag tree.
-- **Dark mode.** Tasklists has none; decide whether to add it to the shared
-  values when they are extracted.
 
 ## 10. Import and export *(Decided)*
 
@@ -1212,8 +1220,8 @@ For each front-matter key the user picks what happens:
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
    §8), previews of audio, video, SVG and text attachments (§11), manifest
-   shortcuts, shortcuts dialog, condensed font and dark mode
-   experiments.
+   shortcuts, shortcuts dialog, dark mode, and a condensed font
+   experiment.
 
 ## 16. Open questions
 

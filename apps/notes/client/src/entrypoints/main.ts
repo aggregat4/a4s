@@ -5,6 +5,7 @@
  */
 
 import { signInAgain, signOut } from "../app/account.js";
+import { applyAppearance, followOtherTabs } from "../app/appearance.js";
 import { AttachmentFiles } from "../app/attachment-files.js";
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
@@ -16,6 +17,10 @@ import { guessDevice } from "../domain/capture.js";
 import { NoteStore } from "../storage/note-store.js";
 import "../ui/components/app-shell.js";
 import type { NotesAppElement } from "../ui/components/app-shell.js";
+
+// Light or dark before anything shows (notes-spec §9).
+applyAppearance();
+followOtherTabs();
 
 async function start(): Promise<void> {
   const store = await NoteStore.open();

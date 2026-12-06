@@ -1198,6 +1198,27 @@
     }
 }
 
+.appearance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-lg);
+    margin: var(--space-lg) 0 0;
+    padding: 0;
+    border: 0;
+
+    legend {
+        margin-bottom: var(--space-sm);
+        padding: 0;
+        font-weight: var(--font-weight-bold);
+    }
+
+    label {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+    }
+}
+
 .settings-list {
     display: grid;
     gap: var(--space-sm);

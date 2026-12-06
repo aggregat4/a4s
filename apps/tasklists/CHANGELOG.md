@@ -10,6 +10,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Tasklists is dark when the system is set to dark mode.
+
 ### Fixed
 
 - The last letter of the Tasklists wordmark is no longer cut off at some
