@@ -7,6 +7,7 @@
  *   /tags/<tag path>    the notes of a tag and the tags below it
  *   /trash              Trash
  *   /notes/<noteId>     a note
+ *   /new                a new note, started in All notes (the manifest's shortcut)
  *   ?q=<query>          a search, on any of them
  *
  * A note's address does not name the list it was opened from; history
@@ -32,6 +33,9 @@ export type HistoryState = {
 };
 
 const NOTE_PATH = /^\/notes\/([^/]+)$/;
+
+/** Opening the app here starts a new note; the address then becomes the note's. */
+export const NEW_NOTE_PATH = "/new";
 const TAG_PATH = /^\/tags\/(.+)$/;
 
 /** The tag a scope is, or null for All notes and the Inbox. */
@@ -58,7 +62,7 @@ function isScope(scope: unknown): scope is Scope {
 /** The view an address names, or null for an address that is not the app's. */
 export function parseRoute(url: URL, state: Partial<HistoryState> | null): Route | null {
   const query = url.searchParams.get("q") ?? "";
-  if (url.pathname === "/") return { scope: "all", query, noteId: null };
+  if (url.pathname === "/" || url.pathname === NEW_NOTE_PATH) return { scope: "all", query, noteId: null };
   if (url.pathname === "/inbox") return { scope: "inbox", query, noteId: null };
   if (url.pathname === "/trash") return { scope: "trash", query, noteId: null };
   const tag = TAG_PATH.exec(url.pathname);

@@ -4,7 +4,7 @@ import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import type { SyncStatus } from "../../app/sync.js";
 import { signInUrl } from "../../app/account.js";
-import { parseRoute, routeAddress, routeTitle, scopeTag, type HistoryState, type Route, type Scope } from "../../app/route.js";
+import { NEW_NOTE_PATH, parseRoute, routeAddress, routeTitle, scopeTag, type HistoryState, type Route, type Scope } from "../../app/route.js";
 import { dayOf, inInbox, listNotes, noteDate, parseQuery, snippet, type Listed, type Order } from "../../domain/query.js";
 import { matchRanges } from "../../domain/search.js";
 import { ancestors, hasTag, tagTree, type TagNode } from "../../domain/tag-tree.js";
@@ -17,6 +17,8 @@ import "./import-dialog.js";
 import type { ImportDialogElement } from "./import-dialog.js";
 import "./note-pane.js";
 import "./settings-dialog.js";
+import "./shortcuts-dialog.js";
+import type { ShortcutsDialogElement } from "./shortcuts-dialog.js";
 import type { SettingsDialogElement, SettingsSetup } from "./settings-dialog.js";
 import type { NotePaneElement } from "./note-pane.js";
 
@@ -94,6 +96,7 @@ export class NotesAppElement extends HTMLElement {
 
   connectedCallback(): void {
     this.classList.add("notes-app");
+    const startNew = location.pathname === NEW_NOTE_PATH;
     // The address is written again in its own form, which the view may
     // correct: `/inbox?q=…` is a search of all notes, `/?q=…`.
     this.followAddress();
@@ -109,6 +112,8 @@ export class NotesAppElement extends HTMLElement {
     });
     this.settingsDialog.setup(this.app.settings);
     this.renderView();
+    // The manifest's New note shortcut (notes-spec §8).
+    if (startNew) this.newNote("replace");
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
     this.addEventListener("back", () => this.backToList());
@@ -185,6 +190,10 @@ export class NotesAppElement extends HTMLElement {
 
   private get settingsDialog(): SettingsDialogElement {
     return this.querySelector("a4-settings-dialog")!;
+  }
+
+  private get shortcutsDialog(): ShortcutsDialogElement {
+    return this.querySelector("a4-shortcuts-dialog")!;
   }
 
   private get importDialog(): ImportDialogElement {
@@ -473,7 +482,7 @@ export class NotesAppElement extends HTMLElement {
   }
 
   /** Opens a new note in the note pane (notes-spec §8). */
-  private newNote(): void {
+  private newNote(how: "push" | "replace" = "push"): void {
     // notes-spec §4.3: where the note was started.
     const context = this.scope === "trash" ? "all" : this.query.trim() !== "" && scopeTag(this.scope) === null ? "search" : this.scope;
     const { device } = this.app;
@@ -482,7 +491,9 @@ export class NotesAppElement extends HTMLElement {
     this.view = "note";
     this.querySelector<HTMLElement>(".panes")!.dataset.view = "note";
     this.selected = this.pane.startNew((now) => captureMetadata({ now, device, context }));
-    this.navigate();
+    this.searching = false;
+    this.write(how);
+    this.renderView();
   }
 
   private shortcut(e: KeyboardEvent): void {
@@ -502,6 +513,9 @@ export class NotesAppElement extends HTMLElement {
     } else if (e.key === "n") {
       e.preventDefault();
       this.newNote();
+    } else if (e.key === "?") {
+      e.preventDefault();
+      this.shortcutsDialog.toggle();
     } else if (e.key === "j") {
       this.move(1);
     } else if (e.key === "k") {
@@ -616,6 +630,9 @@ export class NotesAppElement extends HTMLElement {
             </ul>
             <div class="sidebar-tools">
               <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
+              <button type="button" class="shortcuts-button" aria-keyshortcuts="?" @click=${() => this.shortcutsDialog.toggle()}>
+                Keyboard shortcuts <kbd>?</kbd>
+              </button>
             </div>
           </nav>
           <section class="list-pane" aria-label=${scopeLabel}>
@@ -667,6 +684,7 @@ export class NotesAppElement extends HTMLElement {
         </nav>
         <a4-import-dialog></a4-import-dialog>
         <a4-settings-dialog></a4-settings-dialog>
+        <a4-shortcuts-dialog></a4-shortcuts-dialog>
       `,
       this,
     );

@@ -36,6 +36,10 @@ test("a tag's address is read as the tag is written in notes", () => {
   assert.equal(parseRoute(at("/notes/n1"), { scope: "tag:" as "all", depth: 1 })?.scope, "all");
 });
 
+test("the new note address opens in All notes", () => {
+  assert.deepEqual(parseRoute(at("/new"), null), { scope: "all", query: "", noteId: null });
+});
+
 test("a note's address opens in All notes unless history says otherwise", () => {
   assert.deepEqual(parseRoute(at("/notes/n1"), null), { scope: "all", query: "", noteId: "n1" });
   assert.equal(parseRoute(at("/notes/n1"), { scope: "inbox", depth: 2 })?.scope, "inbox");

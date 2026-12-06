@@ -15,6 +15,16 @@ test("the manifest makes the app installable", async ({ page }) => {
     const r = await page.request.get(new URL(icon.src, response!.url()).href);
     expect(r.status(), icon.src).toBe(200);
   }
+  expect(manifest.shortcuts).toMatchObject([{ name: "New note", url: "/new" }]);
+});
+
+test("the New note shortcut opens the app at a new note, in place of its own address", async ({ page }) => {
+  await page.goto("/new");
+  await expect(page.locator(".note-editor .cm-content")).toBeFocused();
+  await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/notes\//);
+  await page.keyboard.type("Shared idea");
+  await expect(card(page, "Shared idea")).toBeVisible();
+  await expect(page.locator(".note-meta")).toContainText("All notes");
 });
 
 /** Waits until the service worker controls the page and has cached the app. */

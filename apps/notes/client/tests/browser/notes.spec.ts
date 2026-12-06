@@ -17,6 +17,27 @@ test("a new note opens in the note pane, and one without tags goes to the Inbox"
   await expect(card(page, "Garden plans")).toHaveCount(0);
 });
 
+test("? shows the keyboard shortcuts, and closes them again", async ({ page }) => {
+  await openApp(page);
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await page.keyboard.press("?");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Anywhere", "In the search box", "Sorting the Inbox", "In a note"]);
+  await page.keyboard.press("?");
+  await expect(dialog).toBeHidden();
+
+  const button = page.getByRole("button", { name: "Keyboard shortcuts" });
+  await button.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // Typing "?" in a note is just text.
+  await newNote(page, "Why?");
+  await expect(dialog).toBeHidden();
+});
+
 test("a new note records when it was started, and where", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-25T09:14:00+01:00"));
   await openApp(page);

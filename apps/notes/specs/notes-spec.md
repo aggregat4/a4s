@@ -675,9 +675,9 @@ after the backup comes back on devices that still have it, as in §4.5.
 ## 8. Capture
 
 - A new note opens in the note pane, the same editor as every other note,
-  with the cursor in it: `n` on desktop, the New note button in a phone's bottom bar, and a "New
-  note" shortcut in the web app manifest (milestone 5). There is no separate
-  capture sheet.
+  with the cursor in it: `n` on desktop, the New note button in a phone's
+  bottom bar, and a "New note" shortcut in the web app manifest, which opens
+  the app at `/new`. There is no separate capture sheet.
 - **A note exists once it has text.** Nothing is saved while a new note is
   empty: its first save, like any save at most ~300 ms after typing (§5.3),
   makes the `createNote` op with the capture metadata (§4.3), and
@@ -811,6 +811,7 @@ production code.
   | `/tags/<tag path>` | The notes of a tag and the tags below it, each part of the path percent-encoded |
   | `/trash` | Trash |
   | `/notes/<noteId>` | A note, with the list it was opened from |
+  | `/new` | A new note, started in All notes; the address becomes the note's |
   | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address, and within Trash on `/trash` |
 
   Opening a note, a collection
@@ -829,7 +830,9 @@ production code.
   bookmark opens on a device that has not loaded the app yet, and answers
   other paths with 404. The service worker serves the same page offline.
 - **Keyboard shortcuts** are listed in a shortcuts dialog opened with `?`, as
-  in Tasklists.
+  in Tasklists, or with Keyboard shortcuts below Settings in the sidebar;
+  `?`, Escape or Close closes it. Phones, which have no keyboard, do not
+  show the button.
 - a4s UI rules apply: semantic HTML, CSS custom properties and nesting, no
   inline styles, no hover-only controls, no toast notifications.
 
