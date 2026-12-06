@@ -4,9 +4,11 @@ import type { NotesModel } from "../../app/notes-model.js";
 import { AttachmentTooLarge, type OpenNote, type SaveStatus, type Session } from "../../app/session.js";
 import type { Metadata } from "../../crdt/registry.js";
 import type { NoteRow } from "../../storage/note-store.js";
+import { dayOf, noteDate } from "../../domain/query.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
+import { onDay } from "../../shared/time.js";
 import { NoteEditor, type NoteLink } from "../editor/note-editor.js";
-import { contextLabel, dateTimeLabel } from "../format.js";
+import { contextLabel, dateLabel, dateTimeLabel } from "../format.js";
 
 /** Notes larger than this get a visible warning (notes-spec §5.5). */
 const LARGE_NOTE_BYTES = 256 * 1024;
@@ -68,6 +70,8 @@ export class NotePaneElement extends HTMLElement {
   private newPreview: Metadata | null = null;
   /** A note asked for that this device does not have (notes-spec §9). */
   private missing: string | null = null;
+  /** Whether the note's date is being changed. */
+  private editingDate = false;
   /** Which of Move to Trash and Remove from all devices is asking for confirmation. */
   private confirming: "trash" | "purge" | null = null;
 
@@ -250,6 +254,7 @@ export class NotePaneElement extends HTMLElement {
     this.link = null;
     this.attachError = null;
     this.confirming = null;
+    this.editingDate = false;
     this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
   }
@@ -317,6 +322,54 @@ export class NotePaneElement extends HTMLElement {
     this.renderView();
     if (which !== null) this.querySelector<HTMLButtonElement>(".confirm-yes")?.focus();
     else this.querySelector<HTMLButtonElement>(asked === "purge" ? ".purge-ask" : ".trash-ask")?.focus();
+  }
+
+  /**
+   * Lists the open note under another day (notes-spec §4.4), at the time of
+   * day it is listed at now; its creation day, or null, lists it there again.
+   */
+  private async setDate(day: string | null): Promise<void> {
+    const note = this.note;
+    const row = note ? this.model.row(note.noteId) : undefined;
+    if (!note || !row?.metadata) return;
+    const date = day === null || day === dayOf(row.metadata.createdAt) ? null : onDay(noteDate(row), day, row.metadata.timeZone);
+    this.editDate(false);
+    if (date !== row.noteDate) await this.session.changeRegistry([{ type: "setNoteDate", noteId: note.noteId, date }]);
+  }
+
+  private editDate(editing: boolean): void {
+    this.editingDate = editing;
+    this.renderView();
+    this.querySelector<HTMLElement>(editing ? ".date-form input" : ".date-change")?.focus();
+  }
+
+  private submitDate(event: SubmitEvent): void {
+    event.preventDefault();
+    const input = (event.target as HTMLFormElement).elements.namedItem("date") as HTMLInputElement;
+    if (input.value !== "") void this.setDate(input.value);
+  }
+
+  /** The note's date, with a control to change it. */
+  private dateItem(row: NoteRow) {
+    const date = noteDate(row);
+    if (this.editingDate) {
+      return html`<form
+        class="date-form"
+        @submit=${(e: SubmitEvent) => this.submitDate(e)}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          this.editDate(false);
+        }}
+      >
+        <input type="date" name="date" aria-label="Note date" required value=${dayOf(date)} />
+        <button type="submit">Save</button>
+        ${row.noteDate !== null ? html`<button type="button" @click=${() => void this.setDate(null)}>Use created date</button>` : nothing}
+        <button type="button" @click=${() => this.editDate(false)}>Cancel</button>
+      </form>`;
+    }
+    return html`${dateLabel(date)}${row.noteDate !== null ? " (corrected)" : ""}
+      <button type="button" class="date-change" aria-label="Change date" @click=${() => this.editDate(true)}>Change</button>`;
   }
 
   /** Move to Trash, or for a note in Trash, Remove from all devices: each asks first, in place. */
@@ -405,6 +458,7 @@ export class NotePaneElement extends HTMLElement {
             </ul>
             ${meta
               ? html`<dl class="note-meta">
+                  <div><dt>Date</dt><dd>${this.dateItem(row!)}</dd></div>
                   <div><dt>Created</dt><dd>${dateTimeLabel(meta.createdAt)}</dd></div>
                   ${edited(row!)
                     ? html`<div><dt>Edited</dt><dd>${dateTimeLabel(row!.modifiedAt)}</dd></div>`

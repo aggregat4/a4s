@@ -751,6 +751,11 @@ production code.
   footer offers **Remove from all devices…** in place of Move to Trash,
   which asks the same way (§4.5) and then shows the list the note was
   opened from.
+- **Note date:** the footer's Date is the day the note is listed under, marked
+  "(corrected)" once it differs from the creation day. Change opens a date
+  field in place; the note keeps its time of day, in the time zone it was
+  captured in, on the new day. Use created date, or picking the creation
+  day, unsets the correction. Escape leaves the date as it was.
 - **Inbox triage:** when the Inbox is selected, the note pane shows the triage
   controls above the note: a tag field, Tag & next, File without tag (`f`),
   Skip (`s`) and Move to Trash (`d`), with suggested tags (from similar

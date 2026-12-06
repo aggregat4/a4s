@@ -51,3 +51,19 @@ export function zonedInstant(
   const first = asUtc - zoneOffsetMinutes(asUtc, timeZone) * 60_000;
   return asUtc - zoneOffsetMinutes(first, timeZone) * 60_000;
 }
+
+/**
+ * A timestamp moved to another calendar day (`YYYY-MM-DD`): the same
+ * wall-clock time on that day in `timeZone`, with the offset the zone has
+ * then. An unknown zone keeps the timestamp's own offset.
+ */
+export function onDay(timestamp: string, day: string, timeZone: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const time = /T(\d{2}):(\d{2}):(\d{2})/.exec(timestamp);
+  const wall = { year, month, day: date, hour: Number(time?.[1] ?? 12), minute: Number(time?.[2] ?? 0), second: Number(time?.[3] ?? 0) };
+  try {
+    return zonedTimestamp(zonedInstant(wall, timeZone), timeZone);
+  } catch {
+    return day + timestamp.slice(10);
+  }
+}

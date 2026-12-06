@@ -45,6 +45,9 @@ Release notes for a tag are taken from the matching version section, so the
 - Move to Trash, below a note, asks first, in place. A note in Trash is
   left out of every list, count, tag and search, except in Trash, where it
   can be found, searched and restored.
+- A note's date can be changed in its footer, for a note written days
+  later or imported with the wrong date. The note is then listed under that
+  day, and found by `after:` and `before:` there, until it is set back.
 - Remove from all devices, below a note in Trash, asks first and then
   removes the note from every device, together with the attachments no
   other note uses. A device that edited the note offline in the meantime

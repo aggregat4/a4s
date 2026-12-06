@@ -979,6 +979,23 @@
     dd {
         margin: 0;
     }
+
+    /* The note's date changes in place (notes-spec §4.4). */
+    .date-change {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+    .date-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-xs);
+    }
 }
 
 /* ---------- Dialogs ---------- */
