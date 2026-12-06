@@ -33,6 +33,6 @@ async function makeNote(session: Session, device: string, share: Share): Promise
     attachments.push({ hash, type: file.type, bytes: file.bytes });
     lines.push(attachmentReference(hash, file.type, name));
   }
-  const metadata = captureMetadata({ now: new Date(share.sharedAt), device, context: "all", source: "share" });
+  const metadata = captureMetadata({ now: new Date(share.sharedAt), device, context: "share", source: "share" });
   await session.createNote(metadata, sharedText(share, lines), attachments, share.noteId);
 }

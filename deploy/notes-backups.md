@@ -75,7 +75,8 @@ if a device still has it.
 4. Give every user a new server generation. **Do not skip this.** Without
    it, devices take the restored database for the one they knew: they never
    send back what it lacks, and they skip whatever is stored under the
-   sequence numbers that the server hands out again.
+   sequence numbers that the server hands out again. It also revokes every
+   share token, as the backup may hold tokens revoked since it was taken.
 
    ```bash
    sudo -u a4-notes NOTES_DB_PATH=/opt/a4services/notes/data/notes.db \
@@ -91,7 +92,9 @@ if a device still has it.
 
 6. Open Notes on every device that was used since the backup and let it
    sync. Each says that the server was restored and sends back its notes.
-   Nothing needs to be done on the device.
+   Nothing needs to be done on the device, except on an iPhone or iPad that
+   shares through the Shortcut: make it a new share token in Settings and
+   paste it into the Shortcut.
 
 7. Once the devices have synced, take a backup, so the recovered edits are
    in one.

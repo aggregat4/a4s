@@ -117,6 +117,20 @@ CREATE TABLE tombstones (
 	PRIMARY KEY (user_id, note_id)
 );
 `},
+	{SequenceId: 6, Sql: `
+-- Share tokens (notes-spec §12), which let the iOS Shortcut create notes.
+-- Only the SHA-256 of a token is kept.
+CREATE TABLE share_tokens (
+	id TEXT PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	hash TEXT NOT NULL UNIQUE,
+	label TEXT NOT NULL,
+	time_zone TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	last_used_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX share_tokens_user ON share_tokens(user_id);
+`},
 }
 
 // The actor the server loads states with. It never makes operations.

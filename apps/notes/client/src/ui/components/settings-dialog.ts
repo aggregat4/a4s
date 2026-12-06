@@ -3,6 +3,8 @@ import { signInUrl } from "../../app/account.js";
 import type { SyncEngine } from "../../app/sync.js";
 import type { MissingAttachment } from "../../domain/markdown-export.js";
 import { dateTimeLabel } from "../format.js";
+import "./share-setup.js";
+import type { ShareSetupElement } from "./share-setup.js";
 
 export type SettingsSetup = {
   sync: SyncEngine;
@@ -22,6 +24,7 @@ type Exporting = { name: "idle" } | { name: "running" } | ({ name: "done" } & Ex
 /**
  * Settings (notes-spec §5.6, §5.7): the account, when this device last
  * synced and what waits to sync, and whether the browser keeps the notes.
+ * Signed in, it also sets up sharing from iPhone and iPad (§8).
  * It also holds the rarely used Obsidian import and Markdown export (§10),
  * which it asks for with the `import-notes` and `export-notes` events. The
  * app reports how an export went with exported().
@@ -44,6 +47,9 @@ export class SettingsDialogElement extends HTMLElement {
     if (this.exporting.name === "done") this.exporting = { name: "idle" };
     await this.refresh();
     if (!this.dialog.open) this.dialog.showModal();
+    // A token made before is not shown again.
+    const shares = this.querySelector<ShareSetupElement>("a4-share-setup");
+    if (shares) await shares.load();
   }
 
   /** Reads what the dialog shows again; called when sync status changes. */
@@ -132,6 +138,7 @@ export class SettingsDialogElement extends HTMLElement {
           </div>
           ${this.exportReport()}
         </section>
+        ${signedIn === null ? nothing : html`<a4-share-setup></a4-share-setup>`}
         <div class="dialog-actions">
           <button type="button" @click=${() => this.app.sync.request()}>Sync now</button>
           ${signedIn === null

@@ -6,7 +6,8 @@
 //	                         every user's notes as Markdown into DIR
 //	notes new-generations    after restoring the database from a backup,
 //	                         give every user a new server generation, so
-//	                         their devices send back what the backup lacks
+//	                         their devices send back what the backup lacks,
+//	                         and revoke every share token
 //
 // The commands other than serve need the database to exist.
 //
@@ -98,7 +99,7 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("new generations: %w", err)
 		}
-		log.Printf("gave %d users a new generation", n)
+		log.Printf("gave %d users a new generation and revoked every share token", n)
 		return nil
 	default:
 		return errors.New(usage)

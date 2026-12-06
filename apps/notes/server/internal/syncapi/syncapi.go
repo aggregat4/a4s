@@ -1,8 +1,9 @@
 // Package syncapi is the HTTP side of sync (notes-spec §5.1): the signed-in
-// account, pushing operations and pulling them in server order, and the
-// attachments notes embed (notes-spec §11). Every
-// request needs a signed-in user; their data is kept apart from everyone
-// else's.
+// account, pushing operations and pulling them in server order, the
+// attachments notes embed (notes-spec §11), and the share tokens that let
+// the iOS Shortcut create notes (§8, §12). Every request needs a signed-in
+// user, except a share, which needs a share token; each user's data is
+// kept apart from everyone else's.
 package syncapi
 
 import (
@@ -139,11 +140,14 @@ const (
 	CodeServer             = "server"
 )
 
-type api struct{ store *store.Store }
+type api struct {
+	store *store.Store
+	now   func() time.Time
+}
 
 // Register adds the sync routes to mux.
 func Register(mux *http.ServeMux, s *store.Store) {
-	a := api{store: s}
+	a := api{store: s, now: time.Now}
 	mux.HandleFunc("GET /api/session", a.session)
 	mux.HandleFunc("POST /sync/push", a.push)
 	mux.HandleFunc("GET /sync/pull", a.pull)
@@ -152,6 +156,10 @@ func Register(mux *http.ServeMux, s *store.Store) {
 	mux.HandleFunc("PUT /attachments/{hash}", a.putAttachment)
 	mux.HandleFunc("GET /attachments/{hash}", a.getAttachment)
 	mux.HandleFunc("POST /attachments/missing", a.missingAttachments)
+	mux.HandleFunc("GET /api/share-tokens", a.shareTokens)
+	mux.HandleFunc("POST /api/share-tokens", a.createShareToken)
+	mux.HandleFunc("DELETE /api/share-tokens/{id}", a.revokeShareToken)
+	mux.HandleFunc("POST /api/share", a.share)
 }
 
 // RegisterDev adds routes for dev mode only: POST /dev/restore?keep=N

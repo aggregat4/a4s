@@ -179,6 +179,7 @@ func TestCrossSiteWritesAreRejected(t *testing.T) {
 		{http.MethodPost, "/sync/push", `{"account":"e2e","ops":[]}`, http.StatusOK},
 		{http.MethodPut, "/attachments/" + hash, string(data), http.StatusNoContent},
 		{http.MethodPost, "/attachments/missing", `{"hashes":[]}`, http.StatusOK},
+		{http.MethodPost, "/api/share-tokens", `{"label":"iPhone","timeZone":"UTC"}`, http.StatusCreated},
 	} {
 		send := func(site string) int {
 			req, _ := http.NewRequest(w.method, s.URL+w.path, strings.NewReader(w.body))
@@ -197,5 +198,32 @@ func TestCrossSiteWritesAreRejected(t *testing.T) {
 		if got := send("same-origin"); got != w.ok {
 			t.Errorf("same-origin %s %s = %d, want %d", w.method, w.path, got, w.ok)
 		}
+	}
+}
+
+// The iOS Shortcut is not a browser: it sends no Origin or Sec-Fetch-Site,
+// so cross-origin protection lets its share through.
+func TestTheShortcutsShareIsNotCrossSite(t *testing.T) {
+	s := devServer(t)
+	req, _ := http.NewRequest(http.MethodPost, s.URL+"/api/share-tokens", strings.NewReader(`{"label":"iPhone","timeZone":"UTC"}`))
+	req.AddCookie(&http.Cookie{Name: session.DevUserCookie, Value: "e2e"})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created struct{ Token string }
+	_ = json.NewDecoder(res.Body).Decode(&created)
+	res.Body.Close()
+
+	req, _ = http.NewRequest(http.MethodPost, s.URL+"/api/share", strings.NewReader("text=hello"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Authorization", "Bearer "+created.Token)
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		t.Errorf("share = %d, want 201", res.StatusCode)
 	}
 }

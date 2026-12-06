@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -209,5 +210,28 @@ func TestNewGenerationsReplaceEveryUsersGenerationAndKeepTheirData(t *testing.T)
 		if page.Generation == before[u] || len(page.Ops) != 1 {
 			t.Errorf("%s: generation %q (was %q), %d ops; want a new generation and 1 op", u, page.Generation, before[u], len(page.Ops))
 		}
+	}
+}
+
+func TestNewGenerationsRevokeEveryShareToken(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_, token, err := s.CreateShareToken(ctx, "ann", "iPhone", "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.UseShareToken(ctx, token); err != nil {
+		t.Fatalf("a new token: %v", err)
+	}
+	if _, err := s.NewGenerations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The backup restored may hold tokens revoked since it was taken.
+	if _, _, err := s.UseShareToken(ctx, token); !errors.Is(err, ErrNoShareToken) {
+		t.Errorf("after a restore the token gives %v, want ErrNoShareToken", err)
 	}
 }

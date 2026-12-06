@@ -103,7 +103,8 @@ func (s *Store) ExportNotes(ctx context.Context, subject string) ([]export.Note,
 
 // NewGenerations gives every user a new server generation, after the
 // database was restored from a backup (notes-spec §5.1, §13), so every
-// device recovers what the backup lacks (§5.8). It returns how many users
+// device recovers what the backup lacks (§5.8), and revokes every share
+// token, as the backup may hold ones revoked since. It returns how many users
 // there are.
 func (s *Store) NewGenerations(ctx context.Context) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -134,6 +135,10 @@ func (s *Store) NewGenerations(ctx context.Context) (int, error) {
 	}
 	// The sessions' cursors were for the old generations.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM clients`); err != nil {
+		return 0, err
+	}
+	// The backup may hold share tokens revoked since it was taken.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM share_tokens`); err != nil {
 		return 0, err
 	}
 	return len(ids), tx.Commit()

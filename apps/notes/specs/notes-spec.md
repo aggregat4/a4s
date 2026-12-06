@@ -698,44 +698,59 @@ the Inbox.
 
 **Web share target (Android, desktop Chrome and Edge)** *(Decided)*. The
 manifest declares a `share_target` that accepts a title, text, a URL and
-files of any type as a `multipart/form-data` POST to `/share`. The service worker
-handles the POST, so sharing works offline:
+files of any type as a `multipart/form-data` POST to `/share`. The service
+worker handles the POST, so sharing works offline:
 
 - It keeps the share in an IndexedDB database of its own
   (`a4-notes-shares`), never opening the notes' database, under the note id
   the share's note will get, and opens the app at that note's address.
 - At every start the app makes a note of each waiting share, oldest first
-  (`source: share`, created when it was shared, context All notes), and
+  (`source: share`, created when it was shared, context `share`), and
   then lets the share go. A share whose note exists already is only let
   go, so a share makes one note even when the app stopped in between.
 - The note's text is the title, the text and the URL, each on a line of its
   own and left out when the text has it already, then a reference to each
   file: images are embedded, other files show as boxes. Files are stored as
   attachments (§11); one over 16 MiB is left out, with a line in the note
-  saying so. The note opens with its footer, so tags can
-  be added right away, and says it was shared from another app.
+  saying so. The note opens with its footer, so tags can be added right
+  away, and says it was shared from another app.
 - A share with nothing in it opens the app. Only the installed app is a
   share target, and it always has its service worker; the server does not
   accept the POST.
 
-**iOS and iPadOS: a Shortcut** *(Planned, milestone 5)*. Safari does not support web share targets,
-so a web app cannot appear in the iOS share sheet. Instead, an iOS Shortcut
-shown in the share sheet sends the shared item to the server:
+**iOS and iPadOS: a Shortcut** *(Decided)*. Safari does not support web
+share targets, so a web app cannot appear in the iOS share sheet. Instead,
+an iOS Shortcut shown in the share sheet sends the shared item to the
+server:
 
-- `POST /api/share` with the text, URL or files and an optional comment
-  that the Shortcut can ask for. The server creates the note (§5.2) and
-  stores the files as attachments (§11), up to 16 MiB each.
-- The note's text is the comment, if any, followed by the shared text or
-  URL and a reference to each file: images are embedded, other files show
-  as boxes. The server does not fetch shared URLs.
+- `POST /api/share`, with `Authorization: Bearer <share token>` (§12) as
+  its only credential, and a form (`multipart/form-data`, or URL-encoded
+  without files) with the fields `title`, `text`, `url`, `comment`,
+  `createdAt` (RFC 3339) and any number of `files`, all optional. The
+  server creates the note (§5.2) and stores the files as attachments
+  (§11).
+- The note's text is the comment, then the title, the text and the URL as
+  for the web share target, then a reference to each file: images are
+  embedded, other files show as boxes. A file over 16 MiB is left out with
+  a line saying so; a share is at most 64 MiB in all. A plain-text file
+  holding just the shared text is left out, as the Shortcut sends its input
+  both as text and as a file. The server does not fetch shared URLs.
 - `createdAt` is the time sent by the Shortcut, else the time the server
-  received the request; `timeZone` and `device` come from the share token
-  (§12).
+  received the request, written in the token's time zone; `timeZone` and
+  `device` (the token's label) come from the share token, and the context
+  is `share`.
+- The server answers in plain text, which the Shortcut shows: "Saved to
+  Notes.", or what went wrong (no or a revoked token: 401; nothing shared:
+  400; too large: 413).
 - The Shortcut needs a network connection. When the server cannot be
   reached, the Shortcut shows its error and nothing is saved, so the
   content has to be shared again later.
-- Settings show how to set up the Shortcut, with the server address and a
-  share token to paste in.
+- Settings, signed in, list the share tokens with their device, time zone,
+  and when each was made and last used, make new ones and revoke them. A
+  new token is shown once, with Copy, together with the steps to set up the
+  Shortcut: the server address, the `Authorization` header and the form
+  fields (`text` and `files` from the Shortcut's input, `comment` from Ask
+  for Input). The steps are also under "How to set up the Shortcut".
 
 A small native iOS app with a share extension could queue shares offline,
 but needs Swift code and an Apple developer account. It is not planned; it
@@ -1065,7 +1080,7 @@ For each front-matter key the user picks what happens:
   phone), stores the file and inserts its reference on a line of its own at
   the cursor. A file over 16 MiB is refused with a message in the note
   pane. Images are kept as they are, not resized. Sharing files into Notes
-  from other apps comes in milestone 5 (§8).
+  from other apps is in §8.
 - **Deleting.** An attachment no note refers to stays until purging a note
   (§4.5) removes the attachments that note referred to and no other note,
   in Trash or not, refers to: on the server and on each device.
@@ -1081,8 +1096,12 @@ For each front-matter key the user picks what happens:
 - Dev-mode user cookie so each browser test runs as its own user in parallel.
 - **Share tokens** for the iOS Shortcut (§8), which cannot use the sign-in
   cookie. A signed-in user creates one in settings with a label and time
-  zone (defaulting to the browser's). It is shown once, stored hashed, can
-  be revoked, and only allows `POST /api/share`.
+  zone (defaulting to the browser's). It is shown once, stored as its
+  SHA-256, can be revoked, and only allows `POST /api/share`. The app
+  manages them with `GET` and `POST /api/share-tokens` and
+  `DELETE /api/share-tokens/<id>`. Restoring the database from a backup
+  revokes every token (§13), as the backup may hold tokens revoked since
+  it was taken; each device's Shortcut then needs a new one.
 
 ## 13. Deployment, backups and data protection *(Decided)*
 
@@ -1102,8 +1121,9 @@ For each front-matter key the user picks what happens:
   person can read, for that job to fetch.
 - **Restore runbook** in [`deploy/notes-backups.md`](../../../deploy/notes-backups.md):
   keep a copy of the current database, restore the backup, give every user
-  a new server generation (§5.1) with `notes new-generations`, start the
-  service, and let devices sync. Each device then recovers the edits it
+  a new server generation (§5.1) with `notes new-generations`, which also
+  revokes every share token (§12), start the service, and let devices
+  sync. Each device then recovers the edits it
   holds (§5.8). Edits that reached the server after the backup and that no
   device still holds are lost; the runbook says so.
 

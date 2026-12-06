@@ -48,8 +48,13 @@ Release notes for a tag are taken from the matching version section, so the
   there: Rename… shows how many notes change, and the new name is written
   in all of them, in Trash too, together with the tags below it.
 - Notes is a share target on Android and in desktop Chrome and Edge: text,
-  links, photos and other files shared from another app become a note in the Inbox,
-  offline too.
+  links, photos and other files shared from another app become a note in
+  the Inbox, offline too.
+- On iPhone and iPad, a Shortcut in the share sheet sends text, links,
+  photos and other files to the server, with an optional comment, and they
+  become a note in the Inbox. Settings make a share token for each device,
+  show it once with the steps to set up the Shortcut, and revoke it.
+  Restoring the server from a backup revokes every share token.
 - Audio and video files attached to a note play in their box, SVG files
   are shown there, and text files show their first lines, with Show all.
 - `?`, or Keyboard shortcuts in the sidebar, lists every keyboard shortcut.

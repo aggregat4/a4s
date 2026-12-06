@@ -1213,6 +1213,102 @@
     }
 }
 
+/* ---------- Sharing from iPhone and iPad ---------- */
+
+.share-tokens {
+    display: grid;
+    gap: var(--space-sm);
+    margin: var(--space-md) 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-sm);
+    }
+
+    div {
+        display: grid;
+        min-width: 0;
+    }
+}
+
+.share-token-info,
+.share-note {
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+}
+
+.share-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-sm);
+
+    label {
+        display: grid;
+        gap: var(--space-xs);
+        font-size: var(--font-size-sm);
+    }
+
+    select {
+        max-width: 14rem;
+    }
+}
+
+.share-token-value {
+    display: flex;
+    align-items: end;
+    gap: var(--space-sm);
+
+    label {
+        display: grid;
+        flex: 1;
+        gap: var(--space-xs);
+        min-width: 0;
+        font-size: var(--font-size-sm);
+    }
+
+    input {
+        font-family: var(--font-family-mono);
+    }
+}
+
+.share-steps {
+    margin: var(--space-md) 0;
+    padding-left: var(--space-xl);
+    list-style: decimal;
+
+    ul {
+        margin: var(--space-xs) 0 0;
+        padding-left: var(--space-lg);
+        list-style: disc;
+    }
+
+    li + li {
+        margin-top: var(--space-xs);
+    }
+
+    code {
+        overflow-wrap: anywhere;
+    }
+}
+
+.share-help {
+    margin-top: var(--space-md);
+}
+
+.share-made p,
+.share-setup-intro {
+    margin: var(--space-sm) 0;
+}
+
+.share-problem {
+    color: var(--color-danger);
+}
+
 /* ---------- Import ---------- */
 
 .import-dialog {
