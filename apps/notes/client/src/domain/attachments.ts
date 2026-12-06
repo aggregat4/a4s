@@ -60,3 +60,50 @@ export function attachmentReference(hash: string, type: string, name: string, la
 export function isAttachmentTarget(target: string): boolean {
   return /^attachments\/[0-9a-f]{64}(?:\.[a-z0-9]{1,10})?$/.test(target);
 }
+
+/** How an attachment that is not an embedded image is previewed in its box (notes-spec §11). */
+export type PreviewKind = "audio" | "video" | "svg" | "text";
+
+/** What a file's box previews: a URL to play or show, or the text. */
+export type FilePreview = { kind: Exclude<PreviewKind, "text">; url: string } | { kind: "text"; text: string };
+
+/** Files the browser plays or shows by itself, by extension, with the type to play them as. */
+const PREVIEWS: Record<string, { kind: PreviewKind; type: string }> = {
+  m4a: { kind: "audio", type: "audio/mp4" },
+  mp3: { kind: "audio", type: "audio/mpeg" },
+  aac: { kind: "audio", type: "audio/aac" },
+  wav: { kind: "audio", type: "audio/wav" },
+  ogg: { kind: "audio", type: "audio/ogg" },
+  oga: { kind: "audio", type: "audio/ogg" },
+  opus: { kind: "audio", type: "audio/ogg" },
+  mp4: { kind: "video", type: "video/mp4" },
+  m4v: { kind: "video", type: "video/mp4" },
+  mov: { kind: "video", type: "video/quicktime" },
+  webm: { kind: "video", type: "video/webm" },
+  svg: { kind: "svg", type: "image/svg+xml" },
+  txt: { kind: "text", type: "text/plain" },
+  text: { kind: "text", type: "text/plain" },
+  md: { kind: "text", type: "text/markdown" },
+  markdown: { kind: "text", type: "text/markdown" },
+  csv: { kind: "text", type: "text/csv" },
+  tsv: { kind: "text", type: "text/tab-separated-values" },
+  json: { kind: "text", type: "application/json" },
+  log: { kind: "text", type: "text/plain" },
+};
+
+/**
+ * How a file is previewed, and the type to give its bytes: by its
+ * extension, else by the type it was stored with; null for files that stay
+ * a box, such as PDFs.
+ */
+export function preview(extension: string, storedType: string): { kind: PreviewKind; type: string } | null {
+  const byExtension = PREVIEWS[extension.toLowerCase()];
+  if (byExtension) return byExtension;
+  if (extension !== "") return null;
+  const type = storedType.split(";")[0].trim().toLowerCase();
+  if (type === "image/svg+xml") return { kind: "svg", type };
+  if (type.startsWith("audio/")) return { kind: "audio", type };
+  if (type.startsWith("video/")) return { kind: "video", type };
+  if (type.startsWith("text/") || type === "application/json") return { kind: "text", type };
+  return null;
+}

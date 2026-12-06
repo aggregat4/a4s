@@ -15,6 +15,7 @@ import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { Annotation, EditorState, RangeSetBuilder, StateEffect, StateField, Transaction, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
+import type { FilePreview } from "../../domain/attachments.js";
 import { tagOccurrences } from "../../domain/derive.js";
 import { matchRanges } from "../../domain/search.js";
 import { sizeLabel } from "../format.js";
@@ -43,7 +44,12 @@ type AttachmentAccess = {
   fileInfo: (hash: string) => Promise<{ type: string; size: number } | null>;
   /** Opens an attachment as a download; false when neither this device nor the server has it. */
   open: (hash: string, name: string) => Promise<boolean>;
+  /** The preview of a file, or null when it has none or is not here. */
+  preview: (hash: string, extension: string) => Promise<FilePreview | null>;
 };
+
+/** Text files show this many lines until all are asked for. */
+const TEXT_PREVIEW_LINES = 8;
 
 /** A link in a note: to the web or mail, or to an attachment. */
 export type NoteLink = { url: string } | { file: string; name: string };
@@ -103,9 +109,10 @@ class ImageWidget extends WidgetType {
 }
 
 /**
- * A file that is not shown in the note, such as a PDF: its name, its kind
- * and size once this device has it, and a button that opens it. Opening
- * asks the server for a file this device does not have yet.
+ * A file that is not an embedded image: its name, its kind and size once
+ * this device has it, and a button that opens it. Opening asks the server
+ * for a file this device does not have yet. Audio, video, SVG and text
+ * files are previewed in the box too; others, such as PDFs, are not.
  */
 class FileWidget extends WidgetType {
   constructor(
@@ -156,16 +163,80 @@ class FileWidget extends WidgetType {
     box.append(name, info, open, problem);
     const kind = this.extension.toUpperCase();
     info.textContent = kind;
-    void this.access.fileInfo(this.hash).then((file) => {
-      if (file) info.textContent = [kind, sizeLabel(file.size)].filter(Boolean).join(" · ");
+    const showInfo = () =>
+      void this.access.fileInfo(this.hash).then((file) => {
+        if (file) info.textContent = [kind, sizeLabel(file.size)].filter(Boolean).join(" · ");
+      });
+    showInfo();
+    void this.access.preview(this.hash, this.extension).then((p) => {
+      if (!p) return;
+      box.append(this.previewOf(p));
+      // The file may have come from the server for the preview.
+      showInfo();
     });
     return box;
+  }
+
+  private previewOf(p: FilePreview): HTMLElement {
+    const label = `Preview of ${this.name}`;
+    if (p.kind === "text") return textPreview(p.text, label);
+    if (p.kind === "svg") {
+      // Only ever an image: an SVG's scripts do not run there.
+      const img = document.createElement("img");
+      img.alt = label;
+      img.src = p.url;
+      const wrap = document.createElement("div");
+      wrap.className = "cm-file-preview cm-file-image";
+      wrap.append(img);
+      return wrap;
+    }
+    const media = document.createElement(p.kind);
+    media.className = "cm-file-preview";
+    media.controls = true;
+    media.preload = "metadata";
+    media.src = p.url;
+    media.setAttribute("aria-label", label);
+    return media;
   }
 
   /** The Open button is the widget's own; the editor leaves its events alone. */
   ignoreEvent(): boolean {
     return true;
   }
+}
+
+/**
+ * The first lines of a text file, and a control to show all of them. The
+ * text is shown as text only, never read as markup.
+ */
+function textPreview(text: string, label: string): HTMLElement {
+  const lines = text.split(/\r?\n/);
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const wrap = document.createElement("div");
+  wrap.className = "cm-file-preview cm-file-text";
+  const pre = document.createElement("pre");
+  pre.setAttribute("aria-label", label);
+  pre.tabIndex = 0;
+  wrap.append(pre);
+  const show = (all: boolean) => {
+    pre.textContent = (all ? lines : lines.slice(0, TEXT_PREVIEW_LINES)).join("\n");
+  };
+  show(false);
+  if (lines.length > TEXT_PREVIEW_LINES) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "cm-file-more";
+    more.setAttribute("aria-expanded", "false");
+    more.textContent = `Show all ${lines.length} lines`;
+    more.addEventListener("click", () => {
+      const all = more.getAttribute("aria-expanded") !== "true";
+      show(all);
+      more.setAttribute("aria-expanded", String(all));
+      more.textContent = all ? "Show less" : `Show all ${lines.length} lines`;
+    });
+    wrap.append(more);
+  }
+  return wrap;
 }
 
 /** The attachment widgets of a text; `version` grows when attachments arrive. */

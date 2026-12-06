@@ -204,6 +204,7 @@ export class NotePaneElement extends HTMLElement {
       attachments: {
         imageUrl: (hash) => this.files.imageUrl(hash),
         fileInfo: (hash) => this.files.info(hash),
+        preview: (hash, extension) => this.files.preview(hash, extension),
         open: (hash, name) => this.files.download(hash, name),
       },
       onFiles: (files, at) => void this.attachFiles(files, at),

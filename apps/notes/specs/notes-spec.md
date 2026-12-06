@@ -1025,15 +1025,20 @@ For each front-matter key the user picks what happens:
   button, which downloads it (asking the server if this device does not
   have it yet) or says that no device has uploaded it. A modifier-click on
   the link opens it too.
-- **Previews of other files** *(Planned, milestone 5)*. Files the browser
-  shows or plays by itself get a preview in their box, on every device and
-  offline, with Open still there:
+- **Previews of other files.** Files the browser shows or plays by itself
+  get a preview in their box, on every device and offline, with Open still
+  there. Which files is decided by the extension in the reference, else by
+  the type the file was stored with:
   - audio (m4a, mp3, AAC, WAV, Ogg, Opus) and video (mp4, mov, WebM) with
     the browser's player;
   - SVG as an image, which never runs its scripts (it is only ever shown
     as an image or downloaded, never opened as a page);
-  - plain text, Markdown, CSV, JSON and logs as the first lines of the
-    file in monospace, read as text only, with a control to show all.
+  - plain text, Markdown, CSV, JSON and logs as the first eight lines of
+    the file in monospace, read as UTF-8 and shown as text only, with a
+    control to show all.
+
+  A file with a preview is fetched from the server for it, as an image is;
+  one without stays on the server until it is opened.
 
   PDFs stay a box with Open: an iPhone or iPad shows only the first page of
   a PDF in a frame, and drawing them ourselves would need a large library.

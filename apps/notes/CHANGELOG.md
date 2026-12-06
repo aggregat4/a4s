@@ -47,6 +47,8 @@ Release notes for a tag are taken from the matching version section, so the
   to their views. A tag can be renamed, or moved under another tag, from
   there: Rename… shows how many notes change, and the new name is written
   in all of them, in Trash too, together with the tags below it.
+- Audio and video files attached to a note play in their box, SVG files
+  are shown there, and text files show their first lines, with Show all.
 - `?`, or Keyboard shortcuts in the sidebar, lists every keyboard shortcut.
   The installed app has a New note shortcut, which opens it at a new note.
 - Long tags stay on one line in the tag tree, on notes and in the list,

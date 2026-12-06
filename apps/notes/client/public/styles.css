@@ -27,6 +27,7 @@
     --card-edge: 2px solid var(--color-border-strong);
     --save-pending-opacity: 0.3;
     --attachment-max-height: 60vh;
+    --file-preview-height: 20rem;
     --tag-tree-indent: 1.25rem;
     --tag-count-opacity: 0.65;
 }
@@ -453,6 +454,36 @@
         flex-basis: 100%;
         margin: 0;
         color: var(--color-danger);
+    }
+
+    /* Audio, video, SVG and text files, previewed on a row of their own. */
+    .cm-file-preview {
+        flex-basis: 100%;
+        max-width: 100%;
+    }
+
+    video.cm-file-preview,
+    .cm-file-image img {
+        max-width: 100%;
+        max-height: var(--file-preview-height);
+    }
+}
+
+.cm-file-text {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-xs);
+
+    pre {
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0;
+        padding: var(--space-xs) var(--space-sm);
+        overflow-x: auto;
+        background-color: var(--color-surface-muted);
+        border-radius: var(--radius-xs);
+        font: var(--font-size-sm) / var(--line-height) var(--font-family-mono);
+        white-space: pre;
     }
 }
 

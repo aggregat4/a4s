@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from "./fixtures";
-import { card, editor, newNote, noteImages as image, openApp, PNG, pushed } from "./helpers";
+import { attach, card, editor, newNote, noteImages as image, openApp, PNG, pushed } from "./helpers";
 import type { Page } from "@playwright/test";
 
 const placeholder = (page: Page) => page.locator(".note-editor .cm-attachment-missing");
@@ -145,4 +145,43 @@ test("a note that arrives before its image shows a placeholder, then the image",
   await other.reload();
   await expect(image(other)).toBeVisible();
   await expect(placeholder(other)).toHaveCount(0);
+});
+
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><script>parent.svgRan = true; window.svgRan = true;</script><rect width="40" height="20" fill="teal"/></svg>`;
+
+test("audio, video, SVG and text files are previewed in their box, on every device; a PDF is not", async ({ page, newDevice }) => {
+  await openApp(page);
+  await newNote(page, "Files\n");
+  const csv = Array.from({ length: 10 }, (_, i) => `row ${i + 1},value`).join("\n") + "\n";
+  await attach(page, { name: "Data.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await attach(page, { name: "Logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(SVG) });
+  await attach(page, { name: "Memo.m4a", mimeType: "application/octet-stream", buffer: Buffer.from("not really audio") });
+  await attach(page, { name: "Clip.webm", mimeType: "video/webm", buffer: Buffer.from("not really video") });
+  await attach(page, { name: "Report.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 a report") });
+
+  // Text: the first lines, then all of them.
+  const text = page.getByLabel("Preview of Data.csv");
+  await expect(text).toHaveText(Array.from({ length: 8 }, (_, i) => `row ${i + 1},value`).join("\n"));
+  await page.getByRole("button", { name: "Show all 10 lines" }).click();
+  await expect(text).toContainText("row 10,value");
+  await page.getByRole("button", { name: "Show less" }).click();
+  await expect(text).not.toContainText("row 10,value");
+
+  // SVG: an image that shows, whose script never runs.
+  const svg = page.getByRole("img", { name: "Preview of Logo.svg" });
+  await expect.poll(() => svg.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(40);
+  expect(await page.evaluate(() => (window as unknown as { svgRan?: boolean }).svgRan)).toBeUndefined();
+
+  // Audio and video: the browser's player, with Open still there.
+  await expect(page.locator("audio.cm-file-preview")).toHaveAttribute("aria-label", "Preview of Memo.m4a");
+  await expect(page.locator("video.cm-file-preview")).toHaveAttribute("aria-label", "Preview of Clip.webm");
+  await expect(page.getByRole("button", { name: "Open Memo.m4a" })).toBeVisible();
+  await expect(fileBox(page).filter({ hasText: "Report.pdf" }).locator(".cm-file-preview")).toHaveCount(0);
+
+  await pushed(page);
+  const other = await newDevice();
+  await openApp(other);
+  await card(other, "Files").click();
+  await expect(other.getByLabel("Preview of Data.csv")).toContainText("row 1,value");
+  await expect(other.getByRole("img", { name: "Preview of Logo.svg" })).toBeVisible();
 });

@@ -5,7 +5,7 @@
  * the server first.
  */
 
-import { isImage } from "../domain/attachments.js";
+import { isImage, preview, type FilePreview } from "../domain/attachments.js";
 import type { AttachmentRecord, NoteStore } from "../storage/note-store.js";
 
 export class AttachmentFiles {
@@ -31,6 +31,26 @@ export class AttachmentFiles {
     const url = this.urls.get(hash) ?? URL.createObjectURL(new Blob([file.bytes], { type: file.type }));
     this.urls.set(hash, url);
     return url;
+  }
+
+  /**
+   * The preview of a file that is not an embedded image (notes-spec §11),
+   * or null when it has none or neither this device nor the server has it.
+   * Media and SVG get an object URL of the stored bytes, typed by the
+   * extension, so they play and show offline; an SVG is only ever shown as
+   * an image, where its scripts never run. Text is decoded as UTF-8.
+   */
+  async preview(hash: string, extension: string): Promise<FilePreview | null> {
+    const kept = await this.info(hash);
+    const how = preview(extension, kept?.type ?? "");
+    if (!how) return null;
+    const file = await this.file(hash);
+    if (!file) return null;
+    if (how.kind === "text") return { kind: "text", text: new TextDecoder().decode(file.bytes) };
+    const key = `${hash}:${how.type}`;
+    const url = this.urls.get(key) ?? URL.createObjectURL(new Blob([file.bytes], { type: how.type }));
+    this.urls.set(key, url);
+    return { kind: how.kind, url };
   }
 
   /** The type and size of an attachment this device has; null when it does not have it. */
