@@ -4,7 +4,8 @@ import type { NotesModel } from "../../app/notes-model.js";
 import { AttachmentTooLarge, type OpenNote, type SaveStatus, type Session } from "../../app/session.js";
 import type { Metadata } from "../../crdt/registry.js";
 import type { NoteRow } from "../../storage/note-store.js";
-import { dayOf, noteDate } from "../../domain/query.js";
+import { dayOf, inInbox, noteDate } from "../../domain/query.js";
+import { suggestTags } from "../../domain/suggest.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
 import { onDay } from "../../shared/time.js";
 import { NoteEditor, type NoteLink } from "../editor/note-editor.js";
@@ -70,6 +71,8 @@ export class NotePaneElement extends HTMLElement {
   private newPreview: Metadata | null = null;
   /** A note asked for that this device does not have (notes-spec §9). */
   private missing: string | null = null;
+  /** Set by the shell while the Inbox is open: a note in it is sorted here (notes-spec §9). */
+  private triageOn = false;
   /** Whether the note's date is being changed. */
   private editingDate = false;
   /** Which of Move to Trash and Remove from all devices is asking for confirmation. */
@@ -281,6 +284,125 @@ export class NotePaneElement extends HTMLElement {
     input.value = "";
   }
 
+  /** Whether the Inbox is open, so its notes show the triage controls. */
+  set triage(on: boolean) {
+    if (on === this.triageOn) return;
+    this.triageOn = on;
+    this.renderView();
+  }
+
+  /** The open note, if it is one to sort: saved, and in the Inbox while the Inbox is open. */
+  private triaging(): NoteRow | undefined {
+    const row = this.note && !this.note.isNew() ? this.model.row(this.note.noteId) : undefined;
+    return this.triageOn && row?.metadata && inInbox(row) ? row : undefined;
+  }
+
+  /**
+   * A triage key, when the controls show: 1–5 apply a suggestion, t goes to
+   * the tag field, f files, s skips and d moves to Trash. Returns whether it
+   * was one.
+   */
+  triageKey(key: string): boolean {
+    const row = this.triaging();
+    if (!row) return false;
+    if (/^[1-5]$/.test(key)) {
+      const tag = suggestTags(this.model.index, (id) => this.model.row(id), row)[Number(key) - 1];
+      if (tag !== undefined) void this.sortWith(() => this.tagNote(tag));
+      return tag !== undefined;
+    }
+    switch (key) {
+      case "t":
+        this.querySelector<HTMLInputElement>(".triage-form input")?.focus();
+        return true;
+      case "f":
+        void this.sortWith(() => this.fileNote());
+        return true;
+      case "s":
+        this.sorted(true);
+        return true;
+      case "d":
+        void this.sortWith(() => this.setTrashed(true));
+        return true;
+    }
+    return false;
+  }
+
+  /** Runs a triage action, then asks the shell for the next note. */
+  private async sortWith(action: () => Promise<void>): Promise<void> {
+    await action();
+    this.sorted(false);
+  }
+
+  private sorted(skipped: boolean): void {
+    this.dispatchEvent(new CustomEvent("triaged", { detail: { skipped }, bubbles: true }));
+  }
+
+  /** Adds a tag to the open note and resolves once it is saved. */
+  private async tagNote(tag: string): Promise<void> {
+    if (!this.editor) return;
+    const edit = addTagEdit(this.editor.text(), tag);
+    if (edit) this.editor.edit([edit]);
+    await this.flush();
+  }
+
+  /** Files the open note without a tag (notes-spec §4.4). */
+  private async fileNote(): Promise<void> {
+    const note = this.note;
+    if (!note) return;
+    await this.flush();
+    await this.session.changeRegistry([{ type: "setFiled", noteId: note.noteId, filed: true }]);
+  }
+
+  private submitTriageTag(event: SubmitEvent): void {
+    event.preventDefault();
+    const input = (event.target as HTMLFormElement).elements.namedItem("tag") as HTMLInputElement;
+    const tag = cleanTag(input.value);
+    if (!tag) {
+      input.setCustomValidity(input.value.trim() === "" ? "Type a tag, or file the note without one." : "Tags start with a letter and have no spaces.");
+      input.reportValidity();
+      return;
+    }
+    input.value = "";
+    void this.sortWith(() => this.tagNote(tag));
+  }
+
+  /** The triage controls above a note in the Inbox: their first row never moves; suggestions wrap below. */
+  private triageControls(row: NoteRow) {
+    const suggestions = suggestTags(this.model.index, (id) => this.model.row(id), row);
+    const tags = new Set<string>();
+    for (const r of this.model.rows()) if (r.metadata && !r.trashed) for (const t of r.tags) tags.add(t);
+    return html`<section class="triage" aria-label="Sort the Inbox">
+      <form class="triage-form" @submit=${(e: SubmitEvent) => this.submitTriageTag(e)}>
+        <input
+          name="tag"
+          list="triage-tags"
+          placeholder="Tag this note"
+          aria-label="Tag this note"
+          aria-keyshortcuts="t"
+          autocomplete="off"
+          autocapitalize="none"
+          @input=${(e: Event) => (e.target as HTMLInputElement).setCustomValidity("")}
+        />
+        <datalist id="triage-tags">${[...tags].sort().map((t) => html`<option value=${t}></option>`)}</datalist>
+        <button type="submit">Tag &amp; next</button>
+        <button type="button" aria-keyshortcuts="f" @click=${() => void this.sortWith(() => this.fileNote())}>File without tag <kbd>f</kbd></button>
+        <button type="button" aria-keyshortcuts="s" @click=${() => this.sorted(true)}>Skip <kbd>s</kbd></button>
+        <button type="button" aria-keyshortcuts="d" @click=${() => void this.sortWith(() => this.setTrashed(true))}>Move to Trash <kbd>d</kbd></button>
+      </form>
+      ${suggestions.length > 0
+        ? html`<ul class="suggestions" aria-label="Suggested tags">
+            ${suggestions.map(
+              (t, i) => html`<li>
+                <button type="button" class="tag-suggestion" aria-label=${`Tag ${t}`} aria-keyshortcuts=${String(i + 1)} @click=${() => void this.sortWith(() => this.tagNote(t))}>
+                  <kbd>${i + 1}</kbd> #${t}
+                </button>
+              </li>`,
+            )}
+          </ul>`
+        : nothing}
+    </section>`;
+  }
+
   private applyTag(tag: string): void {
     if (!this.editor) return;
     const edit = addTagEdit(this.editor.text(), tag);
@@ -402,6 +524,7 @@ export class NotePaneElement extends HTMLElement {
     // A note started in a tag is offered that tag (notes-spec §8).
     const context = (meta ?? preview)?.context ?? "";
     const offered = context.startsWith("tag:") && !(row?.tags ?? []).includes(context.slice(4)) ? context.slice(4) : null;
+    const triage = this.triaging();
     const large = row !== undefined && row.text.length * 3 > LARGE_NOTE_BYTES && new TextEncoder().encode(row.text).length > LARGE_NOTE_BYTES;
     render(
       html`
@@ -416,6 +539,7 @@ export class NotePaneElement extends HTMLElement {
           <div class="note-bar">
             <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
           </div>
+          ${triage ? this.triageControls(triage) : nothing}
           ${row?.trashed
             ? html`<p class="trash-notice">
                 This note is in Trash.

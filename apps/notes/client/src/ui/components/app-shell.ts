@@ -26,6 +26,8 @@ const PAGE = 200;
 
 /** Where the tags opened in the tag tree are kept, on this device only. */
 const EXPANDED_KEY = "notes.expandedTags";
+/** Layouts that show one pane at a time, as the stylesheet's breakpoint has it. */
+const SINGLE_PANE = "(width <= 1100px)";
 
 function readExpanded(): Set<string> {
   try {
@@ -68,6 +70,8 @@ export class NotesAppElement extends HTMLElement {
   private expanded = readExpanded();
   private limit = PAGE;
   private shown: string[] = [];
+  /** Where in the list the selected note was last seen, so triage goes on from there once it leaves the Inbox. */
+  private selectedAt = 0;
   private renderQueued = false;
   private homeScreenHint = false;
   private sync: SyncStatus = { state: "synced", pending: 0 };
@@ -106,6 +110,7 @@ export class NotesAppElement extends HTMLElement {
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
     this.addEventListener("back", () => this.backToList());
     this.addEventListener("note-removed", () => this.noteRemoved());
+    this.addEventListener("triaged", (e) => this.triaged((e as CustomEvent<{ skipped: boolean }>).detail.skipped));
     window.addEventListener("popstate", () => {
       this.followAddress();
       this.renderView();
@@ -248,6 +253,28 @@ export class NotesAppElement extends HTMLElement {
     this.view = "list";
     this.navigate();
     this.querySelector(".list-scroll")?.scrollTo({ top: 0 });
+    // The Inbox is for sorting: it opens at its oldest note, which a single
+    // pane shows at once, with the list one step back (notes-spec §9).
+    if (scope === "inbox" && this.shown.length > 0) this.select(this.shown[0], matchMedia(SINGLE_PANE).matches);
+  }
+
+  /** A triage action is done: the next note of the Inbox, or the one after a skipped one. */
+  private triaged(skipped: boolean): void {
+    if (this.scope !== "inbox") return;
+    const at = this.selected === null ? -1 : this.shown.indexOf(this.selected);
+    // A sorted note has left the list, and the next one has taken its place.
+    const next = at === -1 ? this.selectedAt : skipped ? at + 1 : at;
+    const id = this.shown[Math.min(next, this.shown.length - 1)];
+    if (id === undefined) {
+      this.selected = null;
+    } else if (id !== this.selected) {
+      this.selected = id;
+    } else {
+      return;
+    }
+    this.write("replace");
+    this.renderView();
+    if (id) this.querySelector(`[data-note-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   /** A search is one history entry: its first keystroke adds it, the rest replace it. */
@@ -369,6 +396,8 @@ export class NotesAppElement extends HTMLElement {
       this.move(1);
     } else if (e.key === "k") {
       this.move(-1);
+    } else if (this.pane.triageKey(e.key)) {
+      e.preventDefault();
     } else if (e.key === "Enter" && this.selected && target.closest("button, a") === null) {
       e.preventDefault();
       this.select(this.selected, true);
@@ -410,6 +439,8 @@ export class NotesAppElement extends HTMLElement {
     if (this.scope === "inbox") listed = listed.filter((l) => inInbox(l.row));
     if (tag !== null) listed = listed.filter((l) => hasTag(l.row, tag));
     this.shown = listed.map((l) => l.row.noteId);
+    const selectedAt = this.selected === null ? -1 : this.shown.indexOf(this.selected);
+    if (selectedAt !== -1) this.selectedAt = selectedAt;
     let inboxCount = 0;
     let trashCount = 0;
     for (const r of model.rows()) {
@@ -510,6 +541,7 @@ export class NotesAppElement extends HTMLElement {
       `,
       this,
     );
+    this.pane.triage = this.scope === "inbox";
     void this.pane.show(this.selected, q.terms);
   }
 

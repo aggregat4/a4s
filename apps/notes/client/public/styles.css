@@ -881,6 +881,50 @@
     }
 }
 
+/* Inbox triage (notes-spec §9): the controls stay on the first row; suggestions wrap below. */
+.triage {
+    display: grid;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+    padding-bottom: var(--space-md);
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--font-size-md);
+
+    input {
+        flex: 1 1 12em;
+        min-width: 0;
+    }
+}
+
+.triage-form,
+.suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+.suggestions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Suggested tags are tags, not buttons: white with a dashed border. */
+.tag-suggestion {
+    border: var(--tag-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    padding: 1px var(--space-sm);
+    font-weight: var(--font-weight-bold);
+
+    &:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+}
+
 .trash-notice {
     display: flex;
     flex-wrap: wrap;

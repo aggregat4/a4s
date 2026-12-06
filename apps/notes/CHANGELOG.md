@@ -45,6 +45,10 @@ Release notes for a tag are taken from the matching version section, so the
 - Move to Trash, below a note, asks first, in place. A note in Trash is
   left out of every list, count, tag and search, except in Trash, where it
   can be found, searched and restored.
+- The Inbox is for sorting: it opens at its oldest note, with a tag field,
+  Tag & next, File without tag (`f`), Skip (`s`) and Move to Trash (`d`)
+  above it, and up to five tags of similar notes to apply with `1`–`5`.
+  Each action goes on to the next note.
 - A note's date can be changed in its footer, for a note written days
   later or imported with the wrong date. The note is then listed under that
   day, and found by `after:` and `before:` there, until it is set back.

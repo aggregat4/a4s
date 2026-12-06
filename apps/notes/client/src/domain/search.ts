@@ -140,6 +140,31 @@ export class SearchIndex {
     return scores ?? new Map();
   }
 
+  /**
+   * The notes most like a text, for suggesting tags: the text's most
+   * distinctive words (by tf·idf, at most `words` of them, each of 3 letters
+   * or more), and for each note that has them the sum, over those words, of
+   * the word's weight there times its idf, over the number of notes that
+   * have it. Leaves out `exclude`.
+   */
+  similar(text: string, exclude: string, words = 8): Map<string, number> {
+    const n = this.lengths.size;
+    const counts = new Map<string, number>();
+    for (const t of tokenize(text)) if (t.length > 2 && this.postings.has(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
+    const top = [...counts]
+      .map(([t, c]) => [t, c * Math.log(n / this.postings.get(t)!.size)] as const)
+      .filter(([, weight]) => weight > 0)
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+      .slice(0, words);
+    const scores = new Map<string, number>();
+    for (const [t] of top) {
+      const p = this.postings.get(t)!;
+      const idf = Math.log(n / p.size);
+      for (const [id, tf] of p) if (id !== exclude) scores.set(id, (scores.get(id) ?? 0) + (idf * tf) / p.size);
+    }
+    return scores;
+  }
+
   /** The vocabulary words a query word matches, with their weight. */
   private expand(term: string): [string, number][] {
     this.vocabulary ??= [...this.postings.keys()].sort();

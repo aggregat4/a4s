@@ -756,19 +756,28 @@ production code.
   field in place; the note keeps its time of day, in the time zone it was
   captured in, on the new day. Use created date, or picking the creation
   day, unsets the correction. Escape leaves the date as it was.
-- **Inbox triage:** when the Inbox is selected, the note pane shows the triage
-  controls above the note: a tag field, Tag & next, File without tag (`f`),
-  Skip (`s`) and Move to Trash (`d`), with suggested tags (from similar
-  notes) below them; keys `1`–`5` apply a suggestion, `t` focuses the tag
-  field. Tagging, filing or moving to Trash moves to the next note. Moving
+- **Inbox triage:** opening the Inbox selects its oldest note, and while the
+  Inbox is open the note pane shows the triage controls above a note in it:
+  a tag field that offers the existing tags, Tag & next, File without tag
+  (`f`), Skip (`s`) and Move to Trash (`d`), with suggested tags below them;
+  keys `1`–`5` apply a suggestion, `t` focuses the tag field. Tagging,
+  filing or moving to Trash moves to the next note; Skip moves on and leaves
+  the note in the Inbox. A tag typed into the note's text takes it out of
+  the Inbox without moving on, so typing is never interrupted. Moving
   to Trash from triage does not ask first, because a note in Trash can be
   restored; removing it for good stays a Trash action (§4.5). The Inbox is
   worked oldest first.
+- **Tag suggestions** are the tags of the notes most like the one being
+  sorted: its most distinctive words (up to eight, by tf·idf, of three
+  letters or more) find the notes that share them, each adding its share to
+  its tags. Notes in Trash count for nothing, and tags scoring under a
+  quarter of the best are left out, as common words alone bring them in. At
+  most five are shown, best first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
   show one pane at a time; an open note has a "← Notes" control above it.
   Opening the Inbox goes straight into sorting its
-  oldest note, as on wide screens; the triage header has a "← List" control
-  to see the whole Inbox.
+  oldest note, as on wide screens; the note's "← Notes" control goes back
+  to the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and New note,
   a solid button like the one on wider screens, which opens a new note in
   the note view. Tags shows the sidebar on its
