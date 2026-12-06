@@ -8,6 +8,7 @@ import { card, editor, newNote, noteImages as image, openApp, PNG, pushed } from
 import type { Page } from "@playwright/test";
 
 const placeholder = (page: Page) => page.locator(".note-editor .cm-attachment-missing");
+const fileBox = (page: Page) => page.locator(".note-editor .cm-file");
 
 /** Pastes (or drops) a file into the editor, as the browser does from the clipboard. */
 async function sendFile(page: Page, kind: "paste" | "drop", file: { name: string; type: string; base64: string }): Promise<void> {
@@ -71,12 +72,46 @@ test("a dropped file and one chosen with Attach go on a line of their own", asyn
     expect.stringMatching(/^\[Report\.PDF\]\(attachments\/[0-9a-f]{64}\.pdf\)$/),
   ]);
 
-  // A file that is not an image opens as a download, from this device.
+  // A file that is not an image is a box below its line, which opens it as
+  // a download, from this device.
+  await expect(fileBox(page)).toHaveCount(1);
+  await expect(fileBox(page).locator(".cm-file-name")).toHaveText("Report.PDF");
+  await expect(fileBox(page).locator(".cm-file-info")).toHaveText("PDF · 1 KB");
   await page.context().setOffline(true);
-  await editor(page).getByText("Report.PDF").click();
-  const download = page.waitForEvent("download");
+  let download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Open Report.PDF" }).click();
   expect((await download).suggestedFilename()).toBe("Report.PDF");
+  // Ctrl-click on the link opens it too.
+  download = page.waitForEvent("download");
+  await editor(page).locator(".cm-line").getByText("Report.PDF").click({ modifiers: ["ControlOrMeta"] });
+  expect((await download).suggestedFilename()).toBe("Report.PDF");
+});
+
+test("a file another device attached opens from the server, and says so when no one has it yet", async ({ page, newDevice }) => {
+  await openApp(page);
+  await newNote(page, "Tickets\n");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach" }).click();
+  await (await chooser).setFiles({ name: "Statements.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 the programme") });
+  await expect(fileBox(page)).toBeVisible();
+  await saved(page);
+  await pushed(page);
+
+  const other = await newDevice();
+  // The server does not have the file at first.
+  await other.route("**/attachments/*", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 404, body: "{}" }) : route.fallback()));
+  await openApp(other);
+  await card(other, "Tickets").click();
+  // Until this device has the file, its size is not known.
+  await expect(fileBox(other).locator(".cm-file-info")).toHaveText("PDF");
+  await other.getByRole("button", { name: "Open Statements.pdf" }).click();
+  await expect(fileBox(other).getByRole("alert")).toHaveText("Statements.pdf is not on this device, and the server does not have it yet.");
+
+  await other.unrouteAll();
+  const download = other.waitForEvent("download");
+  await other.getByRole("button", { name: "Open Statements.pdf" }).click();
+  expect((await download).suggestedFilename()).toBe("Statements.pdf");
+  await expect(fileBox(other).getByRole("alert")).toBeHidden();
 });
 
 test("a file over 16 MB is refused with a message, and nothing is inserted", async ({ page }) => {

@@ -279,7 +279,6 @@ test("an export imported into another account keeps its images and files, which 
   await imageOpens(other);
   for (const line of lines) await expect(editor(other)).toContainText(line);
   await context.setOffline(true);
-  await editor(other).getByText("Plan.pdf").click();
   const opened = other.waitForEvent("download");
   await other.getByRole("button", { name: "Open Plan.pdf" }).click();
   expect(await readFile((await (await opened).path())!)).toEqual(pdf);

@@ -30,7 +30,8 @@ Release notes for a tag are taken from the matching version section, so the
   or with the Open link control when the cursor is in one.
 - Images and other files can be added to a note by pasting, dropping or
   the Attach button, up to 16 MB each. Images show below the line that
-  embeds them, on every device and offline; other files open as downloads.
+  embeds them, on every device and offline; other files, such as PDFs, show
+  as a box with their name, size and an Open button.
   A note that arrives before its image shows a placeholder until the image
   does.
 - A check mark in the top bar shows when an edit is saved, and only once it

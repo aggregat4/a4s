@@ -189,9 +189,12 @@ export class NotePaneElement extends HTMLElement {
         this.renderView();
       },
       onBlur: () => void this.flush(),
-      imageUrl: (hash) => this.files.imageUrl(hash),
+      attachments: {
+        imageUrl: (hash) => this.files.imageUrl(hash),
+        fileInfo: (hash) => this.files.info(hash),
+        open: (hash, name) => this.files.download(hash, name),
+      },
       onFiles: (files, at) => void this.attachFiles(files, at),
-      onOpenFile: (hash, name) => void this.files.download(hash, name),
     });
     if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
   }
@@ -230,10 +233,6 @@ export class NotePaneElement extends HTMLElement {
     this.attachError = null;
     this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
-  }
-
-  private openFile(): void {
-    if (this.link && "file" in this.link) void this.files.download(this.link.file, this.link.name);
   }
 
   private statusChanged(note: OpenNote, s: SaveStatus): void {
@@ -358,11 +357,9 @@ export class NotePaneElement extends HTMLElement {
     render(
       html`
         ${saveStatus(status)}
-        ${this.link === null
-          ? nothing
-          : "url" in this.link
-            ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
-            : html`<button type="button" class="open-link open-file" @click=${() => this.openFile()}>Open ${this.link.name}</button>`}
+        ${this.link !== null && "url" in this.link
+          ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
+          : nothing}
       `,
       this.statusArea,
     );

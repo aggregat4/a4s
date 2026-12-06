@@ -1,4 +1,5 @@
 import { html, nothing, render, type TemplateResult } from "lit";
+import { sizeLabel } from "../format.js";
 import type { NotesModel } from "../../app/notes-model.js";
 import type { Session } from "../../app/session.js";
 import { importedBefore, importNotes, pickedFiles, readVault, type ReadVault } from "../../app/vault.js";
@@ -261,7 +262,7 @@ export class ImportDialogElement extends HTMLElement {
     return html`<p>
         ${count(r.embeds, "embed")}.
         ${images + others > 0
-          ? html`${count(images, "image")} and ${count(others, "other file")} become attachments, ${size(bytes)} in all.`
+          ? html`${count(images, "image")} and ${count(others, "other file")} become attachments, ${sizeLabel(bytes)} in all.`
           : nothing}
         ${r.embeddedNotes > 0 ? html`${count(r.embeddedNotes, "embedded note")} ${r.embeddedNotes === 1 ? "stays" : "stay"} as text.` : nothing}
       </p>
@@ -365,9 +366,6 @@ function count(n: number, noun: string): string {
 }
 
 /** A size in bytes, for people. */
-function size(bytes: number): string {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 /** The notes an import creates and those it updates. */
 function total(plan: ImportPlan): number {

@@ -969,8 +969,11 @@ For each front-matter key the user picks what happens:
 - **In the editor** an embedded image is shown below the line that embeds
   it, scaled to the text column; the line itself stays as faded Markdown
   (§7). While the image loads, or when no device has uploaded it, a
-  placeholder of the same place says so. A link to another attachment opens
-  the file.
+  placeholder of the same place says so. Any other file is shown below the
+  line that links it as a box with its name, its kind and size, and an Open
+  button, which downloads it (asking the server if this device does not
+  have it yet) or says that no device has uploaded it. A modifier-click on
+  the link opens it too.
 - **Adding attachments.** Pasting or dropping a file into a note, or the
   Attach control in the note's footer (which opens the photo picker on a
   phone), stores the file and inserts its reference on a line of its own at

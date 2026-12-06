@@ -33,6 +33,12 @@ export class AttachmentFiles {
     return url;
   }
 
+  /** The type and size of an attachment this device has; null when it does not have it. */
+  async info(hash: string): Promise<{ type: string; size: number } | null> {
+    const kept = await this.store.attachment(hash);
+    return kept ? { type: kept.type, size: kept.bytes.byteLength } : null;
+  }
+
   /** An attachment, from this device or else from the server; undefined when neither has it. */
   async file(hash: string): Promise<AttachmentRecord | undefined> {
     const kept = await this.store.attachment(hash);

@@ -17,6 +17,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type Decoration
 import { classHighlighter } from "@lezer/highlight";
 import { tagOccurrences } from "../../domain/derive.js";
 import { matchRanges } from "../../domain/search.js";
+import { sizeLabel } from "../format.js";
 import type { TextEdit } from "../../domain/tag-edits.js";
 import { diff, toCodePoints, toUtf16 } from "./text-sync.js";
 
@@ -29,19 +30,30 @@ export type NoteEditorOptions = {
   /** The link at the cursor changed: the link, or null. */
   onLink: (link: NoteLink | null) => void;
   onBlur: () => void;
-  /** The URL to show an attached image from, or null when there is none (notes-spec §11). */
-  imageUrl: (hash: string) => Promise<string | null>;
   /** Files pasted or dropped at a position, in UTF-16 offsets. */
   onFiles: (files: File[], at: number) => void;
-  /** An attachment link to open, by modifier-click. */
-  onOpenFile: (hash: string, name: string) => void;
+  /** How attachments are shown and opened (notes-spec §11). */
+  attachments: AttachmentAccess;
+};
+
+type AttachmentAccess = {
+  /** The URL to show an attached image from, or null when there is none. */
+  imageUrl: (hash: string) => Promise<string | null>;
+  /** The type and size of an attachment this device has, or null. */
+  fileInfo: (hash: string) => Promise<{ type: string; size: number } | null>;
+  /** Opens an attachment as a download; false when neither this device nor the server has it. */
+  open: (hash: string, name: string) => Promise<boolean>;
 };
 
 /** A link in a note: to the web or mail, or to an attachment. */
 export type NoteLink = { url: string } | { file: string; name: string };
 
-/** Attached images are shown below the line that embeds them (notes-spec §11). */
-const IMAGE_REFERENCE = /!\[([^\]\n]*)\]\(attachments\/([0-9a-f]{64})(?:\.[a-z0-9]{1,10})?\)/g;
+/**
+ * Attachments are shown below the line that refers to them (notes-spec
+ * §11): an embedded image as the image, any other file as a box with its
+ * name and an Open button.
+ */
+const ATTACHMENT_REFERENCE = /(!?)\[([^\]\n]*)\]\(attachments\/([0-9a-f]{64})(?:\.([a-z0-9]{1,10}))?\)/g;
 /** Shows attachments again, after one arrived. */
 const refreshAttachments = StateEffect.define<null>();
 
@@ -50,17 +62,17 @@ const refreshAttachments = StateEffect.define<null>();
  * shown. Equal widgets keep their element, so typing does not load the
  * image again.
  */
-class AttachmentWidget extends WidgetType {
+class ImageWidget extends WidgetType {
   constructor(
     readonly hash: string,
     readonly alt: string,
     readonly version: number,
-    private readonly imageUrl: (hash: string) => Promise<string | null>,
+    private readonly access: AttachmentAccess,
   ) {
     super();
   }
 
-  eq(other: AttachmentWidget): boolean {
+  eq(other: ImageWidget): boolean {
     return other.hash === this.hash && other.alt === this.alt && other.version === this.version;
   }
 
@@ -75,7 +87,7 @@ class AttachmentWidget extends WidgetType {
       figure.replaceChildren(p);
     };
     say("cm-attachment-loading", `Loading ${name}…`);
-    void this.imageUrl(this.hash).then(
+    void this.access.imageUrl(this.hash).then(
       (url) => {
         if (!url) return say("cm-attachment-missing", `${name}: this image is not on this device yet.`);
         const img = document.createElement("img");
@@ -90,14 +102,83 @@ class AttachmentWidget extends WidgetType {
   }
 }
 
+/**
+ * A file that is not shown in the note, such as a PDF: its name, its kind
+ * and size once this device has it, and a button that opens it. Opening
+ * asks the server for a file this device does not have yet.
+ */
+class FileWidget extends WidgetType {
+  constructor(
+    readonly hash: string,
+    readonly name: string,
+    readonly extension: string,
+    readonly version: number,
+    private readonly access: AttachmentAccess,
+  ) {
+    super();
+  }
+
+  eq(other: FileWidget): boolean {
+    return other.hash === this.hash && other.name === this.name && other.extension === this.extension && other.version === this.version;
+  }
+
+  toDOM(): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "cm-file";
+    const name = document.createElement("span");
+    name.className = "cm-file-name";
+    name.textContent = this.name;
+    const info = document.createElement("span");
+    info.className = "cm-file-info";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "cm-file-open";
+    open.textContent = "Open";
+    open.setAttribute("aria-label", `Open ${this.name}`);
+    const problem = document.createElement("p");
+    problem.className = "cm-file-problem";
+    problem.setAttribute("role", "alert");
+    problem.hidden = true;
+    open.addEventListener("click", () => {
+      problem.hidden = true;
+      void this.access.open(this.hash, this.name).then(
+        (opened) => {
+          if (opened) return;
+          problem.textContent = `${this.name} is not on this device, and the server does not have it yet.`;
+          problem.hidden = false;
+        },
+        () => {
+          problem.textContent = `${this.name} could not be opened.`;
+          problem.hidden = false;
+        },
+      );
+    });
+    box.append(name, info, open, problem);
+    const kind = this.extension.toUpperCase();
+    info.textContent = kind;
+    void this.access.fileInfo(this.hash).then((file) => {
+      if (file) info.textContent = [kind, sizeLabel(file.size)].filter(Boolean).join(" · ");
+    });
+    return box;
+  }
+
+  /** The Open button is the widget's own; the editor leaves its events alone. */
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
 /** The attachment widgets of a text; `version` grows when attachments arrive. */
-function attachmentWidgets(state: EditorState, version: number, imageUrl: (hash: string) => Promise<string | null>): DecorationSet {
+function attachmentWidgets(state: EditorState, version: number, access: AttachmentAccess): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   for (let i = 1; i <= state.doc.lines; i++) {
     const line = state.doc.line(i);
     if (!line.text.includes("](attachments/")) continue;
-    for (const m of line.text.matchAll(IMAGE_REFERENCE)) {
-      builder.add(line.to, line.to, Decoration.widget({ widget: new AttachmentWidget(m[2], m[1], version, imageUrl), block: true, side: 1 }));
+    for (const m of line.text.matchAll(ATTACHMENT_REFERENCE)) {
+      const [, bang, label, hash, extension = ""] = m;
+      const widget =
+        bang === "!" ? new ImageWidget(hash, label, version, access) : new FileWidget(hash, label.trim() || "File", extension, version, access);
+      builder.add(line.to, line.to, Decoration.widget({ widget, block: true, side: 1 }));
     }
   }
   return builder.finish();
@@ -172,11 +253,11 @@ export class NoteEditor {
     // before it draws, which a view plugin is too late for.
     let version = 0;
     const attachments = StateField.define<DecorationSet>({
-      create: (state) => attachmentWidgets(state, version, options.imageUrl),
+      create: (state) => attachmentWidgets(state, version, options.attachments),
       update: (widgets, tr) => {
         const refresh = tr.effects.some((e) => e.is(refreshAttachments));
         if (refresh) version++;
-        return tr.docChanged || refresh ? attachmentWidgets(tr.state, version, options.imageUrl) : widgets;
+        return tr.docChanged || refresh ? attachmentWidgets(tr.state, version, options.attachments) : widgets;
       },
       provide: (field) => EditorView.decorations.from(field),
     });
@@ -312,7 +393,7 @@ export class NoteEditor {
     if (!link) return false;
     event.preventDefault();
     if ("url" in link) window.open(link.url, "_blank", "noopener");
-    else this.options.onOpenFile(link.file, link.name);
+    else void this.options.attachments.open(link.file, link.name);
     return true;
   }
 }
