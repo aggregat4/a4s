@@ -19,8 +19,10 @@
 - Preserve application behavior while changing structure. Keep refactors,
   dependency upgrades, and deployment changes in distinct commits.
 
-## Commits and pull requests
+## Commits
 
+- There are no pull requests. Branches are reviewed locally and rebased
+  onto `main`; do not suggest or open pull requests.
 - Write commit subjects as `type(app): summary`, for example
   `fix(tasklists): …` or `refactor(rssgrid): …`. Use `deps: …` for
   dependency upgrades.
@@ -29,7 +31,7 @@
   Changelog sections (`Added`, `Changed`, `Fixed`, …); `task lint` checks
   the file format.
 - Do not add `Co-Authored-By` trailers, AI session links, or other
-  assistant attribution to commit messages or pull request descriptions.
+  assistant attribution to commit messages.
 
 ## Tooling and validation
 
