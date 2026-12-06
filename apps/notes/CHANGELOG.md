@@ -45,6 +45,10 @@ Release notes for a tag are taken from the matching version section, so the
 - Move to Trash, below a note, asks first, in place. A note in Trash is
   left out of every list, count, tag and search, except in Trash, where it
   can be found, searched and restored.
+- Remove from all devices, below a note in Trash, asks first and then
+  removes the note from every device, together with the attachments no
+  other note uses. A device that edited the note offline in the meantime
+  brings it back into Trash when it syncs, so no edit is lost.
 - Every view has an address: All notes (`/`), the Inbox (`/inbox`), a tag
   (`/tags/house/garden`), Trash (`/trash`), a note (`/notes/…`) and a search
   (`?q=…`). Bookmarks and reloading return to the

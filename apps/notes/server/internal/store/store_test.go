@@ -59,7 +59,7 @@ func TestADatabaseIsKeptAcrossRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	generation, err := s.Push(ctx, "ann", []Op{{Scope: ScopeNote, ResourceID: "n", Actor: "a", Clock: 1, WallTime: "w", Payload: []byte(`{}`)}})
+	generation, _, err := s.Push(ctx, "ann", []Op{{Scope: ScopeNote, ResourceID: "n", Actor: "a", Clock: 1, WallTime: "w", Payload: []byte(`{}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestABootstrapComesInPagesThatCoverEveryNote(t *testing.T) {
 		payload, _ := json.Marshal(op)
 		ops = append(ops, Op{Scope: ScopeNote, ResourceID: id, Actor: "a" + id, Clock: int64(i + 1), WallTime: "w", Payload: payload})
 	}
-	if _, err := s.Push(ctx, "ann", ops); err != nil {
+	if _, _, err := s.Push(ctx, "ann", ops); err != nil {
 		t.Fatal(err)
 	}
 	var seen []string
@@ -133,7 +133,7 @@ func TestANoteIsModifiedWhenItsLatestOperationWasMadeButNotAfterItArrived(t *tes
 	push := func(wallTime string, op rga.Operation) {
 		t.Helper()
 		payload, _ := json.Marshal(op)
-		if _, err := s.Push(ctx, "ann", []Op{{Scope: ScopeNote, ResourceID: "n1", Actor: "a", Clock: op.Lamport, WallTime: wallTime, Payload: payload}}); err != nil {
+		if _, _, err := s.Push(ctx, "ann", []Op{{Scope: ScopeNote, ResourceID: "n1", Actor: "a", Clock: op.Lamport, WallTime: wallTime, Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -194,7 +194,7 @@ func TestNewGenerationsReplaceEveryUsersGenerationAndKeepTheirData(t *testing.T)
 	before := map[string]string{}
 	for _, u := range users {
 		payload, _ := json.Marshal(rga.NewDocument(u).Insert(rga.RootID(), "text"))
-		if before[u], err = s.Push(ctx, u, []Op{{Scope: ScopeNote, ResourceID: "n", Actor: u, Clock: 1, WallTime: "w", Payload: payload}}); err != nil {
+		if before[u], _, err = s.Push(ctx, u, []Op{{Scope: ScopeNote, ResourceID: "n", Actor: u, Clock: 1, WallTime: "w", Payload: payload}}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -207,26 +207,39 @@ it afterwards. Those edits must not be lost: **the note comes back, in
 Trash.**
 
 - The server keeps a tombstone `(noteId, purgedAtServerSeq)` for purged notes.
+  Applying a purge removes the note's earlier ops from the log, its state,
+  and the attachments no other note refers to (§11).
 - When a push contains ops for a purged note, the server stores nothing for
   that note and answers with `restoreRequired: [{ noteId, purgedAtServerSeq }]`.
-- The client that sent them still has the note's full RGA state. It pushes a
+  A second purge of a purged note is ignored. The server applies a push's
+  ops in order, so a push that edits a note and then purges it stores both.
+- The client that sent them still has the note's full RGA state. Its ops
+  for the note stay in its outbox. After the pull that follows the push,
+  which brings the purge, it pushes a
   `restoreNote { noteId, purgedAtServerSeq, metadata, state }` op carrying
   the purge it answers, the original capture metadata and the full RGA
-  state. A restored note is always in Trash: the op sets `trashed` itself,
+  state. Made after the pull, its stamp is later than the purge's, as the
+  registry requires; the server refuses a push with a restore that is not.
+  The restore goes to the front of the outbox, so it reaches the server
+  before the edits that asked for it. A restored note is always in Trash: the op sets `trashed` itself,
   so no second op is needed and a crash cannot leave the note restored but
-  outside Trash.
+  outside Trash. A crash before the restore is saved loses nothing: the
+  edits are still in the outbox and ask again.
 - The server accepts the restore only while the note's tombstone has that
   `purgedAtServerSeq`. Restores are therefore serialized against the purge
   they answer: if another device restored the note first, or it was purged
-  again since, the server rejects the restore and the client pushes its
-  edits again, which are then either accepted normally or answered with a
-  new `restoreRequired`.
+  again since, the server rejects the restore and stores nothing for it. The
+  client drops the rejected restore; the edits pushed with it are then
+  either accepted normally or answered with a new `restoreRequired`.
 - On acceptance the server clears the tombstone and stores the restore op;
   other clients apply it like any other op and the note appears in their
   Trash.
-- A client that receives a `purgeNote` while it has unacknowledged edits for
-  that note keeps its state until the push result tells it whether a restore
-  is required.
+- A client that receives a `purgeNote` hides the note at once but keeps its
+  text and capture metadata while its outbox has ops for the note, until the
+  push result tells it whether a restore is required. After a push, it forgets
+  the purged notes no op waits for: their text, and the attachments no other
+  note on the device refers to. An attachment another note still refers to
+  is checked with the server again, as the purge may have removed it there.
 
 Because the server keeps the full op log (§5.1), purging is the only
 operation that removes ops from it.
@@ -234,7 +247,9 @@ operation that removes ops from it.
 Purging is therefore not guaranteed to be permanent, and the UI does not
 call it that. The Trash action reads **Remove from all devices…**, and its
 inline confirmation says that a device with unsynced edits to the note can
-bring it back into Trash.
+bring it back into Trash. A note open on a device when it is purged closes
+there, saying it was removed from all devices; edits made in it until then
+bring it back.
 
 ### 4.6 Clients, operations and clocks *(Decided)*
 
@@ -732,7 +747,10 @@ production code.
   removable chips with an add field, the capture metadata, the note date
   (editable, §4.4), and **Move to Trash…**, which asks for confirmation inline
   before acting. The note stays open; a note in Trash says so above its text,
-  with a Restore button, and can still be edited.
+  with a Restore button, and can still be edited. For a note in Trash the
+  footer offers **Remove from all devices…** in place of Move to Trash,
+  which asks the same way (§4.5) and then shows the list the note was
+  opened from.
 - **Inbox triage:** when the Inbox is selected, the note pane shows the triage
   controls above the note: a tag field, Tag & next, File without tag (`f`),
   Skip (`s`) and Move to Trash (`d`), with suggested tags (from similar
@@ -995,9 +1013,9 @@ For each front-matter key the user picks what happens:
   the cursor. A file over 16 MiB is refused with a message in the note
   pane. Images are kept as they are, not resized. Sharing files into Notes
   from other apps comes in milestone 5 (§8).
-- **Deleting.** An attachment no note refers to stays until purging
-  (milestone 4, §4.5) removes attachments that no note, in Trash or not,
-  refers to.
+- **Deleting.** An attachment no note refers to stays until purging a note
+  (§4.5) removes the attachments that note referred to and no other note,
+  in Trash or not, refers to: on the server and on each device.
 - Required for a complete Obsidian import: the current vault has 60 embeds.
 
 ## 12. Authentication and server

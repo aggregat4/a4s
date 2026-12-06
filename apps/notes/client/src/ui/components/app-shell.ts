@@ -105,6 +105,7 @@ export class NotesAppElement extends HTMLElement {
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
     this.addEventListener("back", () => this.backToList());
+    this.addEventListener("note-removed", () => this.noteRemoved());
     window.addEventListener("popstate", () => {
       this.followAddress();
       this.renderView();
@@ -300,6 +301,14 @@ export class NotesAppElement extends HTMLElement {
       history.back();
       return;
     }
+    this.view = "list";
+    this.write("replace");
+    this.renderView();
+  }
+
+  /** The note shown was removed from all devices here: its list shows, in place of it. */
+  private noteRemoved(): void {
+    this.selected = null;
     this.view = "list";
     this.write("replace");
     this.renderView();

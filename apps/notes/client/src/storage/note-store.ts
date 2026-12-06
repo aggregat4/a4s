@@ -10,10 +10,12 @@
 
 import { RgaDocument, type Operation, type RgaState } from "../crdt/rga.js";
 import { Registry, type LocalRegistryOperation, type Metadata, type RegistryOperation, type RegistryState } from "../crdt/registry.js";
+import { attachmentHashes } from "../domain/attachments.js";
 import { derive, DERIVATION_VERSION } from "../domain/derive.js";
+import { noteIdTime } from "../shared/ids.js";
 
 const DB_NAME = "a4-notes";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const NOTES = "notes";
 const CRDT = "crdt";
@@ -21,6 +23,7 @@ const REGISTRY = "registry";
 const OUTBOX = "outbox";
 const META = "meta";
 const ATTACHMENTS = "attachments";
+const HELD = "held";
 
 const REGISTRY_KEY = "registry";
 const SYNC_CURSOR = "syncCursor";
@@ -49,6 +52,11 @@ export type NoteRow = {
   /** Grows with every saved change to the row. */
   revision: number;
   derivationVersion: number;
+  /**
+   * Set once the note is purged (notes-spec §4.5): the row keeps only its
+   * id and revision, so a restore later counts as a newer row.
+   */
+  purged?: boolean;
 };
 
 /** An operation waiting to be pushed, in the sync envelope (notes-spec §5.1). */
@@ -69,6 +77,21 @@ export type AttachmentRecord = {
   /** 1 once the server has it; a number, so it can be indexed. */
   uploaded: 0 | 1;
 };
+
+/** The note an outbox entry is for. */
+export function entryNoteId(e: OutboxEntry): string {
+  return e.scope === "note" ? e.resourceId : e.payload.noteId;
+}
+
+/**
+ * A purged note this device still holds the text of, in `crdt`, while the
+ * outbox has operations for it (notes-spec §4.5): if the server asks for a
+ * restore, it restores the note with this metadata.
+ */
+type HeldNote = { noteId: string; metadata: Metadata | null };
+
+/** A purged note a push had operations for, which the server asks to restore. */
+export type RestoreRequired = { noteId: string; purgedAtServerSeq: number };
 
 /** An operation pulled from the server, with what the server added to it. */
 export type RemoteEntry = OutboxEntry & { serverSeq: number; receivedAt: string };
@@ -170,10 +193,17 @@ class Changes {
   constructor(readonly tx: IDBTransaction) {}
 
   async row(noteId: string): Promise<NoteRow> {
+    const r = (await this.existing(noteId)) ?? emptyRow(noteId);
+    this.rows.set(noteId, r);
+    return r;
+  }
+
+  /** A note's row if the database has one. */
+  private async existing(noteId: string): Promise<NoteRow | undefined> {
     let r = this.rows.get(noteId);
     if (!r) {
-      r = (await request(this.tx.objectStore(NOTES).get(noteId) as IDBRequest<NoteRow | undefined>)) ?? emptyRow(noteId);
-      this.rows.set(noteId, r);
+      r = await request(this.tx.objectStore(NOTES).get(noteId) as IDBRequest<NoteRow | undefined>);
+      if (r) this.rows.set(noteId, r);
     }
     return r;
   }
@@ -206,11 +236,21 @@ class Changes {
     return stored ? Registry.loadState(actorId, stored) : new Registry(actorId);
   }
 
-  /** Saves the registry and copies its values to the rows of the given notes. */
+  /**
+   * Saves the registry and copies its values to the rows of the given notes.
+   * A purged note's row keeps only its id; its text stays held until no
+   * operation for it waits to be pushed (see sweepPurged).
+   */
   async saveRegistry(registry: Registry, noteIds: Iterable<string>): Promise<void> {
     this.tx.objectStore(REGISTRY).put(registry.exportState(), REGISTRY_KEY);
     for (const noteId of new Set(noteIds)) {
+      if (registry.isPurged(noteId)) {
+        const r = await this.existing(noteId);
+        if (r && !r.purged) await this.purge(r);
+        continue;
+      }
       const r = await this.row(noteId);
+      delete r.purged;
       const entry = registry.note(noteId);
       r.metadata = entry?.metadata ?? null;
       r.noteDate = entry?.noteDate.value ?? null;
@@ -218,6 +258,24 @@ class Changes {
       r.trashed = entry?.trashed.value ?? false;
       if (r.metadata && r.modifiedAt === "") r.modifiedAt = r.metadata.createdAt;
     }
+  }
+
+  private async purge(r: NoteRow): Promise<void> {
+    const held = this.tx.objectStore(HELD);
+    const before = await request(held.get(r.noteId) as IDBRequest<HeldNote | undefined>);
+    held.put({ noteId: r.noteId, metadata: before?.metadata ?? r.metadata } satisfies HeldNote);
+    Object.assign(r, emptyRow(r.noteId), { revision: r.revision, purged: true });
+  }
+
+  /**
+   * Takes in a restore the registry has applied: the note's text comes back
+   * with it, merged into what the device holds.
+   */
+  async restored(op: Extract<RegistryOperation, { type: "restoreNote" }>, editedAt: string): Promise<NoteRow> {
+    const doc = await this.document(op.noteId);
+    doc.mergeState(op.state);
+    this.tx.objectStore(HELD).delete(op.noteId);
+    return this.saveText(op.noteId, doc, editedAt);
   }
 
   /** Writes every changed row with a new revision and returns them. */
@@ -228,6 +286,24 @@ class Changes {
     }
     return [...this.rows.values()];
   }
+}
+
+/** Whether the registry took in a restore: the note's origin is the restore's stamp. */
+function restoredBy(registry: Registry, op: RegistryOperation): op is Extract<RegistryOperation, { type: "restoreNote" }> {
+  if (op.type !== "restoreNote") return false;
+  const origin = registry.note(op.noteId)?.origin;
+  return origin !== undefined && origin[0] === op.lamport && origin[1] === op.actorId;
+}
+
+/** Metadata for a restored note whose own this device no longer has: its creation time, from its id. */
+function fallbackMetadata(noteId: string): Metadata {
+  return { createdAt: new Date(noteIdTime(noteId)).toISOString(), timeZone: "UTC", device: "", source: "typed", context: "all" };
+}
+
+/** Marks an attachment as not acknowledged, so the next push asks the server whether it has it. */
+async function recheckAttachment(store: IDBObjectStore, hash: string): Promise<void> {
+  const a = await request(store.get(hash) as IDBRequest<AttachmentRecord | undefined>);
+  if (a && a.uploaded === 1) store.put({ ...a, uploaded: 0 } satisfies AttachmentRecord);
 }
 
 /** Runs `work` in a readwrite transaction and resolves once it has committed. */
@@ -265,6 +341,7 @@ export class NoteStore {
         const attachments = db.createObjectStore(ATTACHMENTS, { keyPath: "hash" });
         attachments.createIndex(UPLOADED_INDEX, "uploaded");
       }
+      if (event.oldVersion < 3) db.createObjectStore(HELD, { keyPath: "noteId" });
     };
     return request(open).then((db) => {
       // Another tab may upgrade the database later; let it.
@@ -300,7 +377,7 @@ export class NoteStore {
    * registry operations it made.
    */
   async saveLocal(change: LocalChange): Promise<{ rows: NoteRow[]; registryOps: RegistryOperation[] }> {
-    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX, ATTACHMENTS], async (tx) => {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX, ATTACHMENTS, HELD], async (tx) => {
       const changes = new Changes(tx);
       const outbox = tx.objectStore(OUTBOX);
       for (const a of change.attachments ?? []) addOnce(tx.objectStore(ATTACHMENTS), { ...a, uploaded: 0 });
@@ -333,7 +410,7 @@ export class NoteStore {
    * applied before change nothing; the cursor never moves back.
    */
   async applyRemote(entries: readonly RemoteEntry[], cursor: SyncCursor): Promise<NoteRow[]> {
-    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, META], async (tx) => {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, META, HELD], async (tx) => {
       const changes = new Changes(tx);
       const byNote = new Map<string, RemoteEntry[]>();
       const registryEntries: RemoteEntry[] = [];
@@ -341,7 +418,19 @@ export class NoteStore {
         if (e.scope === "registry") registryEntries.push(e);
         else byNote.set(e.resourceId, [...(byNote.get(e.resourceId) ?? []), e]);
       }
+      // The registry first: a restore brings a note's text back, which its
+      // later operations build on (notes-spec §4.5).
+      const registry = await changes.registry("");
+      if (registryEntries.length > 0) {
+        for (const e of registryEntries) {
+          const op = e.payload as RegistryOperation;
+          registry.apply(op);
+          if (restoredBy(registry, op)) await changes.restored(op, clampedTime(e));
+        }
+        await changes.saveRegistry(registry, registryEntries.map((e) => (e.payload as RegistryOperation).noteId));
+      }
       for (const [noteId, noteEntries] of byNote) {
+        if (registry.isPurged(noteId)) continue;
         const doc = await changes.document(noteId);
         let editedAt = "";
         for (const e of noteEntries) {
@@ -355,11 +444,6 @@ export class NoteStore {
           if (Date.parse(r.modifiedAt) === Date.parse(e.wallTime) && clampedTime(e) !== e.wallTime) r.modifiedAt = editedAt;
         }
       }
-      if (registryEntries.length > 0) {
-        const registry = await changes.registry("");
-        for (const e of registryEntries) registry.apply(e.payload as RegistryOperation);
-        await changes.saveRegistry(registry, registryEntries.map((e) => (e.payload as RegistryOperation).noteId));
-      }
       const meta = tx.objectStore(META);
       const stored = await request(meta.get(SYNC_CURSOR) as IDBRequest<SyncCursor | undefined>);
       if (!stored || stored.generation !== cursor.generation || stored.serverSeq < cursor.serverSeq) meta.put(cursor, SYNC_CURSOR);
@@ -372,7 +456,7 @@ export class NoteStore {
    * local notes and edits stay, and what the server has is added to them.
    */
   async applySnapshot(page: { registry?: RegistryState; notes: readonly SnapshotNote[] }): Promise<NoteRow[]> {
-    return inTransaction(this.db, [NOTES, CRDT, REGISTRY], async (tx) => {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, HELD], async (tx) => {
       const changes = new Changes(tx);
       for (const n of page.notes) {
         const doc = await changes.document(n.noteId);
@@ -382,7 +466,7 @@ export class NoteStore {
       if (page.registry) {
         const registry = await changes.registry("");
         registry.mergeState(page.registry);
-        await changes.saveRegistry(registry, Object.keys(page.registry.notes));
+        await changes.saveRegistry(registry, [...Object.keys(page.registry.notes), ...Object.keys(page.registry.purged)]);
       }
       return changes.finish();
     });
@@ -419,11 +503,80 @@ export class NoteStore {
     return keys.map((k, i) => ({ noteId: String(k), state: states[i], modifiedAt: rows[i]?.modifiedAt ?? "" }));
   }
 
-  /** The oldest outbox entries, at most `limit`, with their keys. */
-  async outboxPage(limit: number): Promise<{ keys: IDBValidKey[]; entries: OutboxEntry[] }> {
+  /** The oldest outbox entries, at most `limit`, after the key `after` if given, with their keys. */
+  async outboxPage(limit: number, after?: IDBValidKey): Promise<{ keys: IDBValidKey[]; entries: OutboxEntry[] }> {
     const store = this.db.transaction(OUTBOX).objectStore(OUTBOX);
-    const [keys, entries] = await Promise.all([request(store.getAllKeys(null, limit)), request(store.getAll(null, limit) as IDBRequest<OutboxEntry[]>)]);
+    const range = after === undefined ? null : IDBKeyRange.lowerBound(after, true);
+    const [keys, entries] = await Promise.all([request(store.getAllKeys(range, limit)), request(store.getAll(range, limit) as IDBRequest<OutboxEntry[]>)]);
     return { keys, entries };
+  }
+
+  /**
+   * Restores purged notes the server asked to restore, each into Trash with
+   * the text this device holds (notes-spec §4.5), and returns the changed
+   * rows. Called after the pull that brought the purge, so the restore's
+   * stamp is later than the purge's. The note may still be here, if this
+   * device's own refused restore outranks the purge. The restore is queued
+   * before every other operation, so it reaches the server before the
+   * edits that asked for it.
+   */
+  async restorePurged(actorId: string, asked: readonly RestoreRequired[], wallTime: string): Promise<NoteRow[]> {
+    return inTransaction(this.db, [NOTES, CRDT, REGISTRY, OUTBOX, ATTACHMENTS, HELD], async (tx) => {
+      const changes = new Changes(tx);
+      const registry = await changes.registry(actorId);
+      const outbox = tx.objectStore(OUTBOX);
+      const first = await request(outbox.openKeyCursor());
+      let key = (first ? Number(first.key) : 1) - 1;
+      const restored: string[] = [];
+      for (const { noteId, purgedAtServerSeq } of asked) {
+        const held = await request(tx.objectStore(HELD).get(noteId) as IDBRequest<HeldNote | undefined>);
+        const metadata = registry.note(noteId)?.metadata ?? held?.metadata ?? fallbackMetadata(noteId);
+        const state = (await request(tx.objectStore(CRDT).get(noteId) as IDBRequest<RgaState | undefined>)) ?? new RgaDocument("").exportState();
+        const op = registry.local({ type: "restoreNote", noteId, purgedAtServerSeq, metadata, state });
+        outbox.add({ scope: "registry", resourceId: "registry", actor: op.actorId, clock: op.lamport, wallTime, payload: op } satisfies OutboxEntry, key--);
+        const r = await changes.restored(op as Extract<RegistryOperation, { type: "restoreNote" }>, wallTime);
+        // The server removed the attachments only the purged note had.
+        for (const hash of attachmentHashes(r.text)) await recheckAttachment(tx.objectStore(ATTACHMENTS), hash);
+        restored.push(noteId);
+      }
+      if (restored.length === 0) return [];
+      await changes.saveRegistry(registry, restored);
+      return changes.finish();
+    });
+  }
+
+  /**
+   * Forgets the purged notes no operation waits to be pushed for: their
+   * text, and the attachments no other note refers to (notes-spec §11).
+   * An attachment another note still refers to is checked with the server
+   * again at the next push, as the purge may have removed it there.
+   */
+  async sweepPurged(): Promise<void> {
+    await inTransaction(this.db, [NOTES, CRDT, OUTBOX, ATTACHMENTS, HELD], async (tx) => {
+      const held = await request(tx.objectStore(HELD).getAll() as IDBRequest<HeldNote[]>);
+      if (held.length === 0) return;
+      const waiting = new Set((await request(tx.objectStore(OUTBOX).getAll() as IDBRequest<OutboxEntry[]>)).map(entryNoteId));
+      const text = async (noteId: string) => {
+        const state = await request(tx.objectStore(CRDT).get(noteId) as IDBRequest<RgaState | undefined>);
+        return state ? RgaDocument.loadState("", state).visibleText() : "";
+      };
+      const unused = new Set<string>();
+      for (const h of held) {
+        if (waiting.has(h.noteId)) continue;
+        for (const hash of attachmentHashes(await text(h.noteId))) unused.add(hash);
+        tx.objectStore(CRDT).delete(h.noteId);
+        tx.objectStore(HELD).delete(h.noteId);
+      }
+      if (unused.size === 0) return;
+      const used = new Set<string>();
+      for (const r of await request(tx.objectStore(NOTES).getAll() as IDBRequest<NoteRow[]>)) if (!r.purged) for (const hash of attachmentHashes(r.text)) used.add(hash);
+      for (const h of held) if (waiting.has(h.noteId)) for (const hash of attachmentHashes(await text(h.noteId))) used.add(hash);
+      const attachments = tx.objectStore(ATTACHMENTS);
+      for (const hash of unused) {
+        if (used.has(hash)) await recheckAttachment(attachments, hash);
+        else attachments.delete(hash);
+      }
+    });
   }
 
   /** Removes pushed entries, once the server has stored them. */

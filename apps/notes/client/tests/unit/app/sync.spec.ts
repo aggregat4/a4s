@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NoteStore, type OutboxEntry, type RemoteEntry } from "../../../src/storage/note-store.js";
+import { entryNoteId, NoteStore, type OutboxEntry, type RemoteEntry, type RestoreRequired } from "../../../src/storage/note-store.js";
 import { Session } from "../../../src/app/session.js";
 import { SyncEngine, type SyncStatus } from "../../../src/app/sync.js";
 import { RgaDocument, ROOT_ID } from "../../../src/crdt/rga.js";
@@ -24,6 +24,10 @@ const metadata: Metadata = {
  */
 class FakeServer {
   log: RemoteEntry[] = [];
+  /** The latest server sequence; a purge removes entries from the log. */
+  seq = 0;
+  /** Purged notes, with the server sequence of their purge (notes-spec §4.5). */
+  tombstones = new Map<string, number>();
   generation = "g1";
   account = "ann";
   signedIn = true;
@@ -67,8 +71,12 @@ class FakeServer {
         const body = JSON.parse(String(init.body)) as { account: string; ops: OutboxEntry[] };
         if (body.account !== this.account) return json(409, { error: "accountMismatch" });
         this.pushes++;
-        for (const op of body.ops) this.store(op);
-        return json(200, { generation: this.generation });
+        const restoreRequired = new Map<string, RestoreRequired>();
+        for (const op of body.ops) {
+          const asked = this.store(op);
+          if (asked) restoreRequired.set(asked.noteId, asked);
+        }
+        return json(200, { generation: this.generation, restoreRequired: [...restoreRequired.values()] });
       }
       case "/sync/recover": {
         const body = JSON.parse(String(init.body)) as { account: string; generation: string; registry?: unknown; notes: { noteId: string }[] };
@@ -78,18 +86,22 @@ class FakeServer {
       }
       case "/sync/pull": {
         const since = Number(url.searchParams.get("since"));
-        const latest = this.log.length;
+        const latest = this.seq;
         if (since > latest) return json(409, { error: "generationMismatch", generation: this.generation });
-        const ops = this.log.slice(since, since + this.pageSize);
-        return json(200, { generation: this.generation, ops, latest, more: since + ops.length < latest });
+        const after = this.log.filter((e) => e.serverSeq > since);
+        const ops = after.slice(0, this.pageSize);
+        return json(200, { generation: this.generation, ops, latest, more: after.length > ops.length });
       }
       case "/sync/bootstrap": {
         const after = url.searchParams.get("after") ?? "";
         const registry = new Registry("server");
         const docs = new Map<string, RgaDocument>();
         for (const e of this.log) {
-          if (e.scope === "registry") registry.apply(e.payload);
-          else {
+          if (e.scope === "registry") {
+            registry.apply(e.payload);
+            if (e.payload.type === "purgeNote") docs.delete(e.payload.noteId);
+            if (e.payload.type === "restoreNote") docs.set(e.payload.noteId, RgaDocument.loadState("server", e.payload.state));
+          } else {
             if (!docs.has(e.resourceId)) docs.set(e.resourceId, new RgaDocument("server"));
             docs.get(e.resourceId)!.applyRemote(e.payload);
           }
@@ -98,7 +110,7 @@ class FakeServer {
         const page = ids.slice(0, 1);
         return json(200, {
           generation: this.generation,
-          latest: this.log.length,
+          latest: this.seq,
           registry: after === "" && this.log.length > 0 ? registry.exportState() : undefined,
           notes: page.map((id) => ({ noteId: id, state: docs.get(id)!.exportState(), modifiedAt: "2026-11-25T08:30:00Z" })),
           next: ids.length > 1 ? page[0] : "",
@@ -108,10 +120,61 @@ class FakeServer {
     return json(404, {});
   };
 
-  /** Stores an operation once, as the server's dedupe does. */
-  store(op: OutboxEntry): void {
+  /**
+   * Stores an operation once, as the server's dedupe does. Nothing is
+   * stored for a purged note: its edits ask for a restore, which is taken
+   * only while it answers the note's purge.
+   */
+  store(op: OutboxEntry): RestoreRequired | undefined {
     if (this.log.some((e) => e.actor === op.actor && e.clock === op.clock && e.scope === op.scope && e.resourceId === op.resourceId)) return;
-    this.log.push({ ...op, serverSeq: this.log.length + 1, receivedAt: "2026-11-25T08:30:00Z" });
+    const noteId = entryNoteId(op);
+    const type = op.scope === "registry" ? op.payload.type : "text";
+    const purgedAt = this.tombstones.get(noteId);
+    if (purgedAt !== undefined) {
+      if (op.scope === "registry" && op.payload.type === "restoreNote" && op.payload.purgedAtServerSeq === purgedAt) {
+        this.tombstones.delete(noteId);
+        this.append(op);
+        return;
+      }
+      return type === "purgeNote" || type === "restoreNote" ? undefined : { noteId, purgedAtServerSeq: purgedAt };
+    }
+    if (type === "restoreNote") return;
+    const stored = this.append(op);
+    if (type === "purgeNote") {
+      this.log = this.log.filter((e) => e === stored || entryNoteId(e) !== noteId);
+      this.tombstones.set(noteId, stored.serverSeq);
+    }
+  }
+
+  private append(op: OutboxEntry): RemoteEntry {
+    const stored = { ...op, serverSeq: ++this.seq, receivedAt: "2026-11-25T08:30:00Z" };
+    this.log.push(stored);
+    return stored;
+  }
+
+  /** The registry as the log makes it. */
+  registry(): Registry {
+    const registry = new Registry("server");
+    for (const e of this.log) if (e.scope === "registry") registry.apply(e.payload);
+    return registry;
+  }
+
+  /** The text of a note as the log makes it, or undefined for none. */
+  text(noteId: string): string | undefined {
+    let doc: RgaDocument | undefined;
+    for (const e of this.log) {
+      if (e.scope === "registry" && e.payload.noteId === noteId && e.payload.type === "restoreNote") doc = RgaDocument.loadState("server", e.payload.state);
+      if (e.scope === "note" && e.resourceId === noteId) (doc ??= new RgaDocument("server")).applyRemote(e.payload);
+    }
+    return doc?.visibleText();
+  }
+
+  /** Another device purges a note. */
+  purge(noteId: string): number {
+    const registry = this.registry();
+    const purge = Registry.loadState(`other${this.seq}`, registry.exportState()).local({ type: "purgeNote", noteId });
+    this.store({ scope: "registry", resourceId: "registry", actor: purge.actorId, clock: purge.lamport, wallTime: metadata.createdAt, payload: purge });
+    return this.tombstones.get(noteId)!;
   }
 
   /** Another device uploads an attachment. */
@@ -123,7 +186,7 @@ class FakeServer {
 
   /** Another device writes a note, in a session of its own. */
   writeNote(noteId: string, text: string): void {
-    const actor = `other${this.log.length}`;
+    const actor = `other${this.seq}`;
     const created = new Registry(actor).local({ type: "createNote", noteId, metadata });
     this.store({ scope: "registry", resourceId: "registry", actor: created.actorId, clock: created.lamport, wallTime: metadata.createdAt, payload: created });
     const insert = new RgaDocument(actor).insert(ROOT_ID, text);
@@ -142,12 +205,36 @@ async function device(server: FakeServer) {
     locks: { request: (_name: string, work: () => Promise<void>) => work() } as unknown as LockManager,
     onRemote: () => undefined,
     onStatus: (s) => statuses.push(s),
+    restorePurged: async (asked) => {
+      if (!restoring) return false;
+      const saved = await session.restorePurged(asked);
+      const then = afterRestore;
+      afterRestore = undefined;
+      await then?.();
+      return saved;
+    },
   });
+  // Off, the tab closes between hearing of a purge and restoring.
+  let restoring = true;
+  // Runs once, after the next restores are saved and before they are pushed.
+  let afterRestore: (() => Promise<unknown>) | undefined;
   const syncNow = async () => {
     sync.request();
     await sync.idle();
   };
-  return { store, session, sync, statuses, syncNow };
+  return {
+    store,
+    session,
+    sync,
+    statuses,
+    syncNow,
+    restoring: (on: boolean) => {
+      restoring = on;
+    },
+    afterRestore: (then: () => Promise<unknown>) => {
+      afterRestore = then;
+    },
+  };
 }
 
 test("a first sync pushes the device's notes, takes in the server's and pulls what came after", async () => {
@@ -209,6 +296,7 @@ test("after the server was restored, the device sends its states back before it 
   // A restore loses everything; the device's state is the only copy left.
   server.generation = "g2";
   server.log = [];
+  server.seq = 0;
   await d.syncNow();
   assert.deepEqual(server.recovered, [
     { registry: true, notes: [] },
@@ -306,4 +394,119 @@ test("after the server was restored, the device uploads the attachments it lost"
   await d.syncNow();
   assert.deepEqual(d.sync.status(), { state: "synced", pending: 0 });
   assert.ok(server.attachments.has(hash));
+});
+
+const NOTE = "01JDE2Q7K0000000000000000A";
+
+/** Appends text to a saved note, as typing at its end does. */
+async function append(d: Awaited<ReturnType<typeof device>>, noteId: string, text: string): Promise<void> {
+  await d.session.editNote(noteId, (current) => ({ edits: [{ from: [...current].length, to: [...current].length, insert: text }], attachments: [] }));
+}
+
+test("a note purged on another device leaves this one, then its text and the attachments only it had", async () => {
+  const server = new FakeServer();
+  const d = await device(server);
+  const hash = await noteWithPhoto(d.store, NOTE);
+  await d.syncNow();
+  server.purge(NOTE);
+
+  await d.syncNow();
+  const row = await d.store.row(NOTE);
+  assert.equal(row?.purged, true);
+  assert.equal(row?.metadata, null);
+  assert.equal(row?.text, "");
+  // Its text and attachment go at the next sync, once nothing waits to be pushed for it.
+  await d.syncNow();
+  assert.equal(await d.store.crdtState(NOTE), undefined);
+  assert.equal(await d.store.attachment(hash), undefined);
+});
+
+test("edits to a note purged elsewhere bring it back into Trash, with the edits, on every device", async () => {
+  const server = new FakeServer();
+  const a = await device(server);
+  const { noteId } = await a.session.createNote(metadata, "Draft");
+  await a.syncNow();
+  server.purge(noteId);
+
+  // Edited where the purge has not arrived yet: the push asks for a
+  // restore, which the sync after it pushes, before the edit.
+  await append(a, noteId, " and more");
+  await a.syncNow();
+  assert.equal(server.text(noteId), "Draft and more");
+  assert.equal(server.registry().note(noteId)?.trashed.value, true);
+  assert.equal(await a.store.outboxCount(), 0);
+  const row = await a.store.row(noteId);
+  assert.equal(row?.trashed, true);
+  assert.equal(row?.text, "Draft and more");
+  assert.equal(row?.purged, undefined);
+
+  const b = await device(server);
+  await b.syncNow();
+  assert.equal((await b.store.row(noteId))?.text, "Draft and more");
+  assert.equal((await b.store.row(noteId))?.trashed, true);
+});
+
+test("a tab that closes between hearing of the purge and restoring restores at its next sync", async () => {
+  const server = new FakeServer();
+  const a = await device(server);
+  const { noteId } = await a.session.createNote(metadata, "Draft");
+  await a.syncNow();
+  server.purge(noteId);
+  await append(a, noteId, "!");
+  a.restoring(false);
+  await a.syncNow();
+  assert.equal(await a.store.outboxCount(), 1, "the edit waits for the restore");
+  assert.equal((await a.store.row(noteId))?.purged, true);
+
+  a.restoring(true);
+  await a.syncNow();
+  await a.syncNow();
+  assert.equal(server.text(noteId), "Draft!");
+  assert.equal(server.tombstones.size, 0);
+});
+
+test("a restore another device made first is refused, and the edits are stored as they are", async () => {
+  const server = new FakeServer();
+  const a = await device(server);
+  const { noteId } = await a.session.createNote(metadata, "Draft");
+  await a.syncNow();
+  const c = await device(server);
+  await c.syncNow();
+  server.purge(noteId);
+  await append(a, noteId, " A");
+  await append(c, noteId, " C");
+  // C restores the note while A's restore waits to be pushed.
+  a.afterRestore(() => c.syncNow());
+  await a.syncNow();
+
+  assert.equal(server.log.filter((e) => e.scope === "registry" && e.payload.type === "restoreNote").length, 1);
+  assert.ok(["Draft A C", "Draft C A"].includes(server.text(noteId)!), String(server.text(noteId)));
+  assert.equal(await a.store.outboxCount(), 0);
+});
+
+test("a restore refused because the note was purged again is made again for the new purge", async () => {
+  const server = new FakeServer();
+  const a = await device(server);
+  const { noteId } = await a.session.createNote(metadata, "Draft");
+  await a.syncNow();
+  const c = await device(server);
+  await c.syncNow();
+  const first = server.purge(noteId);
+  await append(a, noteId, " A");
+  await append(c, noteId, " C");
+  // While A's restore waits to be pushed, C restores and the note is purged again.
+  a.afterRestore(async () => {
+    await c.syncNow();
+    server.purge(noteId);
+  });
+  await a.syncNow();
+
+  assert.equal(server.tombstones.size, 0);
+  const restores = server.log.filter((e) => e.scope === "registry" && e.payload.type === "restoreNote");
+  assert.equal(restores.length, 1);
+  assert.notEqual(restores[0].payload.type === "restoreNote" && restores[0].payload.purgedAtServerSeq, first, "the restore of the first purge was taken");
+  // The second purge removed C's edits, as the person purging saw them; A's come back.
+  assert.equal(server.text(noteId), "Draft A");
+  assert.equal(server.registry().note(noteId)?.trashed.value, true);
+  assert.equal(await a.store.outboxCount(), 0);
 });

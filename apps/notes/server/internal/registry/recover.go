@@ -11,9 +11,11 @@ import (
 // the actor and Lamport value, of the write it rebuilds: a write the
 // server still has is the same operation and is stored once.
 //
-// A note restored from Trash after a purge cannot be rebuilt yet: its
-// restoreNote carries the note's text, which a registry state does not
-// hold. Purge and restore come with Trash (notes-spec §4.5, milestone 4).
+// A note restored after a purge is rebuilt as a createNote with the
+// restore's stamp: a registry state does not hold the note's text, which
+// the device's note states bring. If the server still has the purge, the
+// note stays purged there until the device's next edit to it asks for a
+// restore (notes-spec §4.5).
 func (r *Registry) MissingOperations(s State) ([]Operation, error) {
 	other, err := LoadState("", s)
 	if err != nil {

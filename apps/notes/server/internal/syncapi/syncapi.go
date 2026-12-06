@@ -59,6 +59,15 @@ type PushRequest struct {
 
 type PushResponse struct {
 	Generation string `json:"generation"`
+	// RestoreRequired names the purged notes the push had operations for.
+	// Nothing was stored for them: the device restores each into Trash
+	// with a restoreNote answering the purge (notes-spec §4.5).
+	RestoreRequired []RestoreRequired `json:"restoreRequired"`
+}
+
+type RestoreRequired struct {
+	NoteID            string `json:"noteId"`
+	PurgedAtServerSeq int64  `json:"purgedAtServerSeq"`
 }
 
 type PullResponse struct {
@@ -226,12 +235,20 @@ func (a api) push(w http.ResponseWriter, r *http.Request) {
 		}
 		ops = append(ops, store.Op{Scope: e.Scope, ResourceID: e.ResourceID, Actor: e.Actor, Clock: e.Clock, WallTime: e.WallTime, Payload: e.Payload})
 	}
-	generation, err := a.store.Push(r.Context(), subject, ops)
-	if err != nil {
+	generation, restore, err := a.store.Push(r.Context(), subject, ops)
+	switch {
+	case errors.Is(err, store.ErrInvalidOp):
+		refuse(w, http.StatusBadRequest, CodeInvalid, err.Error())
+		return
+	case err != nil:
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, PushResponse{Generation: generation})
+	resp := PushResponse{Generation: generation, RestoreRequired: make([]RestoreRequired, 0, len(restore))}
+	for _, rr := range restore {
+		resp.RestoreRequired = append(resp.RestoreRequired, RestoreRequired{NoteID: rr.NoteID, PurgedAtServerSeq: rr.PurgedAtServerSeq})
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (a api) recover(w http.ResponseWriter, r *http.Request) {
@@ -319,10 +336,13 @@ func validate(e Envelope) error {
 		if !noteIDPattern.MatchString(op.NoteID) {
 			return errors.New("noteId must be a note id")
 		}
-		// Purging, and restoring a purged note, come with Trash in
-		// milestone 4 (notes-spec §4.5).
-		if op.Type == registry.OpPurgeNote || op.Type == registry.OpRestoreNote {
-			return fmt.Errorf("%s is not supported yet", op.Type)
+		if op.Type == registry.OpRestoreNote {
+			if op.PurgedAtServerSeq < 1 {
+				return errors.New("restoreNote needs the purgedAtServerSeq it answers")
+			}
+			if _, err := rga.LoadState("", *op.State); err != nil {
+				return fmt.Errorf("restoreNote state: %w", err)
+			}
 		}
 	default:
 		return errors.New(`scope must be "note" or "registry"`)

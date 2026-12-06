@@ -21,7 +21,7 @@ func writeNote(t *testing.T, s *store.Store, subject, noteID, actor, text string
 		CreatedAt: "2026-11-25T09:14:03+01:00", TimeZone: "Europe/Brussels", Device: "phone", Source: "typed", Context: "all",
 	}))
 	inserted, _ := json.Marshal(rga.NewDocument(actor).Insert(rga.RootID(), text))
-	if _, err := s.Push(context.Background(), subject, []store.Op{
+	if _, _, err := s.Push(context.Background(), subject, []store.Op{
 		{Scope: store.ScopeRegistry, ResourceID: "registry", Actor: actor, Clock: 1, WallTime: "2026-11-25T09:14:03+01:00", Payload: created},
 		{Scope: store.ScopeNote, ResourceID: noteID, Actor: actor, Clock: 1, WallTime: "2026-11-25T09:14:03+01:00", Payload: inserted},
 	}); err != nil {

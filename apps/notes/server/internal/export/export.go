@@ -76,16 +76,26 @@ func Attachments(files []File, has func(hash string) bool) ([]Attachment, []Miss
 	return attachments, missing
 }
 
+// AttachmentHashes returns the hashes of the attachments a note's text
+// refers to, in order, with repeats.
+func AttachmentHashes(text string) []string {
+	var hashes []string
+	for _, m := range reference.FindAllStringSubmatch(text, -1) {
+		hashes = append(hashes, m[2])
+	}
+	return hashes
+}
+
 // ReferencedHashes returns the distinct hashes of the attachments exported
 // notes refer to, in order.
 func ReferencedHashes(files []File) []string {
 	var hashes []string
 	seen := map[string]bool{}
 	for _, f := range files {
-		for _, m := range reference.FindAllStringSubmatch(f.Text, -1) {
-			if !seen[m[2]] {
-				seen[m[2]] = true
-				hashes = append(hashes, m[2])
+		for _, hash := range AttachmentHashes(f.Text) {
+			if !seen[hash] {
+				seen[hash] = true
+				hashes = append(hashes, hash)
 			}
 		}
 	}

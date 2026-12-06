@@ -31,3 +31,10 @@ export function newNoteId(now: number = Date.now()): string {
   for (const b of bytes) random += CROCKFORD[b % 32];
   return time + random;
 }
+
+/** When a note id was made, in milliseconds: the time a ULID starts with. */
+export function noteIdTime(id: string): number {
+  let t = 0;
+  for (const c of id.slice(0, 10).toUpperCase()) t = t * 32 + Math.max(0, CROCKFORD.indexOf(c));
+  return t;
+}

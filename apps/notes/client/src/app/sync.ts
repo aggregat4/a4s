@@ -9,7 +9,7 @@
 
 import type { RegistryState } from "../crdt/registry.js";
 import { attachmentHashes } from "../domain/attachments.js";
-import type { AttachmentRecord, NoteRow, NoteStore, RemoteEntry, SnapshotNote, SyncCursor } from "../storage/note-store.js";
+import { entryNoteId, type AttachmentRecord, type NoteRow, type NoteStore, type RemoteEntry, type RestoreRequired, type SnapshotNote, type SyncCursor } from "../storage/note-store.js";
 
 /**
  * Where sync stands:
@@ -38,6 +38,12 @@ export type SyncOptions = {
   clientId: string;
   /** Called with the rows a pull or snapshot changed, once saved. */
   onRemote: (rows: NoteRow[]) => void;
+  /**
+   * Called after a sync whose push the server answered with purged notes
+   * to restore (notes-spec §4.5); it saves their restores, which the next
+   * sync pushes, and resolves to whether it saved any.
+   */
+  restorePurged: (asked: RestoreRequired[]) => Promise<boolean>;
   /** Called once an attachment fetched from the server is saved. */
   onAttachment?: (hash: string) => void;
   onStatus: (status: SyncStatus) => void;
@@ -80,6 +86,7 @@ class Stopped extends Error {
 }
 
 type ErrorBody = { error?: string; generation?: string };
+type PushBody = { generation: string; restoreRequired?: RestoreRequired[] };
 type PullBody = { generation: string; ops: RemoteEntry[]; latest: number; more: boolean };
 type SnapshotBody = {
   generation: string;
@@ -263,16 +270,22 @@ export class SyncEngine {
 
   private async sync(): Promise<void> {
     const account = await this.bindAccount();
-    await this.push(account);
+    const asked = await this.push(account);
     const cursor = await this.store.syncCursor();
-    if (cursor === undefined) return this.pull(await this.bootstrap());
-    try {
-      await this.pull(cursor);
-    } catch (err) {
-      if (!(err instanceof Stopped && err.state === "restored" && err.generation)) throw err;
-      await this.recover(account, err.generation);
+    if (cursor === undefined) {
       await this.pull(await this.bootstrap());
+    } else {
+      try {
+        await this.pull(cursor);
+      } catch (err) {
+        if (!(err instanceof Stopped && err.state === "restored" && err.generation)) throw err;
+        await this.recover(account, err.generation);
+        await this.pull(await this.bootstrap());
+      }
     }
+    // Restored once the pull has brought the purge: a restore comes after
+    // it. The sync after this one pushes the restores.
+    if (asked.length > 0 && (await this.options.restorePurged(asked))) this.again = true;
   }
 
   /**
@@ -360,19 +373,37 @@ export class SyncEngine {
    * attachments it refers to (notes-spec §11). The server keeps what it has
    * already.
    */
-  private async push(account: string): Promise<void> {
+  private async push(account: string): Promise<RestoreRequired[]> {
     for (;;) {
       const pending = await this.store.pendingAttachments(10);
-      for (const a of pending) await this.upload(a);
+      if (pending.length === 0) break;
+      // The server may have it already, from another device.
+      const { missing } = await this.call<{ missing: string[] }>("/attachments/missing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hashes: pending.map((a) => a.hash) }),
+      });
+      for (const a of pending) {
+        if (missing.includes(a.hash)) await this.upload(a);
+        else await this.store.markUploaded(a.hash);
+      }
       if (pending.length < 10) break;
     }
-    for (;;) {
-      const { keys, entries } = await this.store.outboxPage(PUSH_BATCH);
-      if (entries.length === 0) return;
-      await this.call("/sync/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account, ops: entries }) });
-      await this.store.removeFromOutbox(keys);
-      if (entries.length < PUSH_BATCH) return;
+    // Operations for a purged note stay until its restore is pushed; a
+    // restore the server refused is dropped (notes-spec §4.5).
+    const asked = new Map<string, RestoreRequired>();
+    for (let after: IDBValidKey | undefined; ; ) {
+      const { keys, entries } = await this.store.outboxPage(PUSH_BATCH, after);
+      if (entries.length === 0) break;
+      const body = await this.call<PushBody>("/sync/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account, ops: entries }) });
+      for (const r of body.restoreRequired ?? []) asked.set(r.noteId, r);
+      const kept = (i: number) => asked.has(entryNoteId(entries[i])) && !(entries[i].scope === "registry" && entries[i].payload.type === "restoreNote");
+      await this.store.removeFromOutbox(keys.filter((_, i) => !kept(i)));
+      if (entries.length < PUSH_BATCH) break;
+      after = keys[keys.length - 1];
     }
+    await this.store.sweepPurged();
+    return [...asked.values()];
   }
 
   /**

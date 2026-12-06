@@ -185,16 +185,22 @@ func TestAPushForAnotherAccountStoresNothing(t *testing.T) {
 
 func TestAPushWithAnInvalidOperationStoresNothing(t *testing.T) {
 	ops := newNote(t, "actorA", "Hello")
-	purge := registry.Operation{Type: registry.OpPurgeNote, ActorID: "actorA", Lamport: 2, NoteID: noteID}
+	reg := registry.New("actorA")
+	reg.Apply(registry.Operation{Type: registry.OpPurgeNote, ActorID: "actorZ", Lamport: 1, NoteID: noteID})
+	unanswered := reg.Restore(noteID, 0, registry.Metadata{CreatedAt: "2026-11-25T09:14:03+01:00"}, rga.NewDocument("actorA").ExportState())
+	brokenRestore := reg.Restore(noteID, 3, registry.Metadata{CreatedAt: "2026-11-25T09:14:03+01:00"}, rga.State{Format: 99})
 	for name, bad := range map[string]func(e *Envelope){
-		"unknown scope":      func(e *Envelope) { e.Scope = "list" },
-		"actor mismatch":     func(e *Envelope) { e.Actor = "actorB" },
-		"clock mismatch":     func(e *Envelope) { e.Clock = 7 },
-		"bad note id":        func(e *Envelope) { e.ResourceID = "note-1" },
-		"bad wall time":      func(e *Envelope) { e.WallTime = "yesterday" },
-		"bad actor":          func(e *Envelope) { e.Actor = "a b" },
-		"not an rga op":      func(e *Envelope) { e.Payload = json.RawMessage(`{"type":"insert","actorId":"actorA","lamport":1}`) },
-		"purge, milestone 4": func(e *Envelope) { *e = envelope(t, "registry", "registry", purge, "actorA", 2) },
+		"unknown scope":       func(e *Envelope) { e.Scope = "list" },
+		"actor mismatch":      func(e *Envelope) { e.Actor = "actorB" },
+		"clock mismatch":      func(e *Envelope) { e.Clock = 7 },
+		"bad note id":         func(e *Envelope) { e.ResourceID = "note-1" },
+		"bad wall time":       func(e *Envelope) { e.WallTime = "yesterday" },
+		"bad actor":           func(e *Envelope) { e.Actor = "a b" },
+		"not an rga op":       func(e *Envelope) { e.Payload = json.RawMessage(`{"type":"insert","actorId":"actorA","lamport":1}`) },
+		"restore of no purge": func(e *Envelope) { *e = envelope(t, "registry", "registry", unanswered, "actorA", unanswered.Lamport) },
+		"broken restore": func(e *Envelope) {
+			*e = envelope(t, "registry", "registry", brokenRestore, "actorA", brokenRestore.Lamport)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t)

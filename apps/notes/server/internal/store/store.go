@@ -1,6 +1,7 @@
 // Package store keeps each user's operation log in SQLite (notes-spec §5.1):
 // every operation pushed, in the order the server received it, numbered by
-// a server sequence. The log is kept in full; nothing is compacted away.
+// a server sequence. The log is kept in full; nothing is compacted away,
+// and only purging a note removes its operations (notes-spec §4.5).
 //
 // Next to the log it keeps the state of the registry and of every note,
 // with every stored operation applied (notes-spec §5.2), so a new device
@@ -106,6 +107,16 @@ CREATE TABLE attachments (
 	PRIMARY KEY (user_id, hash)
 );
 `},
+	{SequenceId: 5, Sql: `
+-- Purged notes (notes-spec §4.5), each with the server sequence of the
+-- purge that removed it. A restore answers that purge.
+CREATE TABLE tombstones (
+	user_id INTEGER NOT NULL REFERENCES users(id),
+	note_id TEXT NOT NULL,
+	purged_at_seq INTEGER NOT NULL,
+	PRIMARY KEY (user_id, note_id)
+);
+`},
 }
 
 // The actor the server loads states with. It never makes operations.
@@ -182,63 +193,43 @@ func (s *Store) Generation(ctx context.Context, subject string) (string, error) 
 
 // Push stores operations for a user in one transaction. An operation that
 // is stored already, by its (actor, clock, scope, resourceId), is skipped,
-// so pushing again is harmless. It returns the user's generation.
-func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, error) {
+// so pushing again is harmless. It returns the user's generation, and the
+// purged notes the push had operations for, which stored nothing for them
+// and need a restore (notes-spec §4.5).
+func (s *Store) Push(ctx context.Context, subject string, ops []Op) (string, []RestoreRequired, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	userID, generation, err := s.user(ctx, tx, subject)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	if err := storeOps(ctx, tx, userID, ops, s.now()); err != nil {
-		return "", err
+	restore, err := storeOps(ctx, tx, userID, ops, s.now())
+	if err != nil {
+		return "", nil, err
 	}
-	return generation, tx.Commit()
+	return generation, restore, tx.Commit()
 }
 
-// storeOps stores operations received at now that are not stored yet, and
-// applies them to the states.
-func storeOps(ctx context.Context, tx *sql.Tx, userID int64, ops []Op, now time.Time) error {
-	receivedAt := timestamp(now)
-	// The operations stored now, by what they change, in order.
-	var registryOps []Op
-	noteOps := map[string][]Op{}
-	var noteOrder []string
+// storeOps stores operations received at now that are not stored yet, in
+// order, and applies them to the states. It returns the purged notes it
+// stored nothing for.
+func storeOps(ctx context.Context, tx *sql.Tx, userID int64, ops []Op, now time.Time) ([]RestoreRequired, error) {
+	b := newBatch(ctx, tx, userID, now)
 	for _, op := range ops {
-		res, err := tx.ExecContext(ctx, `
-			INSERT INTO ops (user_id, scope, resource_id, actor, clock, wall_time, payload, received_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (user_id, actor, clock, scope, resource_id) DO NOTHING`,
-			userID, op.Scope, op.ResourceID, op.Actor, op.Clock, op.WallTime, string(op.Payload), receivedAt)
-		if err != nil {
-			return fmt.Errorf("store op: %w", err)
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			continue // stored before
-		}
-		if op.Scope == ScopeRegistry {
-			registryOps = append(registryOps, op)
-		} else {
-			if _, ok := noteOps[op.ResourceID]; !ok {
-				noteOrder = append(noteOrder, op.ResourceID)
-			}
-			noteOps[op.ResourceID] = append(noteOps[op.ResourceID], op)
+		if err := b.add(op); err != nil {
+			return nil, err
 		}
 	}
-	if len(registryOps) > 0 {
-		if err := applyToRegistry(ctx, tx, userID, registryOps); err != nil {
-			return err
-		}
+	if err := b.flush(); err != nil {
+		return nil, err
 	}
-	for _, noteID := range noteOrder {
-		if err := applyToNote(ctx, tx, userID, noteID, noteOps[noteID], now); err != nil {
-			return err
-		}
+	if err := b.collectAttachments(); err != nil {
+		return nil, err
 	}
-	return nil
+	return b.restoreRequired, nil
 }
 
 // loadRegistry returns the user's registry, empty when there is none yet.
@@ -259,6 +250,19 @@ func loadRegistry(ctx context.Context, tx *sql.Tx, userID int64) (*registry.Regi
 		return nil, fmt.Errorf("read registry: %w", err)
 	}
 	return r, nil
+}
+
+func saveRegistry(ctx context.Context, tx *sql.Tx, userID int64, r *registry.Registry) error {
+	state, err := json.Marshal(r.ExportState())
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO registry_states (user_id, state) VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET state = excluded.state`, userID, string(state)); err != nil {
+		return fmt.Errorf("save registry: %w", err)
+	}
+	return nil
 }
 
 // loadNote returns a note's text and modified time; an empty document and
@@ -282,6 +286,31 @@ func loadNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string) (*rg
 	return doc, modifiedAt, nil
 }
 
+func saveNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, doc *rga.Document, modifiedAt string) error {
+	state, err := json.Marshal(doc.ExportState())
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO note_states (user_id, note_id, state, modified_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, note_id) DO UPDATE SET state = excluded.state, modified_at = excluded.modified_at`, userID, noteID, string(state), modifiedAt); err != nil {
+		return fmt.Errorf("save note %s: %w", noteID, err)
+	}
+	return nil
+}
+
+// madeAt is when an operation counts as made: its wall time, but no later
+// than receivedAt (notes-spec §4.6), as a stored time.
+func madeAt(wallTime string, receivedAt time.Time) string {
+	t, err := time.Parse(time.RFC3339, wallTime)
+	if err != nil || t.After(receivedAt) {
+		t = receivedAt
+	}
+	return timestamp(t)
+}
+
+// applyToRegistry applies registry operations other than purges and
+// restores, which a batch applies itself.
 func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) error {
 	r, err := loadRegistry(ctx, tx, userID)
 	if err != nil {
@@ -294,16 +323,7 @@ func applyToRegistry(ctx context.Context, tx *sql.Tx, userID int64, ops []Op) er
 		}
 		r.Apply(payload)
 	}
-	state, err := json.Marshal(r.ExportState())
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO registry_states (user_id, state) VALUES (?, ?)
-		ON CONFLICT (user_id) DO UPDATE SET state = excluded.state`, userID, string(state)); err != nil {
-		return fmt.Errorf("save registry: %w", err)
-	}
-	return nil
+	return saveRegistry(ctx, tx, userID, r)
 }
 
 // applyToNote applies operations received at receivedAt to a note's state
@@ -320,25 +340,12 @@ func applyToNote(ctx context.Context, tx *sql.Tx, userID int64, noteID string, o
 			return fmt.Errorf("note op: %w", err)
 		}
 		doc.ApplyRemote(payload)
-		wallTime, err := time.Parse(time.RFC3339, op.WallTime)
-		if err != nil || wallTime.After(receivedAt) {
-			wallTime = receivedAt
-		}
 		// Stored times have a fixed width, so they compare as text.
-		if t := timestamp(wallTime); t > modifiedAt {
+		if t := madeAt(op.WallTime, receivedAt); t > modifiedAt {
 			modifiedAt = t
 		}
 	}
-	state, err := json.Marshal(doc.ExportState())
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO note_states (user_id, note_id, state, modified_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT (user_id, note_id) DO UPDATE SET state = excluded.state, modified_at = excluded.modified_at`, userID, noteID, string(state), modifiedAt); err != nil {
-		return fmt.Errorf("save note %s: %w", noteID, err)
-	}
-	return nil
+	return saveNote(ctx, tx, userID, noteID, doc, modifiedAt)
 }
 
 // NoteState is the saved state of one note (rga-spec §4).

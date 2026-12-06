@@ -865,13 +865,14 @@
     align-items: center;
     gap: var(--space-sm);
 
-    /* Moving to Trash is apart from adding to the note. */
+    /* Removing the note is apart from adding to it. */
     .trash-ask,
-    .trash-confirm {
+    .purge-ask,
+    .confirm-remove {
         margin-left: auto;
     }
 
-    .trash-confirm {
+    .confirm-remove {
         display: flex;
         flex-wrap: wrap;
         align-items: center;

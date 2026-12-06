@@ -68,8 +68,8 @@ export class NotePaneElement extends HTMLElement {
   private newPreview: Metadata | null = null;
   /** A note asked for that this device does not have (notes-spec §9). */
   private missing: string | null = null;
-  /** Whether Move to Trash is asking for confirmation. */
-  private confirmingTrash = false;
+  /** Which of Move to Trash and Remove from all devices is asking for confirmation. */
+  private confirming: "trash" | "purge" | null = null;
 
   /** Called once, after the element is in the page. */
   setup(session: Session, model: NotesModel, statusArea: HTMLElement, files: AttachmentFiles): void {
@@ -79,7 +79,9 @@ export class NotePaneElement extends HTMLElement {
     this.files = files;
     this.classList.add("note-pane");
     const unsubscribeModel = model.subscribe((ids) => {
-      if (this.note && ids.includes(this.note.noteId)) this.renderView();
+      if (!this.note || !ids.includes(this.note.noteId)) return;
+      if (this.model.row(this.note.noteId)?.purged) void this.removed();
+      else this.renderView();
     });
     const unsubscribeFiles = files.onArrive(() => this.editor?.refreshAttachments());
     this.unsubscribe = () => {
@@ -135,7 +137,8 @@ export class NotePaneElement extends HTMLElement {
     }
     // A note this device does not have yet: opening it would start an
     // empty one under its id. It opens once a sync brings it.
-    const missing = noteId !== null && this.model.row(noteId) === undefined ? noteId : null;
+    const row = noteId !== null ? this.model.row(noteId) : undefined;
+    const missing = noteId !== null && (row === undefined || row.purged === true) ? noteId : null;
     if (missing !== null && missing === this.missing) return;
     const request = ++this.opening;
     // Opening reads the stored note, so it waits for the previous note's
@@ -224,6 +227,19 @@ export class NotePaneElement extends HTMLElement {
     if (note === this.note) this.editor?.setText(note.text());
   }
 
+  /**
+   * The open note was removed from all devices, by another tab or device:
+   * it closes, saving its last edits, which bring it back into Trash
+   * (notes-spec §4.5).
+   */
+  private async removed(): Promise<void> {
+    const noteId = this.noteId;
+    ++this.opening;
+    await this.close();
+    this.missing = noteId;
+    this.renderView();
+  }
+
   /** Closes the note shown; resolves once its edits are saved. */
   private async close(): Promise<void> {
     clearTimeout(this.retry);
@@ -233,7 +249,7 @@ export class NotePaneElement extends HTMLElement {
     this.note = null;
     this.link = null;
     this.attachError = null;
-    this.confirmingTrash = false;
+    this.confirming = null;
     this.newPreview = null;
     if (note) await note.flush().catch(() => undefined);
   }
@@ -277,17 +293,47 @@ export class NotePaneElement extends HTMLElement {
   private async setTrashed(trashed: boolean): Promise<void> {
     const note = this.note;
     if (!note) return;
-    this.confirmingTrash = false;
+    this.confirming = null;
     await this.flush();
     await this.session.changeRegistry([{ type: "setTrashed", noteId: note.noteId, trashed }]);
     this.renderView();
   }
 
-  private askTrash(asking: boolean): void {
-    this.confirmingTrash = asking;
+  /** Removes the open note, which is in Trash, from all devices (notes-spec §4.5), and closes it. */
+  private async purge(): Promise<void> {
+    const note = this.note;
+    if (!note) return;
+    ++this.opening;
+    await this.close();
+    await this.session.changeRegistry([{ type: "purgeNote", noteId: note.noteId }]);
     this.renderView();
-    if (asking) this.querySelector<HTMLButtonElement>(".trash-yes")?.focus();
-    else this.querySelector<HTMLButtonElement>(".trash-ask")?.focus();
+    this.dispatchEvent(new CustomEvent("note-removed", { bubbles: true }));
+  }
+
+  /** Asks to confirm Move to Trash or Remove from all devices in place, or stops asking. */
+  private ask(which: "trash" | "purge" | null): void {
+    const asked = this.confirming;
+    this.confirming = which;
+    this.renderView();
+    if (which !== null) this.querySelector<HTMLButtonElement>(".confirm-yes")?.focus();
+    else this.querySelector<HTMLButtonElement>(asked === "purge" ? ".purge-ask" : ".trash-ask")?.focus();
+  }
+
+  /** Move to Trash, or for a note in Trash, Remove from all devices: each asks first, in place. */
+  private trashAction(trashed: boolean) {
+    const which = trashed ? "purge" : "trash";
+    if (this.confirming === which) {
+      return html`<span class="confirm-remove">
+        <span>${trashed ? "Remove this note from all devices? A device with unsynced edits to it can bring it back into Trash." : "Move this note to Trash?"}</span>
+        <button type="button" class="danger confirm-yes" @click=${() => void (trashed ? this.purge() : this.setTrashed(true))}>
+          ${trashed ? "Remove from all devices" : "Move to Trash"}
+        </button>
+        <button type="button" @click=${() => this.ask(null)}>Cancel</button>
+      </span>`;
+    }
+    return trashed
+      ? html`<button type="button" class="purge-ask" @click=${() => this.ask("purge")}>Remove from all devices…</button>`
+      : html`<button type="button" class="trash-ask" @click=${() => this.ask("trash")}>Move to Trash…</button>`;
   }
 
   private openTag(tag: string): void {
@@ -308,7 +354,9 @@ export class NotePaneElement extends HTMLElement {
       html`
         <div class="empty-note" ?hidden=${this.note !== null}>
           ${this.missing !== null
-            ? html`<p>This note is not on this device. It opens here once it arrives with a sync.</p>`
+            ? this.model.row(this.missing)?.purged
+              ? html`<p>This note was removed from all devices.</p>`
+              : html`<p>This note is not on this device. It opens here once it arrives with a sync.</p>`
             : html`<p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>`}
         </div>
         <article class="note" ?hidden=${this.note === null} aria-label="Note">
@@ -328,15 +376,7 @@ export class NotePaneElement extends HTMLElement {
             <div class="note-actions">
               <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
               <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
-              ${meta && !row!.trashed
-                ? this.confirmingTrash
-                  ? html`<span class="trash-confirm">
-                      <span>Move this note to Trash?</span>
-                      <button type="button" class="danger trash-yes" @click=${() => void this.setTrashed(true)}>Move to Trash</button>
-                      <button type="button" @click=${() => this.askTrash(false)}>Cancel</button>
-                    </span>`
-                  : html`<button type="button" class="trash-ask" @click=${() => this.askTrash(true)}>Move to Trash…</button>`
-                : nothing}
+              ${meta ? this.trashAction(row!.trashed) : nothing}
             </div>
             <ul class="note-tags" aria-label="Tags">
               ${(row?.tags ?? []).map(

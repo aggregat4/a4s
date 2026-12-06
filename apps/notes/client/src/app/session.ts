@@ -9,7 +9,7 @@ import type { LocalRegistryOperation, Metadata } from "../crdt/registry.js";
 import { newActorId, newNoteId } from "../shared/ids.js";
 import { localTimestamp } from "../shared/time.js";
 import type { TextEdit } from "../domain/tag-edits.js";
-import type { NoteRow, NoteStore } from "../storage/note-store.js";
+import type { NoteRow, NoteStore, RestoreRequired } from "../storage/note-store.js";
 
 /** How long typing may go unsaved before a save starts (notes-spec §5.3). */
 const SAVE_DELAY_MS = 300;
@@ -125,6 +125,13 @@ export class Session {
     this.rememberSequence(noteId, doc.nextSequenceNumber());
     const { rows } = await this.store.saveLocal({ actorId: this.actorId, notes: [{ noteId, ops }], attachments, wallTime: this.wallTime() });
     this.onSaved(rows);
+  }
+
+  /** Restores purged notes this device has edits to, into Trash (notes-spec §4.5). */
+  async restorePurged(asked: RestoreRequired[]): Promise<boolean> {
+    const rows = await this.store.restorePurged(this.actorId, asked, this.wallTime());
+    if (rows.length > 0) this.onSaved(rows);
+    return rows.length > 0;
   }
 
   /** Saves registry changes, such as moving a note to Trash. */

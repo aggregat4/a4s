@@ -38,6 +38,7 @@ async function start(): Promise<void> {
       channel.announce(rows.map((r) => r.noteId));
     },
     onStatus: (status) => app.syncStatus(status),
+    restorePurged: (asked) => session.restorePurged(asked),
     onAttachment: (hash) => files.arrived(hash),
   });
   const files = new AttachmentFiles(store, (hash) => sync.fetchAttachment(hash));

@@ -94,7 +94,9 @@ func (s *Store) Recover(ctx context.Context, subject, generation string, reg *re
 			ops = append(ops, Op{Scope: ScopeNote, ResourceID: n.NoteID, Actor: op.ActorID, Clock: op.Lamport, WallTime: wallTime, Payload: payload})
 		}
 	}
-	if err := storeOps(ctx, tx, userID, ops, now); err != nil {
+	// A note this device edited after it was purged is not stored; it
+	// comes back with the device's next push, which asks for a restore.
+	if _, err := storeOps(ctx, tx, userID, ops, now); err != nil {
 		return "", err
 	}
 	return current, tx.Commit()
@@ -121,13 +123,13 @@ func (s *Store) RestoreTo(ctx context.Context, subject string, keep int64) error
 	if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE user_id = ? AND after_seq > ?`, userID, keep); err != nil {
 		return fmt.Errorf("restore: %w", err)
 	}
-	for _, table := range []string{"registry_states", "note_states", "clients"} {
+	for _, table := range []string{"registry_states", "note_states", "clients", "tombstones"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = ?`, userID); err != nil {
 			return fmt.Errorf("restore: %w", err)
 		}
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT scope, resource_id, actor, clock, wall_time, payload, received_at
+		SELECT server_seq, scope, resource_id, actor, clock, wall_time, payload, received_at
 		FROM ops WHERE user_id = ? ORDER BY server_seq`, userID)
 	if err != nil {
 		return err
@@ -140,7 +142,7 @@ func (s *Store) RestoreTo(ctx context.Context, subject string, keep int64) error
 	for rows.Next() {
 		var k kept
 		var payload, receivedAt string
-		if err := rows.Scan(&k.op.Scope, &k.op.ResourceID, &k.op.Actor, &k.op.Clock, &k.op.WallTime, &payload, &receivedAt); err != nil {
+		if err := rows.Scan(&k.op.ServerSeq, &k.op.Scope, &k.op.ResourceID, &k.op.Actor, &k.op.Clock, &k.op.WallTime, &payload, &receivedAt); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -154,13 +156,11 @@ func (s *Store) RestoreTo(ctx context.Context, subject string, keep int64) error
 	if err := rows.Close(); err != nil {
 		return err
 	}
+	// The kept log is applied again as it was received, purges and
+	// restores included.
 	for _, k := range log {
-		if k.op.Scope == ScopeRegistry {
-			err = applyToRegistry(ctx, tx, userID, []Op{k.op})
-		} else {
-			err = applyToNote(ctx, tx, userID, k.op.ResourceID, []Op{k.op}, k.receivedAt)
-		}
-		if err != nil {
+		b := newBatch(ctx, tx, userID, k.receivedAt)
+		if err := b.replay(k.op); err != nil {
 			return err
 		}
 	}
