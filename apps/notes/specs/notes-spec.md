@@ -880,6 +880,11 @@ production code.
   tags in Inbox triage are white with a dashed border.
 - Inbox triage puts its controls on the first row so they never move; the
   suggestions wrap below them.
+- Text is set in the device's own interface font (SF on Apple devices,
+  Segoe UI on Windows, Roboto on Android, the desktop's font on Linux),
+  through a system font stack: nothing to download, and it works offline.
+  No condensed font: none is installed everywhere, so a sidebar tag that
+  does not fit ends in an ellipsis and shows its full name on hover.
 - The values Notes and Tasklists share move into `web/styles` when Notes is
   built, with Tasklists switching to them in the same change. This is the
   first step of the shared a4s look described in `ROADMAP.md`.
@@ -893,12 +898,6 @@ production code.
   Light, Dark), kept per device in `localStorage`, applied before the app
   shows and followed by the device's other tabs; the browser bar's
   `theme-color` follows it too. Tasklists follows the system only.
-
-### Future experiments
-
-- **Condensed font for the tag tree.** Inter renders wide, so deep tag paths
-  make the sidebar wide. Try a condensed variant for the sidebar (or the
-  whole UI) and compare widths with the real tag tree.
 
 ## 10. Import and export *(Decided)*
 
@@ -1220,8 +1219,7 @@ For each front-matter key the user picks what happens:
    date correction, Trash and purge, renaming tags.
 5. **Polish:** sharing into Notes (web share target and the iOS Shortcut,
    §8), previews of audio, video, SVG and text attachments (§11), manifest
-   shortcuts, shortcuts dialog, dark mode, and a condensed font
-   experiment.
+   shortcuts, shortcuts dialog, the system font and dark mode.
 
 ## 16. Open questions
 

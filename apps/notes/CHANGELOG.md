@@ -61,6 +61,7 @@ Release notes for a tag are taken from the matching version section, so the
   The installed app has a New note shortcut, which opens it at a new note.
 - Notes is dark when the system is set to dark mode. Appearance in
   Settings can keep a device light or dark instead, in all its tabs.
+- Text is set in the device's own interface font.
 - Long tags stay on one line in the tag tree, on notes and in the list,
   cut short with an ellipsis, and show their whole name on hover.
 - Move to Trash, below a note, asks first, in place. A note in Trash is

@@ -2,7 +2,8 @@
    and feel"). Applications add their own values in their own :root block. */
 :root {
     /* Type */
-    --font-family-base: "Inter", sans-serif;
+    --font-family-base:
+        system-ui, -apple-system, "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", sans-serif;
     --font-size-xs: 10px;
     --font-size-sm: 13px;
     --font-size-md: 14px;

@@ -14,6 +14,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 - Tasklists is dark when the system is set to dark mode.
 
+### Changed
+
+- Text is set in the device's own interface font (SF on Apple devices,
+  Segoe UI on Windows, Roboto on Android) instead of Inter, which was only
+  used where it happened to be installed.
+
 ### Fixed
 
 - The last letter of the Tasklists wordmark is no longer cut off at some
