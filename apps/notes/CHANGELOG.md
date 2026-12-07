@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.0.0] - 2026-12-07
+
 ### Added
 
 - Notes, a notes app that keeps its notes on the device. New note (`n`, or the
