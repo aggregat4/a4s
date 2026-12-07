@@ -30,5 +30,6 @@ Approach:
   first, since its sign-in page sits between the other applications.
 - **No wholesale design-system migration** and no shared component library
   before there are two users of a component.
-- **Open decisions for the shared values:** dark mode, and whether a
-  condensed font suits dense views such as the Notes tag tree.
+- **Decided for the shared values:** each color is a `light-dark()` pair,
+  so the applications follow the system's dark mode, and text is set in a
+  system font stack, with no condensed font (notes-spec §9).
