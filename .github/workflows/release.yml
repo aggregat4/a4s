@@ -10,6 +10,7 @@ on:
       - 'comments/v*'
       - 'idp/v*'
       - 'tasklists/v*'
+      - 'notes/v*'
 
 permissions:
   contents: write
@@ -53,6 +54,10 @@ jobs:
             tasklists)
               app=tasklists
               archive_prefix=tasklists
+              ;;
+            notes)
+              app=notes
+              archive_prefix=notes
               ;;
             *)
               echo "unsupported release tag: ${TAG}" >&2
