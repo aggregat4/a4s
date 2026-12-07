@@ -11,6 +11,8 @@
     --list-width: 400px;
     --note-width: 760px;
     --note-padding-inline: var(--space-xl);
+    --column-head-height: 56px;
+    --shadow-scroll-edge: 0 1px 3px color-mix(in srgb, var(--color-shadow) 14%, transparent);
 
     /* Room in the note's margin for heading and list markers (notes-spec
        §7): as wide as "##### " at the body's size. */
@@ -126,52 +128,39 @@
     flex-direction: column;
 }
 
-.topbar {
+/* ---------- Column heads ---------- */
+
+/* Each column starts with its own controls (notes-spec §9): the wordmark
+   and New note, search, the open note's status. The heads are as tall, so
+   their controls line up across the window. */
+.column-head {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
-    border-bottom: 1px solid var(--color-border);
+    box-sizing: border-box;
+    min-height: var(--column-head-height);
+}
 
-    /* The head of the sidebar's column: as wide, the same color, and as
-       padded, so the search field starts over the list. It covers the top
-       bar's border, so the column runs on unbroken. */
+.side-head {
+    justify-content: space-between;
+    margin: calc(-1 * var(--space-lg)) 0 var(--space-sm);
+
     .wordmark {
-        flex: none;
-        align-self: stretch;
-        display: flex;
-        align-items: center;
-        box-sizing: border-box;
-        width: var(--sidebar-width);
-        margin: calc(-1 * var(--space-sm)) 0 calc(-1 * var(--space-sm) - 1px) calc(-1 * var(--space-md));
-        padding: 0 var(--space-lg);
-        background-color: var(--color-sidebar);
-        border-right: 1px solid var(--color-border);
+        margin: 0;
     }
+}
 
-    /* A banner below the top bar has the bar's border as its top edge. */
-    &:has(~ :where(.sync-status:not(:empty), .home-screen-hint)) .wordmark {
-        margin-bottom: calc(-1 * var(--space-sm));
-    }
-
-    .search {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        align-items: center;
-        gap: var(--space-xs);
-        max-width: var(--note-width);
-        margin: 0 auto;
-
-        .wordmark + & {
-            margin-left: var(--space-sm);
-        }
-    }
+/* Search heads the list it filters. A tag it is limited to goes on a line
+   of its own below, so the field keeps the column's width. */
+.search {
+    flex-wrap: wrap;
+    row-gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
 
     /* The tag a search is limited to (notes-spec §6), removed to search all notes. */
     .scope-chip {
-        flex: none;
-        max-width: 40%;
+        order: 1;
+        max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -183,17 +172,41 @@
     }
 
     .search-field {
-        flex: 1;
+        flex: 1 0 100%;
         min-width: 0;
-        width: 100%;
         font-size: var(--font-size-base);
         padding: var(--space-sm) var(--space-md);
     }
 }
 
-/* The open note's save status and link control (note pane). The status keeps
-   its width, so the search field does not move as it changes. */
-.note-status {
+/* The way back to the list, where the note has the window. It stays while
+   the note scrolls. Beside the list, the note starts with its text. */
+.note-head {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0 var(--space-md);
+    background-color: var(--color-surface);
+}
+
+/* Controls kept in place while their column scrolls show an edge once
+   something has scrolled under them, and lie flat before. The shadow is
+   cut off above, where nothing is under it. */
+.list-pane[data-scrolled] > :has(+ .list-scroll),
+.note-section[data-scrolled] > .note-head {
+    box-shadow: var(--shadow-scroll-edge);
+    clip-path: inset(0 0 -8px);
+}
+
+/* Above the list's sticky day heads. */
+.list-pane > :has(+ .list-scroll) {
+    position: relative;
+    z-index: 2;
+}
+
+/* The open note's save status and link control, in its footer. */
+.note-state {
     display: flex;
     align-items: center;
     gap: var(--space-md);
@@ -251,6 +264,15 @@
     min-height: 0;
 }
 
+/* Each scrolling column holds what is positioned in it, such as text for
+   screen readers only, so nothing below its fold reaches past the window
+   and lets the page itself scroll. */
+.sidebar,
+.list-scroll,
+.note-section {
+    position: relative;
+}
+
 /* Says where sync stands; empty, and hidden, while it is fine. */
 .sync-status {
     padding: var(--space-xs) var(--space-md);
@@ -291,6 +313,12 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
+
+    .sidebar-nav {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
 
     .collections {
         display: grid;
@@ -498,7 +526,7 @@
 
 /* A list's heading: for a tag, the tags above it, then its own name, which wraps. */
 .list-head {
-    padding: var(--space-md) var(--space-md) 0;
+    padding: 0 var(--space-md);
 
     h2 {
         font-size: var(--font-size-lg);
@@ -703,7 +731,10 @@
 
 /* ---------- Note ---------- */
 
+/* The note's head, then the note, which fills the rest of the column. */
 .note-section {
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
     background-color: var(--color-surface);
 }
@@ -719,9 +750,9 @@
 /* The note fills its pane, so a short note's footer sits at the bottom and
    the space above it is the editor's, to click into. */
 .note-pane {
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
-    min-height: 100%;
 }
 
 .note {
@@ -733,12 +764,6 @@
     max-width: calc(var(--note-width) + 2 * var(--note-padding-inline));
     margin: 0 auto;
     padding: var(--space-md) var(--note-padding-inline) var(--space-xl);
-}
-
-/* Only for the way back to the list, when the note has the window. */
-.note-bar {
-    display: none;
-    margin-bottom: var(--space-sm);
 }
 
 .large-note {
@@ -985,9 +1010,7 @@
     gap: var(--space-sm);
 
     /* Removing the note is apart from adding to it. */
-    .trash-ask,
-    .purge-ask,
-    .confirm-remove {
+    .note-state {
         margin-left: auto;
     }
 
@@ -1546,7 +1569,7 @@
         display: none;
     }
 
-    .note-bar {
+    .note-head {
         display: flex;
     }
 }
@@ -1557,8 +1580,7 @@
     }
 
     .sidebar,
-    .topbar .wordmark,
-    .topbar .new-note,
+    .side-head,
     .shortcuts-button,
     kbd {
         display: none;

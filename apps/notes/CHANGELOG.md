@@ -10,6 +10,17 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- There is no top bar. The sidebar is headed by the wordmark and New note,
+  and search heads the list it filters. The open note starts at the top
+  with its text; its save status is in its footer, with Attach and Move to
+  Trash. Fewer lines frame the page, and none shows under the wordmark with
+  display scaling. Where a note has the window, `/` goes back to the list
+  to search.
+- Search, and the way back from a note on narrow screens, show a shadow
+  once something scrolls under them.
+
 ## [v1.0.0] - 2026-12-07
 
 ### Added

@@ -638,7 +638,7 @@ after the backup comes back on devices that still have it, as in §4.5.
   excluded unless `is:trashed` is given or Trash is open.
 - **Scope:** searching from the Inbox or All notes covers all notes; inside a
   tag it is limited to that tag, and in Trash to Trash. The active scope is shown as a removable
-  chip in the search box ("in #sysadmin ×"), and "Search all notes" is
+  chip under the search box ("in #sysadmin ×"), and "Search all notes" is
   offered when nothing matches.
 - Highlighted matches in titles, snippets and the open note.
 - **Performance target:** results update within one frame (≤16 ms) per
@@ -763,27 +763,37 @@ screenshots in [`../prototype/screenshots/`](../prototype/screenshots/)
 (desktop, narrow desktop and phone). The prototype is a design reference, not
 production code.
 
-- **Top bar:** the wordmark, search box (`/`) with the scope chip (§6), the
-  open note's save status and, when the cursor is in a link, Open link, New
-  note button (`n`), sync status (§5.6). The save status and Open link sit
-  here rather than above the note, so the note's text starts at the top
-  of its pane and nothing above it comes and goes. The save status is a
-  check mark, faint while edits wait and full once they are saved, so typing
-  does not make words flicker; its words are there for screen readers and as
-  its tooltip. A failed save is said in words. Search sits in the top bar rather than in the
-  sidebar as in Tasklists, because it is the main way to find notes.
-- **Sidebar:** under the wordmark, which heads its column in the top bar:
-  Inbox (with count), All notes, tag tree with counts, Trash, and Settings
-  at the bottom. The Obsidian import and the export (§10) are rarely used,
-  so they are in Settings.
+- **Columns:** there is no top bar. The sidebar is headed by the wordmark
+  and New note (`n`), the list by the search box (`/`), in head rows as
+  tall as each other, so they line up. Search heads the list because it
+  filters the list; it is the main way to find notes. The scope chip (§6)
+  goes on a line of its own under the search box, so the box keeps the
+  column's width. The open note starts with its text: the note is the most
+  important thing on the page, and its actions are seldom used, so they are
+  in its footer. Notices (sync status, §5.6, and the Home Screen hint,
+  §5.7) run across the top of the window, above the columns. The only
+  lines are the columns' edges.
+- **Kept in place:** the list's search, heading and order stay while the
+  list scrolls, as does the note's "← Notes" in narrow layouts. They lie
+  flat while the column is at its top, and show a shadow at their lower
+  edge once something has scrolled under them.
+- **Save status:** a check mark, faint while edits wait and full once they
+  are saved, so typing does not make words flicker; its words are there for
+  screen readers and as its tooltip. A failed save is said in words. It is
+  in the note's footer with the note's actions, with Open link when the
+  cursor is in a link, so nothing above the text comes and goes.
+- **Sidebar:** under its head: Inbox (with count), All notes, tag tree with
+  counts, Trash, and Settings at the bottom. The Obsidian import and the
+  export (§10) are rarely used, so they are in Settings.
 - **List:** with an empty search, notes grouped by month and day of their
   note date, newest or oldest first, or by "Recently edited"; with a search,
   ranked by relevance (the order can be switched). Days are grouped in the
   time zone the note was captured in.
 - **Note pane:** the editor fills the top of the pane; its first line is the
-  title. There is no Edit button. Below the text, a footer holds the tags as
-  removable chips with an add field, the capture metadata, the note date
-  (editable, §4.4), and **Move to Trash…**, which asks for confirmation inline
+  title. There is no Edit button. Below the text, a footer holds a row with
+  Attach (§11), the save status and **Move to Trash…**, then the tags as
+  removable chips with an add field, the capture metadata and the note date
+  (editable, §4.4). Move to Trash asks for confirmation inline
   before acting. The note stays open; a note in Trash says so above its text,
   with a Restore button, and can still be edited. For a note in Trash the
   footer offers **Remove from all devices…** in place of Move to Trash,
@@ -812,13 +822,14 @@ production code.
   quarter of the best are left out, as common words alone bring them in. At
   most five are shown, best first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
-  show one pane at a time; an open note has a "← Notes" control above it.
+  show one pane at a time; an open note is headed by a "← Notes" control. Search heads the list, so it is not shown with the note; `/` goes
+  back to the list and focuses it, as a step Back undoes.
   Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the note's "← Notes" control goes back
   to the whole Inbox.
 - **Phone:** a bottom bar with Notes, Tags, Inbox (with count) and New note,
   a solid button like the one on wider screens, which opens a new note in
-  the note view. Tags shows the sidebar on its
+  the note view; the sidebar's head is hidden. Tags shows the sidebar on its
   own: the collections, the tag tree and Settings. Keyboard hints are hidden.
 - **Tag tree:** in the sidebar under the collections, sorted by name, each
   tag with its count (§4.2). A tag with tags below it has a toggle that
@@ -1223,4 +1234,8 @@ For each front-matter key the user picks what happens:
 
 ## 16. Open questions
 
-None at the moment.
+- **Actions at the cursor.** Attach inserts at the cursor, and Open link acts
+  on the link the cursor is in, but both are in the note's footer, away from
+  where they act. A control near the cursor, shown for what is there (a
+  context toolbar, for example), may suit them better. This needs a design
+  that keeps the page calm and works with touch.

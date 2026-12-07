@@ -56,10 +56,11 @@ export type AppSetup = {
 };
 
 /**
- * The Notes app (notes-spec §9): a top bar with the wordmark, search, the
- * open note's save status and New note, a sidebar with Inbox, All notes and
- * the tag tree, the list of notes, and the open note. Narrow windows show
- * the list or the note, one at a time; phones show the sidebar as Tags.
+ * The Notes app (notes-spec §9): three columns. The sidebar, under the
+ * wordmark and New note, has Inbox, All notes and the tag tree; the list of
+ * notes is headed by search; the open note starts with its text. Narrow
+ * windows show the list or the note, one at a time, the note headed by the
+ * way back; phones show the sidebar as Tags.
  */
 export class NotesAppElement extends HTMLElement {
   private app!: AppSetup;
@@ -103,7 +104,9 @@ export class NotesAppElement extends HTMLElement {
     this.write("replace");
     this.renderView();
     // The pane and the import dialog are in the page now.
-    this.pane.setup(this.app.session, this.app.model, this.querySelector<HTMLElement>(".note-status")!, this.app.files);
+    this.pane.setup(this.app.session, this.app.model, this.app.files);
+    this.markScrolled(".list-pane", ".list-scroll");
+    this.markScrolled(".note-section", ".note-section");
     this.importDialog.setup({
       session: this.app.session,
       model: this.app.model,
@@ -116,7 +119,6 @@ export class NotesAppElement extends HTMLElement {
     if (startNew) this.newNote("replace");
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
-    this.addEventListener("back", () => this.backToList());
     this.addEventListener("note-removed", () => this.noteRemoved());
     this.addEventListener("triaged", (e) => this.triaged((e as CustomEvent<{ skipped: boolean }>).detail.skipped));
     window.addEventListener("popstate", () => {
@@ -308,6 +310,19 @@ export class NotesAppElement extends HTMLElement {
     return tag !== null ? `#${tag}` : this.scope === "trash" ? "Trash" : null;
   }
 
+  /**
+   * Search heads the list (notes-spec §9): where a narrow window shows the
+   * note or the tags, the list comes back first, as a step Back undoes.
+   */
+  private focusSearch(): void {
+    if (this.view !== "list") {
+      this.view = "list";
+      this.navigate();
+    }
+    this.searchField.focus();
+    this.searchField.select();
+  }
+
   /** Searches all notes rather than the open tag or Trash. */
   private searchEverywhere(): void {
     this.scope = "all";
@@ -442,6 +457,16 @@ export class NotesAppElement extends HTMLElement {
   }
 
   /** The way back from a note on narrow layouts: a step back, if there is one. */
+  /**
+   * Marks a column while it is scrolled, so the controls it keeps in place
+   * show an edge over what scrolls under them.
+   */
+  private markScrolled(column: string, scroller: string): void {
+    const element = this.querySelector<HTMLElement>(column)!;
+    const scrolling = element.matches(scroller) ? element : element.querySelector<HTMLElement>(scroller)!;
+    scrolling.addEventListener("scroll", () => element.toggleAttribute("data-scrolled", scrolling.scrollTop > 0), { passive: true });
+  }
+
   private backToList(): void {
     if (((history.state as Partial<HistoryState> | null)?.depth ?? 0) > 0) {
       history.back();
@@ -508,8 +533,7 @@ export class NotesAppElement extends HTMLElement {
     }
     if (e.key === "/") {
       e.preventDefault();
-      this.searchField.focus();
-      this.searchField.select();
+      this.focusSearch();
     } else if (e.key === "n") {
       e.preventDefault();
       this.newNote();
@@ -580,30 +604,6 @@ export class NotesAppElement extends HTMLElement {
 
     render(
       html`
-        <header class="topbar">
-          <h1 class="wordmark"><span>Notes</span></h1>
-          <form class="search" role="search" @submit=${(e: Event) => e.preventDefault()}>
-            ${within !== null
-              ? html`<button type="button" class="scope-chip" aria-label=${`Search all notes, not only ${within}`} @click=${() => this.searchEverywhere()}>
-                  in ${within} <span aria-hidden="true">×</span>
-                </button>`
-              : nothing}
-            <input
-              class="search-field"
-              type="search"
-              placeholder=${within !== null ? `Search ${within}` : "Search notes"}
-              aria-label=${within !== null ? `Search ${within}` : "Search notes"}
-              aria-keyshortcuts="/"
-              autocomplete="off"
-              .value=${this.query}
-              @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
-            />
-          </form>
-          <div class="note-status"></div>
-          <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => this.newNote()}>
-            New note <kbd>n</kbd>
-          </button>
-        </header>
         ${this.homeScreenHint
           ? html`<aside class="home-screen-hint" aria-label="Keep your notes on this device">
               <p>
@@ -615,27 +615,50 @@ export class NotesAppElement extends HTMLElement {
           : nothing}
         <p class="sync-status" role="status">${this.syncMessage()}</p>
         <main class="panes" data-view=${this.view}>
-          <nav class="sidebar" aria-label="Notes">
-            <ul class="collections">
-              ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
-            </ul>
-            ${tree.length > 0
-              ? html`<section class="tag-tree" aria-labelledby="tag-tree-head">
-                  <h2 id="tag-tree-head">Tags</h2>
-                  ${this.tagList(tree, tag === null ? new Set() : new Set(ancestors(tag)))}
-                </section>`
-              : nothing}
-            <ul class="collections trash-collection">
-              ${this.collection("trash", "Trash", trashCount)}
-            </ul>
-            <div class="sidebar-tools">
-              <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
-              <button type="button" class="shortcuts-button" aria-keyshortcuts="?" @click=${() => this.shortcutsDialog.toggle()}>
-                Keyboard shortcuts <kbd>?</kbd>
-              </button>
+          <div class="sidebar">
+            <div class="side-head column-head">
+              <h1 class="wordmark"><span>Notes</span></h1>
+              <button type="button" class="primary new-note" aria-keyshortcuts="n" @click=${() => this.newNote()}>New note <kbd>n</kbd></button>
             </div>
-          </nav>
+            <nav class="sidebar-nav" aria-label="Notes">
+              <ul class="collections">
+                ${this.collection("inbox", "Inbox", inboxCount)} ${this.collection("all", "All notes", this.countAll())}
+              </ul>
+              ${tree.length > 0
+                ? html`<section class="tag-tree" aria-labelledby="tag-tree-head">
+                    <h2 id="tag-tree-head">Tags</h2>
+                    ${this.tagList(tree, tag === null ? new Set() : new Set(ancestors(tag)))}
+                  </section>`
+                : nothing}
+              <ul class="collections trash-collection">
+                ${this.collection("trash", "Trash", trashCount)}
+              </ul>
+              <div class="sidebar-tools">
+                <button type="button" @click=${() => void this.settingsDialog.open()}>Settings</button>
+                <button type="button" class="shortcuts-button" aria-keyshortcuts="?" @click=${() => this.shortcutsDialog.toggle()}>
+                  Keyboard shortcuts <kbd>?</kbd>
+                </button>
+              </div>
+            </nav>
+          </div>
           <section class="list-pane" aria-label=${scopeLabel}>
+            <form class="search column-head" role="search" @submit=${(e: Event) => e.preventDefault()}>
+              ${within !== null
+                ? html`<button type="button" class="scope-chip" aria-label=${`Search all notes, not only ${within}`} @click=${() => this.searchEverywhere()}>
+                    in ${within} <span aria-hidden="true">×</span>
+                  </button>`
+                : nothing}
+              <input
+                class="search-field"
+                type="search"
+                placeholder=${within !== null ? `Search ${within}` : "Search notes"}
+                aria-label=${within !== null ? `Search ${within}` : "Search notes"}
+                aria-keyshortcuts="/"
+                autocomplete="off"
+                .value=${this.query}
+                @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
+              />
+            </form>
             <div class="list-head">
               ${tag !== null && ancestors(tag).length > 0
                 ? html`<nav class="tag-path" aria-label="Tags above">
@@ -667,6 +690,9 @@ export class NotesAppElement extends HTMLElement {
             <div class="list-scroll">${this.list(listed, order, q.terms)}</div>
           </section>
           <section class="note-section" aria-label="Open note">
+            <div class="note-head column-head">
+              <button type="button" class="back" @click=${() => this.backToList()}>← Notes</button>
+            </div>
             <a4-note-pane></a4-note-pane>
           </section>
         </main>

@@ -208,7 +208,7 @@ test("buttons drawn without a background stay readable under the pointer", async
 test("the save status is a check mark, faint while an edit waits, with its words for screen readers", async ({ page }) => {
   await openApp(page);
   await newNote(page, "Calm");
-  const status = page.locator(".note-status .save-status");
+  const status = page.locator(".note-state .save-status");
   const mark = () => status.evaluate((el) => {
     const before = getComputedStyle(el, "::before");
     return { content: before.content, opacity: Number(before.opacity) };
@@ -225,19 +225,19 @@ test("the save status is a check mark, faint while an edit waits, with its words
   await expect.poll(async () => (await mark()).opacity).toBe(1);
 });
 
-test("the space below a note's text matches the space above it", async ({ page }) => {
+test("beside the list, a note starts with its text, as far below the top of its column as its footer is below the text", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await openApp(page);
   const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
   await newNote(page, `Long note\n${lines}`);
   const gaps = () =>
     page.evaluate(() => {
-      const section = document.querySelector(".note-section")!.getBoundingClientRect();
+      const column = document.querySelector(".note-section")!.getBoundingClientRect();
       const lines = document.querySelectorAll(".note-editor .cm-line");
       const first = lines[0].getBoundingClientRect();
       const last = lines[lines.length - 1].getBoundingClientRect();
       const foot = document.querySelector(".note-foot")!.getBoundingClientRect();
-      return { above: Math.round(first.top - section.top), below: Math.round(foot.top - last.bottom) };
+      return { above: Math.round(first.top - column.top), below: Math.round(foot.top - last.bottom) };
     });
   await page.locator(".note-section").evaluate((el) => (el.scrollTop = 0));
   const { above, below } = await gaps();

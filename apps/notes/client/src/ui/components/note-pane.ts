@@ -43,17 +43,14 @@ function saveStatus(status: SaveStatus | null) {
 }
 
 /**
- * The open note: the editor, and a footer with the note's tags and capture
- * metadata. Its save status, and a control to open the link the cursor is
- * in, go in the top bar, so nothing above the text comes and goes. Edits go
- * to the session's OpenNote, which saves them; the status says "Saved" only
- * once a save has committed.
+ * The open note: the editor first, then a footer with the note's actions,
+ * its save status and a control to open the link the cursor is in, then its
+ * tags and capture metadata. Edits go to the session's OpenNote, which saves
+ * them; the status says "Saved" only once a save has committed.
  */
 export class NotePaneElement extends HTMLElement {
   private session!: Session;
   private model!: NotesModel;
-  /** Where the save status and the open-link control are shown. */
-  private statusArea!: HTMLElement;
   private note: OpenNote | null = null;
   private editor: NoteEditor | null = null;
   private status: SaveStatus | null = null;
@@ -79,10 +76,9 @@ export class NotePaneElement extends HTMLElement {
   private confirming: "trash" | "purge" | null = null;
 
   /** Called once, after the element is in the page. */
-  setup(session: Session, model: NotesModel, statusArea: HTMLElement, files: AttachmentFiles): void {
+  setup(session: Session, model: NotesModel, files: AttachmentFiles): void {
     this.session = session;
     this.model = model;
-    this.statusArea = statusArea;
     this.files = files;
     this.classList.add("note-pane");
     const unsubscribeModel = model.subscribe((ids) => {
@@ -537,9 +533,6 @@ export class NotePaneElement extends HTMLElement {
             : html`<p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>`}
         </div>
         <article class="note" ?hidden=${this.note === null} aria-label="Note">
-          <div class="note-bar">
-            <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("back", { bubbles: true }))}>← Notes</button>
-          </div>
           ${triage ? this.triageControls(triage) : nothing}
           ${row?.trashed
             ? html`<p class="trash-notice">
@@ -554,6 +547,12 @@ export class NotePaneElement extends HTMLElement {
             <div class="note-actions">
               <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
               <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
+              <div class="note-state">
+                ${this.link !== null && "url" in this.link
+                  ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
+                  : nothing}
+                ${saveStatus(status)}
+              </div>
               ${meta ? this.trashAction(row!.trashed) : nothing}
             </div>
             <ul class="note-tags" aria-label="Tags">
@@ -609,15 +608,6 @@ export class NotePaneElement extends HTMLElement {
         </article>
       `,
       this,
-    );
-    render(
-      html`
-        ${saveStatus(status)}
-        ${this.link !== null && "url" in this.link
-          ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
-          : nothing}
-      `,
-      this.statusArea,
     );
   }
 }
