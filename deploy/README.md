@@ -287,6 +287,36 @@ again, and restart. A binary rollback does not roll back a database migration;
 take an SQLite-consistent backup and check release notes before deploying a
 schema-changing version.
 
+## Backups
+
+Backups are pulled from outside: a machine at home fetches them daily over
+SSH and keeps them; nothing on the server schedules one.
+[`scripts/backup-stream.sh`](scripts/backup-stream.sh) backs up every
+service in one go and writes the result to standard output as a tar
+archive, with a folder per service: a checked SQLite copy of each database,
+and for Notes its `notes backup` with the Markdown export
+([`notes-backups.md`](notes-backups.md)). It writes nothing and exits
+non-zero if any backup fails, so the pulling job can tell.
+
+The service databases are readable only by their service accounts, so the
+streamer runs as root. Install it, and let the operator's account run
+exactly it without a password:
+
+```bash
+sudo install -o root -g root -m 0755 deploy/scripts/backup-stream.sh \
+  /usr/local/sbin/a4-backup-stream
+echo '<user> ALL=(root) NOPASSWD: /usr/local/sbin/a4-backup-stream' \
+  | sudo tee /etc/sudoers.d/a4-backup
+sudo chmod 0440 /etc/sudoers.d/a4-backup
+sudo visudo -c
+```
+
+The pulling job runs `ssh <user>@<host> sudo -n /usr/local/sbin/a4-backup-stream
+> backup.tar`, stops on a non-zero exit, and keeps the archive. Restoring a
+database is a matter of stopping its service and putting the copy in place
+with the service account as owner; Notes needs one more step
+([`notes-backups.md`](notes-backups.md)).
+
 ## Deploying on the live host
 
 The production host runs Debian 12 "bookworm" (glibc 2.36) and serves every

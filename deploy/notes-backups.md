@@ -1,10 +1,10 @@
 # Notes backups and restore
 
 Notes keeps every user's notes in one SQLite database,
-`/opt/a4services/notes/data/notes.db`. For now, backups are pulled from
-outside: a home server's cron job takes a consistent copy of the database and
-copies it down, as it does for the other services. Nothing on the server
-schedules a backup.
+`/opt/a4services/notes/data/notes.db`. Backups are pulled from outside with
+the other services' ([README.md](README.md#backups)): the backup streamer
+runs `notes backup`, below, and the home machine keeps the result. Nothing on
+the server schedules a backup.
 
 ## Taking a backup
 
