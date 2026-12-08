@@ -138,3 +138,19 @@ test("the page itself never scrolls: a long note scrolls in its own column", asy
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(500);
 });
+
+// A pull past the end of a column must not carry on to the page: on iOS that
+// reloads the app. Playwright cannot pull like a finger, so the test checks
+// what stops it.
+test("each column keeps its scrolling to itself, so a pull past its top does not reload the page", async ({ page }) => {
+  for (const [width, selector] of [
+    [390, ".list-scroll"],
+    [1400, ".sidebar"],
+    [1400, ".note-section"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 760 });
+    await openApp(page);
+    if (selector === ".note-section") await newNote(page, "Pulled");
+    expect(await page.locator(selector).evaluate((el) => getComputedStyle(el).overscrollBehaviorY), selector).toBe("contain");
+  }
+});

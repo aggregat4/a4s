@@ -266,11 +266,13 @@
 
 /* Each scrolling column holds what is positioned in it, such as text for
    screen readers only, so nothing below its fold reaches past the window
-   and lets the page itself scroll. */
+   and lets the page itself scroll. A pull past its end stays in it too:
+   carried on to the page, it would reload the app on iOS. */
 .sidebar,
 .list-scroll,
 .note-section {
     position: relative;
+    overscroll-behavior: contain;
 }
 
 /* Says where sync stands; empty, and hidden, while it is fine. */

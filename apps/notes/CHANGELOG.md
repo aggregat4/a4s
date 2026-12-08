@@ -10,6 +10,14 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- On iOS, pulling past the top of a list or a note no longer reloads the
+  app.
+- The browser's bar, and on iOS the status bar, has the page's own color,
+  so no grey band fades over the search box. An app added to the Home
+  Screen before may keep the old color until it is added again.
+
 ## [v1.2.0] - 2026-12-08
 
 ### Added

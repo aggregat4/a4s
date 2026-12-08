@@ -34,7 +34,7 @@ test("Notes is dark when the system is, until the device chooses light or dark, 
 
   await choose(page, "Light");
   expect(await background(page)).toBe(LIGHT);
-  expect(await barColors(page)).toEqual(["#dedede", "#dedede"]);
+  expect(await barColors(page)).toEqual(["#f5f5f5", "#f5f5f5"]);
   const other = await context.newPage();
   await other.emulateMedia({ colorScheme: "dark" });
   await openApp(other);
@@ -50,5 +50,27 @@ test("Notes is dark when the system is, until the device chooses light or dark, 
 
   await choose(page, "As the system");
   expect(await background(page)).toBe(LIGHT);
-  expect(await barColors(page)).toEqual(["#dedede", "#262626"]);
+  expect(await barColors(page)).toEqual(["#f5f5f5", "#1a1a1a"]);
+});
+
+/** A computed rgb() color as #rrggbb, as theme-color and the manifest write it. */
+function hex(rgb: string): string {
+  return "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+}
+
+// iOS tints the status bar with theme-color and fades it into the page, so a
+// bar color other than the page's shows as a grey band over the search box.
+test("the browser's bar has the page's own color, light and dark, so no band shows where they meet", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openApp(page);
+    const [light, dark] = await barColors(page);
+    expect(scheme === "light" ? light : dark).toBe(hex(await background(page)));
+  }
+  const manifest = await (await page.request.get("/manifest.json")).json();
+  await page.emulateMedia({ colorScheme: "light" });
+  await openApp(page);
+  expect(manifest.theme_color).toBe(hex(await background(page)));
+  expect(manifest.background_color).toBe(hex(await background(page)));
 });

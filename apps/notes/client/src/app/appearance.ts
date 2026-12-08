@@ -9,8 +9,12 @@ export type Appearance = "system" | "light" | "dark";
 
 const KEY = "a4-notes-appearance";
 
-/** The browser's bar, as --color-sidebar-mobile in web/styles/tokens.css. */
-const BAR_COLORS = { light: "#dedede", dark: "#262626" };
+/**
+ * The browser's bar, as the page's --color-background in
+ * web/styles/tokens.css: iOS fades the bar's color into the page, so any
+ * other color shows as a band over the top of it.
+ */
+const BAR_COLORS = { light: "#f5f5f5", dark: "#1a1a1a" };
 
 export function appearance(): Appearance {
   const stored = localStorage.getItem(KEY);
