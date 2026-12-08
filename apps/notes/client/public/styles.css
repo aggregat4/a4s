@@ -12,6 +12,7 @@
     --note-width: 760px;
     --note-padding-inline: var(--space-xl);
     --column-head-height: 56px;
+
     /* Room left above the columns' heads; see the display-mode rule below. */
     --top-inset: 0px;
     --shadow-scroll-edge: 0 1px 3px color-mix(in srgb, var(--color-shadow) 14%, transparent);
