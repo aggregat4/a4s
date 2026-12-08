@@ -21,6 +21,8 @@ await Promise.all([
     platform: "browser",
     target: "es2022",
     sourcemap: true,
+    // The release build names the version it builds; any other build is "dev".
+    define: { __APP_VERSION__: JSON.stringify(process.env.A4_APP_VERSION || "dev") },
   }),
   // The stylesheet imports the shared files in web/styles; bundling keeps
   // one stylesheet, and the wordmark grain keeps its name.

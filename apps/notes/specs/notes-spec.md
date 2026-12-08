@@ -533,6 +533,11 @@ from the registry and the RGA states.
   the server rejects a push whose account differs from the session's.
 - **Offline app shell.** A service worker caches the app shell from the first
   milestone, so the app opens without a network connection.
+- **Versions.** Settings show the release the app on this device was built
+  from and the one the server runs (its `/version`, "Not known while
+  offline" when it cannot be asked). A device keeps the app it loaded until
+  the service worker installs a new one, so for a while after a release the
+  two can differ.
 
 ### 5.7 Installed app and iOS/iPadOS *(Decided)*
 

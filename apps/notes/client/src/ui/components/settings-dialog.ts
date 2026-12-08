@@ -1,6 +1,7 @@
 import { html, nothing, render, type TemplateResult } from "lit";
 import { signInUrl } from "../../app/account.js";
 import { appearance, setAppearance, type Appearance } from "../../app/appearance.js";
+import { APP_VERSION, serverVersion } from "../../app/version.js";
 import type { SyncEngine } from "../../app/sync.js";
 import type { MissingAttachment } from "../../domain/markdown-export.js";
 import { dateTimeLabel } from "../format.js";
@@ -26,7 +27,8 @@ type Exporting = { name: "idle" } | { name: "running" } | ({ name: "done" } & Ex
  * Settings (notes-spec §5.6, §5.7): the account, when this device last
  * synced and what waits to sync, and whether the browser keeps the notes.
  * It chooses light or dark (§9), and, signed in, sets up sharing from
- * iPhone and iPad (§8).
+ * iPhone and iPad (§8). It says which release the app on this device and
+ * the server are.
  * It also holds the rarely used Obsidian import and Markdown export (§10),
  * which it asks for with the `import-notes` and `export-notes` events. The
  * app reports how an export went with exported().
@@ -35,6 +37,8 @@ export class SettingsDialogElement extends HTMLElement {
   private app!: SettingsSetup;
   private info: Info | null = null;
   private exporting: Exporting = { name: "idle" };
+  /** The server's release, asked for each time the dialog opens; undefined until it answers. */
+  private server: string | null | undefined;
 
   setup(app: SettingsSetup): void {
     this.app = app;
@@ -47,6 +51,10 @@ export class SettingsDialogElement extends HTMLElement {
 
   async open(): Promise<void> {
     if (this.exporting.name === "done") this.exporting = { name: "idle" };
+    void serverVersion().then((version) => {
+      this.server = version;
+      this.renderView();
+    });
     await this.refresh();
     if (!this.dialog.open) this.dialog.showModal();
     // A token made before is not shown again.
@@ -130,6 +138,8 @@ export class SettingsDialogElement extends HTMLElement {
                       : "Not known."}
                 </dd>
               </div>
+              <div><dt>App version</dt><dd>${APP_VERSION}</dd></div>
+              <div><dt>Server version</dt><dd>${this.server === undefined ? "…" : (this.server ?? "Not known while offline.")}</dd></div>
             </dl>`
           : nothing}
         <fieldset class="settings-section appearance">

@@ -81,3 +81,20 @@ test("settings show the account and the last sync, and signing out keeps the not
   await expect(page.getByRole("link", { name: "Sign in to sync" })).toBeVisible();
   await expect(card(page, "Settled")).toBeVisible();
 });
+
+test("Settings says which release the app on this device and the server are", async ({ page }) => {
+  await page.route("/version", (route) => route.fulfill({ json: { version: "v9.8.7" } }));
+  await openApp(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  // A build that is not a release says so.
+  await expect(settings.locator("dt", { hasText: "App version" }).locator("+ dd")).toHaveText("dev");
+  await expect(settings.locator("dt", { hasText: "Server version" }).locator("+ dd")).toHaveText("v9.8.7");
+  await settings.getByRole("button", { name: "Close" }).click();
+
+  // Offline, the server cannot say.
+  await page.unroute("/version");
+  await page.route("/version", (route) => route.abort());
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(settings.locator("dt", { hasText: "Server version" }).locator("+ dd")).toHaveText("Not known while offline.");
+});
