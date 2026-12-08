@@ -147,7 +147,7 @@ if [ -n "${release_static_dir:-}" ]; then
   fi
 
   pnpm --dir "${release_repo_root}" install --frozen-lockfile
-  A4_TASKLISTS_VERSION="${release_version}" \
+  A4_APP_VERSION="${release_version}" \
     pnpm --dir "${release_client_root}" run build
 
   mkdir -p "${release_static_path}"
