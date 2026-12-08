@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-08
+
 ### Changed
 
 - There is no top bar. The sidebar is headed by the wordmark and New note,
