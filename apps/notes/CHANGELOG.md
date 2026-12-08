@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.2.2] - 2026-12-08
+
 ### Fixed
 
 - In the app added to the Home Screen on iOS, the top of each column
