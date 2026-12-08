@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-08
+
 ### Added
 
 - Settings show which release the app on this device and the server run.
