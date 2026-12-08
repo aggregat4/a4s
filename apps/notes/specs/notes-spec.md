@@ -782,6 +782,10 @@ production code.
   list scrolls, as does the note's "← Notes" in narrow layouts. They lie
   flat while the column is at its top, and show a shadow at their lower
   edge once something has scrolled under them.
+- **Under the status bar:** in an app opened from the Home Screen, iOS
+  blurs what lies just under the status bar, and a page cannot turn that
+  off. There, the columns' heads start a little lower, so the blur falls
+  on each column's own background and not on its controls.
 - **Save status:** a check mark, faint while edits wait and full once they
   are saved, so typing does not make words flicker; its words are there for
   screen readers and as its tooltip. A failed save is said in words. It is

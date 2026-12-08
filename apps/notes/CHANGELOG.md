@@ -10,6 +10,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- In the app added to the Home Screen on iOS, the top of each column
+  starts a little lower, so the blur iOS draws under the status bar no
+  longer falls over the search box.
+
 ## [v1.2.1] - 2026-12-08
 
 ### Fixed

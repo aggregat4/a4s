@@ -12,6 +12,8 @@
     --note-width: 760px;
     --note-padding-inline: var(--space-xl);
     --column-head-height: 56px;
+    /* Room left above the columns' heads; see the display-mode rule below. */
+    --top-inset: 0px;
     --shadow-scroll-edge: 0 1px 3px color-mix(in srgb, var(--color-shadow) 14%, transparent);
 
     /* Room in the note's margin for heading and list markers (notes-spec
@@ -138,7 +140,17 @@
     align-items: center;
     gap: var(--space-sm);
     box-sizing: border-box;
-    min-height: var(--column-head-height);
+    min-height: calc(var(--column-head-height) + var(--top-inset));
+    border-top: var(--top-inset) solid transparent;
+}
+
+/* iOS 26 blurs what lies just under the status bar of an app opened from
+   the Home Screen, and a page cannot turn that off. There, each column's
+   head starts lower, so the blur falls on its own background. */
+@media (display-mode: standalone) {
+    :root {
+        --top-inset: var(--space-lg);
+    }
 }
 
 .side-head {

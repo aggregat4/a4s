@@ -154,3 +154,39 @@ test("each column keeps its scrolling to itself, so a pull past its top does not
     expect(await page.locator(selector).evaluate((el) => getComputedStyle(el).overscrollBehaviorY), selector).toBe("contain");
   }
 });
+
+/**
+ * Shows the page as an app opened from the Home Screen, or in a tab. Chromium
+ * cannot emulate display-mode, so this applies, or withdraws, the page's own
+ * rules for it.
+ */
+async function standalone(page: Page, on: boolean): Promise<void> {
+  const applied = await page.evaluate((on) => {
+    const rules = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules));
+    const standaloneRules = rules.filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.cssText.includes("--top-inset"));
+    for (const rule of standaloneRules) rule.media.mediaText = on ? "all" : "(display-mode: standalone)";
+    return standaloneRules.length;
+  }, on);
+  expect(applied).toBeGreaterThan(0);
+}
+
+// iOS 26 blurs what lies just under the status bar of an app opened from the
+// Home Screen, and a page cannot turn that off. The controls at the top of
+// each column start below it, on a band of the column's own background.
+test("opened from the Home Screen, the controls at the top of each column start below the status bar's blur", async ({ page }) => {
+  const tops = async (): Promise<number[]> =>
+    page.locator(".column-head:visible > *:first-child").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  for (const width of [390, 900, 1400]) {
+    await page.setViewportSize({ width, height: 760 });
+    await openApp(page);
+    if (width === 900) await newNote(page, "Gap");
+    await standalone(page, false);
+    const inTab = await tops();
+    await standalone(page, true);
+    const inApp = await tops();
+    expect(inApp.length, `${width}px`).toBe(inTab.length);
+    inApp.forEach((top, i) => expect(top - inTab[i], `${width}px, head ${i}`).toBeGreaterThanOrEqual(16));
+    // The heads still line up, and the band above them is their column's.
+    expect(new Set(await page.locator(".column-head:visible").evaluateAll((h) => h.map((el) => Math.round(el.getBoundingClientRect().top)))), `${width}px`).toEqual(new Set([0]));
+  }
+});
