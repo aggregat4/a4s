@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.2.1] - 2026-12-08
+
 ### Fixed
 
 - On iOS, pulling past the top of a list or a note no longer reloads the
