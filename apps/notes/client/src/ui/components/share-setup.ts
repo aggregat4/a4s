@@ -84,16 +84,25 @@ export class ShareSetupElement extends HTMLElement {
       <li>In its details, turn on <strong>Show in Share Sheet</strong>, receiving any kind of item.</li>
       <li>If you want to add a comment when you share, add <strong>Ask for Input</strong>, with the prompt “Comment”.</li>
       <li>
-        Add <strong>Get Contents of URL</strong>, with the address <code>${shareAddress()}</code>. Under Show More, set the method to
-        <strong>POST</strong>, and add the header <code>Authorization</code> with the value <code>Bearer ${token}</code>. Set the request body
-        to <strong>Form</strong>, with these fields:
+        Add <strong>Get Contents of URL</strong>, with the address <code>${shareAddress()}</code>. Tap the arrow beside the address to show its
+        options, and set:
         <ul>
-          <li><code>text</code>, of type Text: Shortcut Input</li>
-          <li><code>files</code>, of type File: Shortcut Input</li>
-          <li><code>comment</code>, of type Text: Provided Input, if you added Ask for Input</li>
+          <li><strong>Method</strong> to POST</li>
+          <li><strong>Headers</strong>: add <code>Authorization</code>, with the value <code>Bearer ${token}</code></li>
+          <li>
+            <strong>Request Body</strong> to Form, with these fields, whose values are among the variables above the keyboard:
+            <ul>
+              <li><code>text</code>, of type Text: Shortcut Input</li>
+              <li><code>files</code>, of type File: Shortcut Input</li>
+              <li><code>comment</code>, of type Text: Provided Input, if you added Ask for Input</li>
+            </ul>
+          </li>
         </ul>
       </li>
-      <li>Add <strong>Show Result</strong>, so the Shortcut says when the note is saved, or what went wrong.</li>
+      <li>
+        Add <strong>Show Content</strong> (called Show Result before iOS 26), showing Contents of URL, so the Shortcut says when the note is
+        saved, or what went wrong.
+      </li>
     </ol>
     <p class="share-note">The Shortcut needs a network connection. A shared item becomes a note in the Inbox on every device.</p>`;
   }

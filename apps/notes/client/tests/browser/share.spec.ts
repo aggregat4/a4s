@@ -20,6 +20,8 @@ test("the Shortcut's share, with a token from Settings, becomes a note in the In
   expect(token).toMatch(/^a4n_/);
   await expect(sharing).toContainText(`${baseURL}/api/share`);
   await expect(sharing).toContainText(`Bearer ${token}`);
+  // The steps use the names of iOS 26's Shortcuts app.
+  await expect(sharing.locator(".share-made")).toContainText("Show Content");
   await settings.getByRole("button", { name: "Close" }).click();
 
   // The Shortcut is not the browser: the token is its only credential.

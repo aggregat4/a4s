@@ -10,6 +10,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The steps for setting up the sharing Shortcut on iPhone and iPad use
+  the names of the Shortcuts app in iOS 26 (Show Content, once Show
+  Result), and say where to set the method, header and form.
+
 ## [v1.2.3] - 2026-12-08
 
 ### Fixed

@@ -753,9 +753,12 @@ server:
 - Settings, signed in, list the share tokens with their device, time zone,
   and when each was made and last used, make new ones and revoke them. A
   new token is shown once, with Copy, together with the steps to set up the
-  Shortcut: the server address, the `Authorization` header and the form
-  fields (`text` and `files` from the Shortcut's input, `comment` from Ask
-  for Input). The steps are also under "How to set up the Shortcut".
+  Shortcut: the server address, the method (POST), the `Authorization`
+  header and the form fields (`text` and `files` from the Shortcut's input,
+  `comment` from Ask for Input), all in the options of Get Contents of URL,
+  then Show Content to show the server's answer. The steps use the names of
+  the Shortcuts app in iOS 26, which renamed Show Result to Show Content.
+  They are also under "How to set up the Shortcut".
 
 A small native iOS app with a share extension could queue shares offline,
 but needs Swift code and an Apple developer account. It is not planned; it
