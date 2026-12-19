@@ -99,10 +99,16 @@ following.
 - **Monitoring**: a scheduled job runs the configured search queries (for
   Ando: `Tadao Ando`, `安藤忠雄`) and reads trusted feeds. New sources become
   proposals.
+- **Finding sources for an entry**: an entry's curator page has a "Find
+  sources" action. It searches for the entry's title and aliases and puts
+  the results through drafting, so that a thin entry can be filled without
+  waiting for monitoring.
 - **Drafting**: drop known and duplicate sources first. Then send the
   relevant text to a model, which picks an entry from the catalog and writes
   a short annotation backed by the source. Its uncertainty is shown in the
-  inbox.
+  inbox. When the source is on topic but no entry fits, the model proposes
+  a new entry instead (title, year, type), with the source as its first
+  link.
 - **Providers**: search sits behind an interface. Start with Brave and
   compare Exa on the same queries. Models come from Mistral's EU endpoint.
   Start with DeepSeek V4.1 Flash for every task, in the newest build Mistral
@@ -152,8 +158,8 @@ following.
    the base stylesheet and a first Ando theme.
 2. **Submit a URL**: fetching, drafting, provenance, spending limits.
 3. **Seeding** from Wikidata and Wikipedia, with "create entry" proposals
-   and aliases.
-4. **Monitoring** with search and feeds.
+   and aliases. Drafting proposes new entries for sources no entry fits.
+4. **Monitoring** with search and feeds, and "Find sources" for an entry.
 5. **Images**: import, upload, licence status.
 6. **Corpus health and redrafting.**
 
