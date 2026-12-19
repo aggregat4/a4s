@@ -1,0 +1,49 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{block "title" .}}Curate{{end}} · {{.Portal.Title}}</title>
+    <link rel="stylesheet" href="/shared/tokens.css">
+    <link rel="stylesheet" href="/shared/base.css">
+    <link rel="stylesheet" href="/shared/wordmark.css">
+    <link rel="stylesheet" href="/static/curator.css">
+</head>
+<body class="curator">
+    <header class="curator-header">
+        <div class="curator-brand">
+            <p class="wordmark"><span>Mini</span><span class="wordmark-accent">Portals</span></p>
+            <p class="curator-portal">{{.Portal.Title}}</p>
+        </div>
+        <nav class="curator-nav" aria-label="Curator">
+            <ul>
+                <li><a href="/curate">Inbox{{if .PendingCount}} ({{.PendingCount}}){{end}}</a></li>
+                <li><a href="/curate/entries">Entries</a></li>
+                <li><a href="/">Public site</a></li>
+            </ul>
+        </nav>
+        {{if .CanSignOut}}
+        <form method="post" action="/auth/logout">
+            <button type="submit">Sign out</button>
+        </form>
+        {{end}}
+    </header>
+    <main class="curator-main">
+        {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        {{template "main" .}}
+    </main>
+</body>
+</html>
+{{end}}
+
+{{/* An entry picker, given a curatorPage as .Page and the chosen entry's id
+     as .Selected. */}}
+{{define "entry-select"}}
+<select name="entry">
+    <option value="">Choose an entry</option>
+    {{$selected := .Selected}}
+    {{range .Page.Entries}}
+    <option value="{{.ID}}"{{if eq .ID $selected}} selected{{end}}>{{.Title}}{{with .Year}} ({{.}}){{end}}</option>
+    {{end}}
+</select>
+{{end}}

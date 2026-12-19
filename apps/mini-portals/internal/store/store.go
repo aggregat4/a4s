@@ -1,0 +1,515 @@
+// Package store keeps a portal's entries, resources, proposals and changes
+// in SQLite.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/aggregat4/a4s/pkg/migrations"
+	_ "modernc.org/sqlite"
+)
+
+var (
+	// ErrNotFound is returned when a row does not exist.
+	ErrNotFound = errors.New("not found")
+	// ErrNotPending is returned when a proposal was already reviewed.
+	ErrNotPending = errors.New("proposal was already reviewed")
+	// ErrAlreadyKnown is returned when a source was already reviewed or
+	// waits for review.
+	ErrAlreadyKnown = errors.New("source was already reviewed or is waiting for review")
+)
+
+// Store is a portal's database.
+type Store struct {
+	db  *sql.DB
+	now func() time.Time
+}
+
+// Open opens or creates the database at path and brings its schema up to
+// date. ":memory:" gives a database for tests. now gives the current time;
+// nil means time.Now.
+func Open(path string, now func() time.Time) (*Store, error) {
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	// One connection: SQLite has one writer, and an in-memory database
+	// exists once per connection.
+	db.SetMaxOpenConns(1)
+	if err := migrations.MigrateSchema(db, schema); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return &Store{db: db, now: now}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) timestamp() int64 { return s.now().UTC().Unix() }
+
+// Entry is a work in the catalog.
+type Entry struct {
+	ID      int64
+	Slug    string
+	Title   string
+	Type    string
+	Year    int // 0 when unknown
+	Post    string
+	Created time.Time
+	Updated time.Time
+}
+
+// EntryInput is what a curator sets on an entry.
+type EntryInput struct {
+	Slug  string
+	Title string
+	Type  string
+	Year  int
+	Post  string
+}
+
+const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, created, updated`
+
+func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
+	var e Entry
+	var created, updated int64
+	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &created, &updated)
+	e.Created, e.Updated = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
+	return e, err
+}
+
+func nullableYear(year int) any {
+	if year == 0 {
+		return nil
+	}
+	return year
+}
+
+// CreateEntry adds a published entry and records it as a change.
+func (s *Store) CreateEntry(ctx context.Context, in EntryInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.timestamp()
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO entries (slug, title, type, year, post, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, now, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO changes (at, kind, entry_id, title) VALUES (?, 'entry_added', ?, ?)`,
+		now, id, in.Title); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// UpdateEntry changes an entry.
+func (s *Store) UpdateEntry(ctx context.Context, id int64, in EntryInput) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE entries SET slug = ?, title = ?, type = ?, year = ?, post = ?, updated = ? WHERE id = ?`,
+		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, s.timestamp(), id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// Entry returns one entry.
+func (s *Store) Entry(ctx context.Context, id int64) (Entry, error) {
+	e, err := scanEntry(s.db.QueryRowContext(ctx, `SELECT `+entryColumns+` FROM entries WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Entry{}, ErrNotFound
+	}
+	return e, err
+}
+
+// Entries returns every entry, oldest year first, undated ones last.
+func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+entryColumns+` FROM entries ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var entries []Entry
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, rows.Err()
+}
+
+// Resource is a link published on an entry.
+type Resource struct {
+	ID         int64
+	EntryID    int64
+	URL        string
+	Title      string
+	Annotation string
+}
+
+// LinkInput is what a curator sets on a link.
+type LinkInput struct {
+	URL        string
+	Title      string
+	Annotation string
+}
+
+// AddLink publishes a link at the end of an entry's resources and records
+// it as a change.
+func (s *Store) AddLink(ctx context.Context, entryID int64, in LinkInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	id, err := s.addLink(ctx, tx, entryID, in)
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func (s *Store) addLink(ctx context.Context, tx *sql.Tx, entryID int64, in LinkInput) (int64, error) {
+	var entryTitle string
+	err := tx.QueryRowContext(ctx, `SELECT title FROM entries WHERE id = ?`, entryID).Scan(&entryTitle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	now := s.timestamp()
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO resources (entry_id, kind, url, title, annotation, position, created, updated)
+		VALUES (?, 'link', ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM resources WHERE entry_id = ?), ?, ?)`,
+		entryID, in.URL, in.Title, in.Annotation, entryID, now, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	title := in.Title
+	if title == "" {
+		title = in.URL
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO changes (at, kind, entry_id, title, url, annotation) VALUES (?, 'link_added', ?, ?, ?, ?)`,
+		now, entryID, title, in.URL, in.Annotation); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// Resources returns an entry's resources in their order.
+func (s *Store) Resources(ctx context.Context, entryID int64) ([]Resource, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, entry_id, url, title, annotation FROM resources WHERE entry_id = ? ORDER BY position, id`, entryID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var resources []Resource
+	for rows.Next() {
+		var r Resource
+		if err := rows.Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation); err != nil {
+			return nil, err
+		}
+		resources = append(resources, r)
+	}
+	return resources, rows.Err()
+}
+
+// Resource returns one resource.
+func (s *Store) Resource(ctx context.Context, id int64) (Resource, error) {
+	var r Resource
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, entry_id, url, title, annotation FROM resources WHERE id = ?`, id).
+		Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Resource{}, ErrNotFound
+	}
+	return r, err
+}
+
+// UpdateLink changes a link.
+func (s *Store) UpdateLink(ctx context.Context, id int64, in LinkInput) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE resources SET url = ?, title = ?, annotation = ?, updated = ? WHERE id = ?`,
+		in.URL, in.Title, in.Annotation, s.timestamp(), id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// DeleteResource removes a resource from its entry.
+func (s *Store) DeleteResource(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM resources WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// MoveResource swaps a resource with its neighbour before it (up) or after
+// it. At either end it does nothing.
+func (s *Store) MoveResource(ctx context.Context, id int64, up bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var entryID, position int64
+	err = tx.QueryRowContext(ctx, `SELECT entry_id, position FROM resources WHERE id = ?`, id).Scan(&entryID, &position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	query := `SELECT id, position FROM resources WHERE entry_id = ? AND position > ? ORDER BY position LIMIT 1`
+	if up {
+		query = `SELECT id, position FROM resources WHERE entry_id = ? AND position < ? ORDER BY position DESC LIMIT 1`
+	}
+	var otherID, otherPosition int64
+	err = tx.QueryRowContext(ctx, query, entryID, position).Scan(&otherID, &otherPosition)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE resources SET position = ? WHERE id = ?`, otherPosition, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE resources SET position = ? WHERE id = ?`, position, otherID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Proposal is a suggested link waiting for review.
+type Proposal struct {
+	ID         int64
+	EntryID    int64 // 0 when no entry is suggested
+	URL        string
+	Title      string
+	Annotation string
+	SourceURL  string
+	Excerpt    string
+	MadeBy     string
+	Created    time.Time
+}
+
+// ProposalInput is a suggested link.
+type ProposalInput struct {
+	EntryID    int64
+	URL        string
+	Title      string
+	Annotation string
+	SourceURL  string
+	Excerpt    string
+	MadeBy     string
+}
+
+func nullableID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
+// CreateProposal adds a pending proposal to add a link. It fails with
+// ErrAlreadyKnown when the source was reviewed or waits for review.
+func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var known bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sources WHERE url = ?)
+		    OR EXISTS (SELECT 1 FROM proposals WHERE source_url = ? AND state = 'pending')`,
+		in.SourceURL, in.SourceURL).Scan(&known)
+	if err != nil {
+		return 0, err
+	}
+	if known {
+		return 0, ErrAlreadyKnown
+	}
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by, created)
+		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nullableID(in.EntryID), in.URL, in.Title, in.Annotation, in.SourceURL, in.Excerpt, in.MadeBy, s.timestamp())
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// PendingProposals returns the proposals waiting for review, oldest first.
+func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, COALESCE(entry_id, 0), url, title, annotation, source_url, excerpt, made_by, created
+		FROM proposals WHERE state = 'pending' ORDER BY created, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var proposals []Proposal
+	for rows.Next() {
+		var p Proposal
+		var created int64
+		if err := rows.Scan(&p.ID, &p.EntryID, &p.URL, &p.Title, &p.Annotation, &p.SourceURL, &p.Excerpt, &p.MadeBy, &created); err != nil {
+			return nil, err
+		}
+		p.Created = time.Unix(created, 0).UTC()
+		proposals = append(proposals, p)
+	}
+	return proposals, rows.Err()
+}
+
+// ApproveProposal publishes a pending proposal's link on entryID, with the
+// title and annotation the curator settled on, and records its source as
+// reviewed. It returns the new resource's id.
+func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link LinkInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	sourceURL, err := pendingSource(ctx, tx, id)
+	if err != nil {
+		return 0, err
+	}
+	resourceID, err := s.addLink(ctx, tx, entryID, link)
+	if err != nil {
+		return 0, err
+	}
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE proposals SET state = 'approved', entry_id = ?, url = ?, title = ?, annotation = ?, reviewed = ?, resource_id = ?
+		WHERE id = ?`, entryID, link.URL, link.Title, link.Annotation, now, resourceID, id); err != nil {
+		return 0, err
+	}
+	if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
+		return 0, err
+	}
+	return resourceID, tx.Commit()
+}
+
+// RejectProposal rejects a pending proposal and records its source as
+// reviewed.
+func (s *Store) RejectProposal(ctx context.Context, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	sourceURL, err := pendingSource(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx, `UPDATE proposals SET state = 'rejected', reviewed = ? WHERE id = ?`, now, id); err != nil {
+		return err
+	}
+	if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func pendingSource(ctx context.Context, tx *sql.Tx, id int64) (string, error) {
+	var state, sourceURL string
+	err := tx.QueryRowContext(ctx, `SELECT state, source_url FROM proposals WHERE id = ?`, id).Scan(&state, &sourceURL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if state != "pending" {
+		return "", ErrNotPending
+	}
+	return sourceURL, nil
+}
+
+func markReviewed(ctx context.Context, tx *sql.Tx, sourceURL string, now int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO sources (url, reviewed) VALUES (?, ?) ON CONFLICT (url) DO NOTHING`, sourceURL, now)
+	return err
+}
+
+// Change is something that was published.
+type Change struct {
+	ID         int64
+	At         time.Time
+	Kind       string // "entry_added" or "link_added"
+	EntryID    int64
+	EntryTitle string
+	EntrySlug  string
+	Title      string
+	URL        string
+	Annotation string
+}
+
+// RecentChanges returns the latest changes, newest first.
+func (s *Store) RecentChanges(ctx context.Context, limit int) ([]Change, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT c.id, c.at, c.kind, c.entry_id, e.title, e.slug, c.title, c.url, c.annotation
+		FROM changes c JOIN entries e ON e.id = c.entry_id
+		ORDER BY c.at DESC, c.id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var changes []Change
+	for rows.Next() {
+		var c Change
+		var at int64
+		if err := rows.Scan(&c.ID, &at, &c.Kind, &c.EntryID, &c.EntryTitle, &c.EntrySlug, &c.Title, &c.URL, &c.Annotation); err != nil {
+			return nil, err
+		}
+		c.At = time.Unix(at, 0).UTC()
+		changes = append(changes, c)
+	}
+	return changes, rows.Err()
+}
+
+func requireOneRow(res sql.Result) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

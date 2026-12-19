@@ -1,0 +1,21 @@
+{{define "title"}}Recent · {{.Portal.Title}}{{end}}
+{{define "main"}}
+<h1 class="page-title">Recent</h1>
+{{if .Changes}}
+<ol class="change-list">
+    {{range .Changes}}
+    <li class="change" id="change-{{.ID}}">
+        <time class="change-date" datetime="{{isoDate .At}}">{{date .At}}</time>
+        {{if eq .Kind "link_added"}}
+        <p class="change-summary"><a href="{{.URL}}">{{.Title}}</a>, added to <a href="{{entryPath .EntryID .EntrySlug}}">{{.EntryTitle}}</a></p>
+        {{with .Annotation}}<p class="change-annotation">{{.}}</p>{{end}}
+        {{else}}
+        <p class="change-summary">New entry: <a href="{{entryPath .EntryID .EntrySlug}}">{{.EntryTitle}}</a></p>
+        {{end}}
+    </li>
+    {{end}}
+</ol>
+{{else}}
+<p class="empty">Nothing here yet.</p>
+{{end}}
+{{end}}

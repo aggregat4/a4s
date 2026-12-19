@@ -1,0 +1,22 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build the Mini Portals server
+    cmds:
+      - go build -tags=fts5 -o bin/mini-portals ./cmd/server
+  test:
+    desc: Run the Mini Portals tests
+    cmds:
+      - go test -tags=fts5 ./...
+  run:
+    desc: Serve the Ando portal in dev mode on port 8090
+    cmds:
+      - go run ./cmd/server
+    env:
+      PORT: '8090'
+      MINIPORTALS_AUTH_MODE: dev
+      MINIPORTALS_DB_PATH: data/dev.db
+      MINIPORTALS_TITLE: Tadao Ando
+      MINIPORTALS_DESCRIPTION: A hand-curated index of the architect's work.
+      MINIPORTALS_THEME_DIR: themes/ando

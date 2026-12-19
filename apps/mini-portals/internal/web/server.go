@@ -1,0 +1,201 @@
+// Package web serves a portal's public pages and its curator UI.
+//
+// Public pages need no sign-in. Everything under /curate needs a signed-in
+// curator: the OpenID Provider signs people in, and Config.Curators lists the
+// subjects that may curate. In dev mode the user comes from the a4_dev_user
+// cookie, as in the other A4S apps.
+package web
+
+import (
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/web/styles"
+)
+
+//go:embed templates/*.html
+var templateFS embed.FS
+
+//go:embed static/*.css
+var staticFS embed.FS
+
+//go:embed theme
+var defaultThemeFS embed.FS
+
+// Pages load styles, images and fonts only from the portal itself and run
+// no scripts. Images in posts are imported into the portal, never linked.
+const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
+	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// Config is what a portal's server needs.
+type Config struct {
+	Store   *store.Store
+	Version string
+	// Title and Description describe the portal, on its pages and its feed.
+	Title       string
+	Description string
+	// BaseURL is the portal's public address without a trailing slash,
+	// such as https://ando.example.org. The feed links to it.
+	BaseURL string
+	// Theme holds the portal's theme.css and anything it refers to. Nil
+	// means the plain theme built into the binary.
+	Theme fs.FS
+	// Curators are the users who may curate: OIDC subjects, or the dev
+	// user in dev mode.
+	Curators []string
+	// Auth signs curators in. Nil means dev mode, where DevUser is the
+	// user unless the a4_dev_user cookie names another.
+	Auth    *session.Manager
+	DevUser string
+}
+
+type server struct {
+	Config
+	curators map[string]bool
+	pages    *pages
+}
+
+// NewHandler returns the portal's HTTP handler.
+func NewHandler(cfg Config) (http.Handler, error) {
+	if cfg.Store == nil {
+		return nil, errors.New("web: a store is required")
+	}
+	if cfg.Theme == nil {
+		theme, err := fs.Sub(defaultThemeFS, "theme")
+		if err != nil {
+			return nil, err
+		}
+		cfg.Theme = theme
+	}
+	pages, err := parsePages()
+	if err != nil {
+		return nil, err
+	}
+	s := &server{Config: cfg, curators: map[string]bool{}, pages: pages}
+	for _, c := range cfg.Curators {
+		if c = strings.TrimSpace(c); c != "" {
+			s.curators[c] = true
+		}
+	}
+	if cfg.Auth == nil {
+		if s.DevUser == "" {
+			s.DevUser = "dev-user"
+		}
+		s.curators[s.DevUser] = true
+	}
+
+	mux := http.NewServeMux()
+	if err := s.routes(mux); err != nil {
+		return nil, err
+	}
+
+	if cfg.Auth == nil {
+		return Protect(session.DevUserMiddleware(s.DevUser)(mux)), nil
+	}
+	mux.Handle("GET /auth/callback", cfg.Auth.CallbackHandler())
+	mux.Handle("POST /auth/logout", cfg.Auth.LogoutHandler())
+	return cfg.Auth.OIDCMiddleware(isPublic)(Protect(cfg.Auth.WithUser(mux))), nil
+}
+
+// Protect rejects cross-origin requests that are not safe (POST and so on),
+// since no endpoint is called by other sites, and sets the security headers
+// of every response.
+func Protect(next http.Handler) http.Handler {
+	protected := http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+// isPublic tells the sign-in middleware which requests need no sign-in:
+// everything but the curator UI.
+func isPublic(r *http.Request) bool {
+	return r.URL.Path != "/curate" && !strings.HasPrefix(r.URL.Path, "/curate/")
+}
+
+func (s *server) routes(mux *http.ServeMux) error {
+	static, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		return err
+	}
+	for prefix, fsys := range map[string]fs.FS{"/static/": static, "/shared/": styles.FS, "/theme/": s.Theme} {
+		loaded, err := loadAssets(fsys)
+		if err != nil {
+			return err
+		}
+		if prefix == "/theme/" {
+			if _, ok := loaded["theme.css"]; !ok {
+				return errors.New("web: the theme has no theme.css")
+			}
+		}
+		mux.HandleFunc("GET "+prefix+"{path...}", loaded.serve)
+	}
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	versionBody, err := json.Marshal(map[string]string{"version": s.Version})
+	if err != nil {
+		return fmt.Errorf("web: version: %w", err)
+	}
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(versionBody)
+	})
+
+	mux.HandleFunc("GET /{$}", s.showIndex)
+	mux.HandleFunc("GET /works/{id}", s.showEntry)
+	mux.HandleFunc("GET /works/{id}/{slug}", s.showEntry)
+	mux.HandleFunc("GET /recent", s.showRecent)
+	mux.HandleFunc("GET /feed.xml", s.showFeed)
+	mux.HandleFunc("GET /", s.notFound)
+
+	mux.HandleFunc("GET /curate", s.curator(s.showInbox))
+	mux.HandleFunc("POST /curate/proposals", s.curator(s.createProposal))
+	mux.HandleFunc("POST /curate/proposals/{id}/approve", s.curator(s.approveProposal))
+	mux.HandleFunc("POST /curate/proposals/{id}/reject", s.curator(s.rejectProposal))
+	mux.HandleFunc("GET /curate/entries", s.curator(s.showEntries))
+	mux.HandleFunc("POST /curate/entries", s.curator(s.createEntry))
+	mux.HandleFunc("GET /curate/entries/{id}", s.curator(s.showEditEntry))
+	mux.HandleFunc("POST /curate/entries/{id}", s.curator(s.updateEntry))
+	mux.HandleFunc("POST /curate/entries/{id}/links", s.curator(s.addLink))
+	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))
+	mux.HandleFunc("POST /curate/links/{id}/delete", s.curator(s.deleteLink))
+	mux.HandleFunc("POST /curate/links/{id}/move", s.curator(s.moveLink))
+	return nil
+}
+
+// curator lets only curators through. Signing in happens before: the
+// sign-in middleware sends anyone signed out to the OpenID Provider.
+func (s *server) curator(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, ok := session.UserIDFromContext(r.Context())
+		if !ok || !s.curators[user] {
+			s.renderPublic(w, http.StatusForbidden, "forbidden", publicPage{})
+			return
+		}
+		// Form posts are small; a post is the longest of them.
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		next(w, r)
+	}
+}
+
+func (s *server) internalError(w http.ResponseWriter, err error) {
+	log.Printf("internal server error: %v", err)
+	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+}

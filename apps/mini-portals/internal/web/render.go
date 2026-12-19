@@ -1,0 +1,190 @@
+package web
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/microcosm-cc/bluemonday"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	"golang.org/x/text/unicode/norm"
+)
+
+// pages holds one template set per page: the page and its layout.
+type pages struct {
+	public  map[string]*template.Template
+	curator map[string]*template.Template
+}
+
+var (
+	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
+	curatorPages = []string{"inbox", "entries", "edit-entry"}
+)
+
+func parsePages() (*pages, error) {
+	funcs := template.FuncMap{
+		"markdown":  renderMarkdown,
+		"host":      host,
+		"date":      formatDate,
+		"isoDate":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"entryPath": entryPath,
+		"linkTitle": linkTitle,
+		"entryChoice": func(page curatorPage, selected int64) entryChoice {
+			return entryChoice{Page: page, Selected: selected}
+		},
+	}
+	p := &pages{public: map[string]*template.Template{}, curator: map[string]*template.Template{}}
+	for _, name := range publicPages {
+		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/public-layout.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, err
+		}
+		p.public[name] = t
+	}
+	for _, name := range curatorPages {
+		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/curator-layout.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, err
+		}
+		p.curator[name] = t
+	}
+	return p, nil
+}
+
+// entryChoice is the data of the entry picker on curator forms.
+type entryChoice struct {
+	Page     curatorPage
+	Selected int64
+}
+
+// portal describes the portal on every page.
+type portal struct {
+	Title       string
+	Description string
+}
+
+func (s *server) portal() portal {
+	return portal{Title: s.Title, Description: s.Description}
+}
+
+func (s *server) renderPublic(w http.ResponseWriter, status int, name string, data publicPage) {
+	data.Portal = s.portal()
+	render(w, status, s.pages.public[name], data)
+}
+
+func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status int, name string, data curatorPage) {
+	data.Portal = s.portal()
+	data.CanSignOut = s.Auth != nil
+	pending, err := s.Store.PendingProposals(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.PendingCount = len(pending)
+	render(w, status, s.pages.curator[name], data)
+}
+
+// render executes a page into a buffer and only writes it when that
+// succeeded, so a template error gives a clean 500 instead of half a page.
+func render(w http.ResponseWriter, status int, t *template.Template, data any) {
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
+		log.Printf("rendering a page: %v", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = buf.WriteTo(w)
+}
+
+var (
+	// Goldmark leaves out raw HTML and dangerous link targets; bluemonday
+	// then keeps only what user content may contain.
+	markdown  = goldmark.New(goldmark.WithExtensions(extension.GFM))
+	sanitizer = bluemonday.UGCPolicy()
+)
+
+func renderMarkdown(source string) template.HTML {
+	var buf bytes.Buffer
+	if err := markdown.Convert([]byte(source), &buf); err != nil {
+		log.Printf("rendering markdown: %v", err)
+		return ""
+	}
+	return template.HTML(sanitizer.SanitizeBytes(buf.Bytes())) //nolint:gosec // sanitized above
+}
+
+func host(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return strings.TrimPrefix(u.Hostname(), "www.")
+}
+
+func linkTitle(title, rawURL string) string {
+	if title != "" {
+		return title
+	}
+	return host(rawURL)
+}
+
+// Dates are shown in UTC, so pages do not depend on the server's zone.
+func formatDate(t time.Time) string { return t.UTC().Format("2 January 2006") }
+
+func entryPath(id int64, slug string) string {
+	return "/works/" + strconv.FormatInt(id, 10) + "/" + slug
+}
+
+// slugify makes a readable address part from a title: lower-case ASCII
+// letters and digits separated by hyphens. Accents are dropped; a title
+// with no Latin letters, such as a Japanese one, gives "entry".
+func slugify(title string) string {
+	var b strings.Builder
+	hyphen := false
+	for _, r := range norm.NFKD.String(strings.ToLower(title)) {
+		switch {
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			if hyphen && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			hyphen = false
+		case unicode.Is(unicode.Mn, r):
+			// a combining accent, dropped
+		default:
+			hyphen = true
+		}
+	}
+	slug := b.String()
+	if len(slug) > 80 {
+		slug = strings.TrimRight(slug[:80], "-")
+	}
+	if slug == "" {
+		return "entry"
+	}
+	return slug
+}
+
+// validSlug tells whether a slug a curator typed is one slugify could make.
+func validSlug(slug string) bool {
+	return slug != "" && slugify(slug) == slug
+}
+
+// webURL checks that raw is an absolute http or https URL.
+func webURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("%q is not a web address starting with http:// or https://", raw)
+	}
+	return u.String(), nil
+}

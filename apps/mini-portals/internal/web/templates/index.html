@@ -1,0 +1,18 @@
+{{define "main"}}
+<h1 class="page-title">Index</h1>
+{{range .Groups}}
+<section class="year-group" aria-labelledby="year-{{.Label}}">
+    <h2 class="year-label" id="year-{{.Label}}">{{.Label}}</h2>
+    <ul class="entry-list">
+        {{range .Entries}}
+        <li class="entry-item">
+            <a href="{{entryPath .ID .Slug}}">{{.Title}}</a>
+            {{with .Type}}<span class="entry-type">{{.}}</span>{{end}}
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{else}}
+<p class="empty">Nothing here yet.</p>
+{{end}}
+{{end}}

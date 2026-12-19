@@ -1,0 +1,31 @@
+{{define "title"}}{{.Entry.Title}} · {{.Portal.Title}}{{end}}
+{{define "main"}}
+<article class="entry">
+    <header class="entry-header">
+        <h1 class="entry-title">{{.Entry.Title}}</h1>
+        {{if or .Entry.Type .Entry.Year}}
+        <p class="entry-meta">
+            {{with .Entry.Type}}<span class="entry-type">{{.}}</span>{{end}}
+            {{with .Entry.Year}}<span class="entry-year">{{.}}</span>{{end}}
+        </p>
+        {{end}}
+    </header>
+    {{with .Entry.Post}}
+    <div class="entry-post">{{markdown .}}</div>
+    {{end}}
+    {{if .Resources}}
+    <section class="resources" aria-labelledby="resources-heading">
+        <h2 id="resources-heading">Links</h2>
+        <ul class="resource-list">
+            {{range .Resources}}
+            <li class="resource">
+                <a class="resource-link" href="{{.URL}}">{{linkTitle .Title .URL}}</a>
+                <span class="resource-host">{{host .URL}}</span>
+                {{with .Annotation}}<p class="resource-annotation">{{.}}</p>{{end}}
+            </li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
+</article>
+{{end}}

@@ -26,6 +26,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/willibrandon/mtlog v0.10.0
 	github.com/wneessen/go-mail v0.8.2
+	github.com/yuin/goldmark v1.8.8
 	golang.org/x/crypto v0.59.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/text v0.44.0

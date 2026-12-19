@@ -1,0 +1,98 @@
+/* The Tadao Ando portal: exposed concrete, light from one side, a great
+   deal of empty space. Warm greys, one dark ink, thin rules and a quiet
+   grotesque; text set narrow and generous. */
+:root {
+    --portal-font-body: "Helvetica Neue", Helvetica, "Hiragino Sans", "Noto Sans JP", Arial, sans-serif;
+    --portal-font-heading: "Helvetica Neue", Helvetica, "Hiragino Sans", "Noto Sans JP", Arial, sans-serif;
+    --portal-font-size: 1rem;
+    --portal-line-height: 1.75;
+    --portal-scale: 1.333;
+    --portal-measure: 34rem;
+
+    --ando-concrete: #e4e2dd;
+    --ando-concrete-light: #efeeea;
+    --ando-ink: #1e1e1c;
+    --ando-shadow: #6f6d68;
+    --ando-light: #fbfaf6;
+
+    --portal-color-background: var(--ando-concrete);
+    --portal-color-text: var(--ando-ink);
+    --portal-color-muted: var(--ando-shadow);
+    --portal-color-link: var(--ando-ink);
+    --portal-color-link-visited: var(--ando-shadow);
+    --portal-color-rule: #c9c6bf;
+    --portal-color-focus: var(--ando-ink);
+
+    --portal-space-lg: 3rem;
+    --portal-space-xl: 7rem;
+}
+
+/* A band of light falls across the top of every page, as through the
+   slit of a concrete wall. */
+body {
+    background:
+        linear-gradient(to bottom, var(--ando-light) 0, var(--ando-concrete-light) 14rem, var(--portal-color-background) 30rem)
+        no-repeat,
+        var(--portal-color-background);
+}
+
+h1,
+h2,
+h3,
+.site-title {
+    font-weight: 300;
+    letter-spacing: 0.02em;
+}
+
+.site-header {
+    padding-block-start: var(--portal-space-xl);
+    border-bottom: none;
+}
+
+.site-title {
+    text-transform: uppercase;
+    letter-spacing: 0.3em;
+    font-size: var(--portal-font-size);
+}
+
+.site-nav ul {
+    gap: var(--portal-space-lg);
+    text-transform: lowercase;
+    letter-spacing: 0.08em;
+}
+
+a {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+}
+
+.site-nav a,
+.entry-item a {
+    text-decoration: none;
+
+    &:hover {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+    }
+}
+
+.page-title,
+.entry-title {
+    font-size: var(--portal-size-2);
+}
+
+.year-label {
+    font-weight: 200;
+    color: var(--portal-color-muted);
+    border-top: 1px solid var(--portal-color-rule);
+    padding-block-start: var(--portal-space-sm);
+}
+
+.resource {
+    padding-block: var(--portal-space-md);
+    border-top: 1px solid var(--portal-color-rule);
+}
+
+.site-footer {
+    border-top: none;
+}

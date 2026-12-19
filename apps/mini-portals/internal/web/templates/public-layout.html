@@ -1,0 +1,34 @@
+{{/* The public pages' HTML is the same for every portal: themes style it
+     with CSS alone. Keep its elements and class names stable. */}}
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{block "title" .}}{{.Portal.Title}}{{end}}</title>
+    {{with .Portal.Description}}<meta name="description" content="{{.}}">{{end}}
+    <link rel="stylesheet" href="/static/public.css">
+    <link rel="stylesheet" href="/theme/theme.css">
+    <link rel="alternate" type="application/atom+xml" title="{{.Portal.Title}}" href="/feed.xml">
+</head>
+<body class="portal">
+    <header class="site-header">
+        <p class="site-title"><a href="/">{{.Portal.Title}}</a></p>
+        {{with .Portal.Description}}<p class="site-description">{{.}}</p>{{end}}
+        <nav class="site-nav" aria-label="Site">
+            <ul>
+                <li><a href="/">Index</a></li>
+                <li><a href="/recent">Recent</a></li>
+                <li><a href="/feed.xml">Feed</a></li>
+            </ul>
+        </nav>
+    </header>
+    <main class="site-main">
+        {{template "main" .}}
+    </main>
+    <footer class="site-footer">
+        <p>An index curated by hand. New links arrive in the <a href="/feed.xml">feed</a>.</p>
+    </footer>
+</body>
+</html>
+{{end}}

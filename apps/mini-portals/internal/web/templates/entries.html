@@ -1,0 +1,35 @@
+{{define "title"}}Entries{{end}}
+{{define "main"}}
+<h1>Entries</h1>
+{{if .Entries}}
+<table class="entry-table">
+    <thead>
+        <tr><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Year</th></tr>
+    </thead>
+    <tbody>
+        {{range .Entries}}
+        <tr>
+            <td><a href="/curate/entries/{{.ID}}">{{.Title}}</a></td>
+            <td>{{.Type}}</td>
+            <td>{{with .Year}}{{.}}{{end}}</td>
+        </tr>
+        {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="empty">No entries yet.</p>
+{{end}}
+
+<section class="card" aria-labelledby="new-entry-heading">
+    <h2 id="new-entry-heading">Add an entry</h2>
+    <form class="stack" method="post" action="/curate/entries">
+        <label>Title <input type="text" name="title" value="{{.NewEntry.Title}}" required></label>
+        <label>Type <input type="text" name="type" value="{{.NewEntry.Type}}" list="entry-types"></label>
+        <label>Year <input type="text" name="year" value="{{with .NewEntry.Year}}{{.}}{{end}}" inputmode="numeric"></label>
+        <datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>
+        <div class="actions">
+            <button class="primary" type="submit">Add entry</button>
+        </div>
+    </form>
+</section>
+{{end}}
