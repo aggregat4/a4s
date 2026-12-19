@@ -103,9 +103,12 @@ following.
   relevant text to a model, which picks an entry from the catalog and writes
   a short annotation backed by the source. Its uncertainty is shown in the
   inbox.
-- **Providers**: search sits behind an interface (Brave first). The model is
-  any OpenAI-compatible chat API. Comparing providers and models is a
-  separate experiment, not part of this spec.
+- **Providers**: search sits behind an interface. Start with Brave and
+  compare Exa on the same queries. Models come from Mistral's EU endpoint.
+  Start with DeepSeek V4.1 Flash for every task, in the newest build Mistral
+  offers, and compare GLM 5.4 on hard cases. The config holds the exact
+  model ID per task. Comparing providers and models is a separate
+  experiment, not part of this spec.
 - **Fetching**: respect robots.txt, send a clear user agent, use timeouts,
   rate-limit per host, and detect page encodings (Japanese sites often use
   Shift_JIS or EUC-JP).
@@ -138,6 +141,8 @@ following.
   month or until the limit is raised.
 - Requests, retries and model tokens per call are bounded.
 - The curator sees usage and the remaining budget.
+- As a backstop, every provider account also has its own hard limit: a
+  monthly limit on Brave and a spending limit on the Mistral API key.
 
 ## Phases
 
