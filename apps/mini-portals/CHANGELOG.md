@@ -62,7 +62,8 @@ Release notes for a tag are taken from the matching version section, so the
   that time, up to a minute.
 - Monitoring: the portal runs its search queries and reads its trusted
   feeds on a schedule, every day unless its file says otherwise, and new
-  pages are drafted into the inbox with how they were found. The new
+  pages are drafted into the inbox with how they were found. Each search
+  and feed takes its turn, so that one cannot fill a run. The new
   "Monitoring" page shows what the portal looks at and its latest runs,
   and can start a run at once.
 - "Find sources" on an entry's page searches the web for the entry's title

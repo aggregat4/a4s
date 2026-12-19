@@ -81,7 +81,8 @@ With search settings in its file, the portal finds pages itself:
 
 Found pages are cleaned of tracking parameters and fragments, and those
 already linked, waiting or reviewed are left out. The rest, up to `max_new`
-a run, are read and drafted like submitted pages; the inbox says how each
+a run, are read and drafted like submitted pages, taken in turns from each
+search and feed so that one cannot fill the run; the inbox says how each
 was found. A found page that drafting judges to be about no work is not
 proposed, and it is not read again.
 

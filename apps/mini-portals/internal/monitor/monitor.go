@@ -240,7 +240,7 @@ func (m *Monitor) queue(ctx context.Context, runID int64, found []store.Found, m
 		clean = append(clean, store.Found{URL: u, FoundBy: f.FoundBy})
 	}
 	result.Found = len(clean)
-	queued, err := m.store.QueueFound(ctx, runID, clean, max)
+	queued, err := m.store.QueueFound(ctx, runID, takeTurns(clean), max)
 	result.Queued = queued
 	return result, err
 }
@@ -268,4 +268,27 @@ func Clean(raw string) (string, bool) {
 		u.RawQuery = query.Encode()
 	}
 	return u.String(), true
+}
+
+// takeTurns orders what was found so that each search and feed has its
+// turn: the best of each, then the second best of each, and so on. A run
+// queues only so many pages, and one query must not take them all.
+func takeTurns(found []store.Found) []store.Found {
+	var order []string
+	groups := map[string][]store.Found{}
+	for _, f := range found {
+		if _, ok := groups[f.FoundBy]; !ok {
+			order = append(order, f.FoundBy)
+		}
+		groups[f.FoundBy] = append(groups[f.FoundBy], f)
+	}
+	turns := make([]store.Found, 0, len(found))
+	for round := 0; len(turns) < len(found); round++ {
+		for _, by := range order {
+			if round < len(groups[by]) {
+				turns = append(turns, groups[by][round])
+			}
+		}
+	}
+	return turns
 }

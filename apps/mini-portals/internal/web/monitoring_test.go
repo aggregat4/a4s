@@ -336,6 +336,30 @@ func TestMonitoringSearchesAndReadsFeedsOnSchedule(t *testing.T) {
 	assert.Len(t, brave.asked, 3)
 }
 
+func TestEverySearchAndFeedGetsATurn(t *testing.T) {
+	site := foundSite(t)
+	brave := newBraveAPI(t, map[string][]string{
+		"Tadao Ando": {site + "/church", site + "/known", site + "/offtopic"},
+		"安藤忠雄":       {site + "/newwork"},
+	})
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`"},
+		"monitoring": {"max_new": 3, "queries": [{"query": "Tadao Ando"}, {"query": "安藤忠雄"}],
+			"feeds": [{"url": "`+site+`/feed.xml", "match": ["ando"]}]}`, &clock{now: testNow})
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
+	searchOnce(t, worker)
+
+	// The first query's best result, then the second query's, then the
+	// feed's: not the first query's three.
+	subs, err := p.store.OpenSubmissions(context.Background())
+	require.NoError(t, err)
+	var queued []string
+	for _, sub := range subs {
+		queued = append(queued, strings.TrimPrefix(sub.URL, site))
+	}
+	assert.Equal(t, []string{"/church", "/newwork", "/review"}, queued)
+}
+
 func TestFeedsAreReadWhenSearchingFails(t *testing.T) {
 	site := foundSite(t)
 	brave := newBraveAPI(t, nil)
