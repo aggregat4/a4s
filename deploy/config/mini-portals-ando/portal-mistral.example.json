@@ -13,7 +13,36 @@
   },
   "budget": {
     "currency": "USD",
-    "monthly": 5
+    "monthly": 5,
+    "monitoring": 2
+  },
+  "search": {
+    "provider": "brave",
+    "price_per_query": 0.005,
+    "results": 10
+  },
+  "monitoring": {
+    "every_hours": 24,
+    "freshness": "pm",
+    "queries": [
+      {
+        "query": "Tadao Ando"
+      },
+      {
+        "query": "安藤忠雄",
+        "language": "ja",
+        "country": "JP"
+      }
+    ],
+    "max_new": 20
+  },
+  "finding": {
+    "names": 3,
+    "context": {
+      "en": "Tadao Ando",
+      "ja": "安藤忠雄"
+    },
+    "max_new": 10
   },
   "seed": {
     "wikidata": {
