@@ -74,6 +74,33 @@
   and `/revoke`). Test that a cross-site post is rejected with 403 and a
   same-origin one is accepted.
 
+### Server shape
+
+New and ported servers follow Notes (`apps/notes/server`):
+
+- `cmd/server/main.go` reads the environment, documented in its package
+  comment, into a `Config` and gets the whole handler from one constructor,
+  which tests call too. Variables: `PORT`, `<APP>_DB_PATH`,
+  `<APP>_AUTH_MODE` (`oidc` or `dev`), `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`,
+  `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`, `<APP>_SESSION_KEY` and
+  `<APP>_COOKIE_SECURE` (default true).
+- Sign-in uses `pkg/auth/session` at `GET /auth/callback` and
+  `POST /auth/logout`. Dev mode needs no OpenID Provider: the user is the
+  `a4_dev_user` cookie.
+- `var version = "dev"` is set at release with
+  `-ldflags "-X main.version=…"`, logged at start and served at
+  `GET /version`. `GET /healthz` answers `ok`. Both are `no-store`.
+- Every response goes through a `Protect` handler: `http.CrossOriginProtection`
+  and the security headers (a strict `Content-Security-Policy`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`).
+- Embedded assets are read once at start and served with a strong `ETag` and
+  `Cache-Control: no-cache`.
+- SQLite through `modernc.org/sqlite` (no CGO): one connection, WAL, foreign
+  keys on, `pkg/migrations`. The store takes a clock, so tests pin the time.
+- `http.Server` sets read-header, read, write and idle timeouts, and SIGTERM
+  shuts it down gracefully. Logging uses the standard `log` package; no chi
+  middleware.
+
 ## Application-specific invariants
 
 - Tasklists targets browsers with `crypto.randomUUID`, IndexedDB,
