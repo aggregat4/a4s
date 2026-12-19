@@ -72,4 +72,53 @@ var schema = []migrations.Migration{
 		);
 		CREATE INDEX changes_at_idx ON changes(at);
 	`},
+	{SequenceId: 2, Sql: `
+		-- A URL a curator submitted, waiting to be read and drafted into a
+		-- proposal.
+		CREATE TABLE submissions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			url TEXT NOT NULL,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			error TEXT NOT NULL DEFAULT '',
+			proposal_id INTEGER REFERENCES proposals(id) ON DELETE SET NULL,
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX submissions_state_idx ON submissions(state, created);
+
+		-- A page as it was read, kept so that a draft can be made again
+		-- from the same input.
+		CREATE TABLE snapshots (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			url TEXT NOT NULL,
+			final_url TEXT NOT NULL,
+			fetched INTEGER NOT NULL,
+			content_type TEXT NOT NULL,
+			title TEXT NOT NULL,
+			text TEXT NOT NULL,
+			sha256 TEXT NOT NULL
+		);
+
+		-- How a proposal was made.
+		ALTER TABLE proposals ADD COLUMN snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL;
+		ALTER TABLE proposals ADD COLUMN model TEXT NOT NULL DEFAULT '';
+		ALTER TABLE proposals ADD COLUMN prompt_version TEXT NOT NULL DEFAULT '';
+		ALTER TABLE proposals ADD COLUMN confidence TEXT NOT NULL DEFAULT '';
+		ALTER TABLE proposals ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+
+		-- Paid calls. A call reserves its most possible cost before it is
+		-- made, and records what it cost afterwards. Amounts are millionths
+		-- of the budget's currency.
+		CREATE TABLE spending (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			at INTEGER NOT NULL,
+			month TEXT NOT NULL,
+			purpose TEXT NOT NULL,
+			state TEXT NOT NULL CHECK (state IN ('reserved', 'settled')),
+			reserved INTEGER NOT NULL,
+			cost INTEGER,
+			detail TEXT NOT NULL DEFAULT ''
+		);
+		CREATE INDEX spending_month_idx ON spending(month);
+	`},
 }

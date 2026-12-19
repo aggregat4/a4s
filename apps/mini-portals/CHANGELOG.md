@@ -21,3 +21,13 @@ Release notes for a tag are taken from the matching version section, so the
   them with its own `theme.css`. A theme for the Tadao Ando portal.
 - `/healthz` and `/version` endpoints, a strict Content Security Policy and
   revalidated, ETag-cached stylesheets.
+- Submitting a page: a curator submits an address in the inbox or with a
+  bookmarklet, and the portal reads it in the background, following
+  robots.txt, and proposes it. A portal with a model has it drafted: the
+  matching entry, an annotation and an excerpt, with the model's confidence
+  and reasons and the page as it was read kept alongside.
+- A monthly budget for model calls: each call reserves its highest cost
+  first, a call over the budget is not made, and the inbox shows what the
+  month has cost.
+- A portal's file, named by `MINIPORTALS_CONFIG`, sets its title, scope,
+  theme, model and budget.

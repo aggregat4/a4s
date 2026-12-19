@@ -55,6 +55,14 @@ type Config struct {
 	// user unless the a4_dev_user cookie names another.
 	Auth    *session.Manager
 	DevUser string
+	// Wake tells the submission worker that a URL was queued. Nil when no
+	// worker runs, as in tests that work submissions themselves.
+	Wake chan<- struct{}
+	// Drafting tells whether a model drafts submissions; Currency and
+	// MonthlyBudget (in millionths) are what it may spend.
+	Drafting      bool
+	Currency      string
+	MonthlyBudget int64
 }
 
 type server struct {
@@ -177,6 +185,10 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))
 	mux.HandleFunc("POST /curate/links/{id}/delete", s.curator(s.deleteLink))
 	mux.HandleFunc("POST /curate/links/{id}/move", s.curator(s.moveLink))
+	mux.HandleFunc("GET /curate/submit", s.curator(s.showSubmit))
+	mux.HandleFunc("POST /curate/submissions", s.curator(s.submitURL))
+	mux.HandleFunc("POST /curate/submissions/{id}/retry", s.curator(s.retrySubmission))
+	mux.HandleFunc("POST /curate/submissions/{id}/dismiss", s.curator(s.dismissSubmission))
 	return nil
 }
 

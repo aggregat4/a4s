@@ -312,26 +312,29 @@ func (s *Store) MoveResource(ctx context.Context, id int64, up bool) error {
 
 // Proposal is a suggested link waiting for review.
 type Proposal struct {
-	ID         int64
+	ID int64
+	ProposalInput
+	Created time.Time
+}
+
+// ProposalInput is a suggested link and how it was made.
+type ProposalInput struct {
 	EntryID    int64 // 0 when no entry is suggested
 	URL        string
 	Title      string
 	Annotation string
 	SourceURL  string
 	Excerpt    string
-	MadeBy     string
-	Created    time.Time
-}
-
-// ProposalInput is a suggested link.
-type ProposalInput struct {
-	EntryID    int64
-	URL        string
-	Title      string
-	Annotation string
-	SourceURL  string
-	Excerpt    string
-	MadeBy     string
+	// MadeBy is "curator" for a proposal added by hand and "model" for a
+	// drafted one, which also records its snapshot, model, prompt
+	// version, confidence ("high", "medium" or "low") and the reasons
+	// for it.
+	MadeBy        string
+	SnapshotID    int64
+	Model         string
+	PromptVersion string
+	Confidence    string
+	Reason        string
 }
 
 func nullableID(id int64) any {
@@ -342,18 +345,15 @@ func nullableID(id int64) any {
 }
 
 // CreateProposal adds a pending proposal to add a link. It fails with
-// ErrAlreadyKnown when the source was reviewed or waits for review.
+// ErrAlreadyKnown when the source was reviewed or waits for review or in a
+// submission.
 func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var known bool
-	err = tx.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sources WHERE url = ?)
-		    OR EXISTS (SELECT 1 FROM proposals WHERE source_url = ? AND state = 'pending')`,
-		in.SourceURL, in.SourceURL).Scan(&known)
+	known, err := isKnown(ctx, tx, in.SourceURL)
 	if err != nil {
 		return 0, err
 	}
@@ -361,9 +361,11 @@ func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, er
 		return 0, ErrAlreadyKnown
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by, created)
-		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
-		nullableID(in.EntryID), in.URL, in.Title, in.Annotation, in.SourceURL, in.Excerpt, in.MadeBy, s.timestamp())
+		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by,
+			snapshot_id, model, prompt_version, confidence, reason, created)
+		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nullableID(in.EntryID), in.URL, in.Title, in.Annotation, in.SourceURL, in.Excerpt, in.MadeBy,
+		nullableID(in.SnapshotID), in.Model, in.PromptVersion, in.Confidence, in.Reason, s.timestamp())
 	if err != nil {
 		return 0, err
 	}
@@ -377,7 +379,8 @@ func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, er
 // PendingProposals returns the proposals waiting for review, oldest first.
 func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, COALESCE(entry_id, 0), url, title, annotation, source_url, excerpt, made_by, created
+		SELECT id, COALESCE(entry_id, 0), url, title, annotation, source_url, excerpt, made_by,
+			COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, created
 		FROM proposals WHERE state = 'pending' ORDER BY created, id`)
 	if err != nil {
 		return nil, err
@@ -387,7 +390,8 @@ func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 	for rows.Next() {
 		var p Proposal
 		var created int64
-		if err := rows.Scan(&p.ID, &p.EntryID, &p.URL, &p.Title, &p.Annotation, &p.SourceURL, &p.Excerpt, &p.MadeBy, &created); err != nil {
+		if err := rows.Scan(&p.ID, &p.EntryID, &p.URL, &p.Title, &p.Annotation, &p.SourceURL, &p.Excerpt, &p.MadeBy,
+			&p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence, &p.Reason, &created); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0).UTC()

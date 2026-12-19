@@ -135,14 +135,44 @@ textarea {
 
 .empty,
 .back,
-.proposal-meta {
+.proposal-meta,
+.submit-help,
+.spending,
+.submission-state {
     color: var(--color-muted);
 }
 
-.proposal-list {
+.submit-help,
+.spending {
+    font-size: var(--font-size-sm);
+}
+
+.bookmarklet {
+    cursor: grab;
+}
+
+.proposal-list,
+.submission-list {
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+.submission {
+    overflow-wrap: anywhere;
+
+    p {
+        margin: 0 0 var(--space-xs);
+    }
+}
+
+.submission-error,
+.confidence-low {
+    color: var(--color-danger);
+}
+
+.proposal-confidence {
+    font-size: var(--font-size-sm);
 }
 
 .proposal-meta {
@@ -166,4 +196,13 @@ textarea {
         border-bottom: 1px solid var(--color-border);
         text-align: start;
     }
+}
+
+details.card > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+details[open] > summary {
+    margin-block-end: var(--space-md);
 }

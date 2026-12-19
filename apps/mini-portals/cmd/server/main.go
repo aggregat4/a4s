@@ -1,18 +1,21 @@
 // Command server serves one Mini Portal: its public pages and its curator
 // UI. Each portal runs as its own instance, with its own database.
 //
-// Configuration comes from the environment:
+// What the portal is about, its theme, and the model and budget that
+// draft its proposals are in the portal's JSON file (see
+// internal/config, and deploy/config/mini-portals-ando for the Ando
+// portal). Deployment
+// comes from the environment:
 //
 //	PORT                      the port to listen on (default 8090)
+//	MINIPORTALS_CONFIG        the portal's JSON file (required)
 //	MINIPORTALS_DB_PATH       the SQLite database (default data/portal.db)
-//	MINIPORTALS_TITLE         the portal's title (required)
-//	MINIPORTALS_DESCRIPTION   one line about the portal
 //	MINIPORTALS_BASE_URL      the public address without a trailing slash,
 //	                          for the feed (default http://localhost:PORT)
-//	MINIPORTALS_THEME_DIR     a folder with the portal's theme.css; without
-//	                          it the plain theme built into the binary is used
 //	MINIPORTALS_CURATORS      the OIDC subjects of the curators, separated
 //	                          by commas
+//	MINIPORTALS_MODEL_API_KEY the key for the portal's model API; needed
+//	                          when the portal file names a model
 //	MINIPORTALS_AUTH_MODE     "oidc" (default) or "dev"
 //
 // Signing in through the OpenID Provider (MINIPORTALS_AUTH_MODE=oidc):
@@ -33,6 +36,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -42,7 +46,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/submit"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/web"
 	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/env"
@@ -59,9 +67,13 @@ func main() {
 
 func run() error {
 	port := env.GetIntFromEnv("PORT", 8090)
-	title := strings.TrimSpace(os.Getenv("MINIPORTALS_TITLE"))
-	if title == "" {
-		return errors.New("MINIPORTALS_TITLE is required")
+	configPath := os.Getenv("MINIPORTALS_CONFIG")
+	if configPath == "" {
+		return errors.New("MINIPORTALS_CONFIG is required")
+	}
+	portal, err := config.Load(configPath)
+	if err != nil {
+		return err
 	}
 
 	dbPath := env.GetStringFromEnv("MINIPORTALS_DB_PATH", filepath.Join("data", "portal.db"))
@@ -74,17 +86,39 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 
+	wake := make(chan struct{}, 1)
+	worker := &submit.Worker{
+		Store: db,
+		Fetcher: fetch.New(fetch.Options{
+			UserAgent:    portal.Fetch.UserAgent,
+			MaxBytes:     portal.Fetch.MaxBytes,
+			Timeout:      time.Duration(portal.Fetch.TimeoutSeconds) * time.Second,
+			HostInterval: time.Duration(portal.Fetch.HostIntervalSeconds) * time.Second,
+		}),
+		Wake: wake,
+	}
 	cfg := web.Config{
 		Store:       db,
 		Version:     version,
-		Title:       title,
-		Description: os.Getenv("MINIPORTALS_DESCRIPTION"),
+		Title:       portal.Title,
+		Description: portal.Description,
 		BaseURL:     strings.TrimRight(env.GetStringFromEnv("MINIPORTALS_BASE_URL", "http://localhost:"+strconv.Itoa(port)), "/"),
 		Curators:    strings.Split(os.Getenv("MINIPORTALS_CURATORS"), ","),
+		Wake:        wake,
+		Currency:    portal.Budget.Currency,
 	}
-	if dir := os.Getenv("MINIPORTALS_THEME_DIR"); dir != "" {
-		cfg.Theme = os.DirFS(dir)
-		log.Printf("theme from %s", dir)
+	if portal.Theme != "" {
+		cfg.Theme = os.DirFS(portal.Theme)
+		log.Printf("theme from %s", portal.Theme)
+	}
+	if portal.Model != nil {
+		worker.Drafter, err = draft.New(portal, os.Getenv("MINIPORTALS_MODEL_API_KEY"), db)
+		if err != nil {
+			return fmt.Errorf("%w (set MINIPORTALS_MODEL_API_KEY)", err)
+		}
+		cfg.Drafting = true
+		cfg.MonthlyBudget = int64(math.Round(portal.Budget.Monthly * 1e6))
+		log.Printf("drafting with %s, at most %s a month", portal.Model.Name, draft.FormatMoney(cfg.MonthlyBudget, cfg.Currency))
 	}
 	switch mode := env.GetStringFromEnv("MINIPORTALS_AUTH_MODE", "oidc"); mode {
 	case "dev":
@@ -122,9 +156,18 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan error, 1)
+	go func() { workerDone <- worker.Run(workerCtx) }()
+	defer func() {
+		stopWorker()
+		if err := <-workerDone; err != nil {
+			log.Printf("submissions: %v", err)
+		}
+	}()
 	errs := make(chan error, 1)
 	go func() {
-		log.Printf("mini-portals %s serving %q on %s", version, title, server.Addr)
+		log.Printf("mini-portals %s serving %q on %s", version, portal.Title, server.Addr)
 		errs <- server.ListenAndServe()
 	}()
 	select {

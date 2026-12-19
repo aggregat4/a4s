@@ -17,6 +17,4 @@ tasks:
       PORT: '8090'
       MINIPORTALS_AUTH_MODE: dev
       MINIPORTALS_DB_PATH: data/dev.db
-      MINIPORTALS_TITLE: Tadao Ando
-      MINIPORTALS_DESCRIPTION: A hand-curated index of the architect's work.
-      MINIPORTALS_THEME_DIR: themes/ando
+      MINIPORTALS_CONFIG: ../../deploy/config/mini-portals-ando/portal.json

@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
 	"slices"
 	"strconv"
@@ -39,6 +40,13 @@ type curatorPage struct {
 	KeepForm  bool
 	Resources []store.Resource
 	NewLink   store.LinkInput
+
+	Submissions []store.Submission
+	SubmitURL   string
+	Bookmarklet template.URL
+	Drafting    bool
+	Spent       string
+	Budget      string
 }
 
 // formError is a mistake in what a curator typed, shown on the form.
@@ -161,6 +169,10 @@ func (s *server) renderInbox(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	if page.Entries, err = s.Store.Entries(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if err := s.inboxExtras(r, &page); err != nil {
 		s.internalError(w, err)
 		return
 	}

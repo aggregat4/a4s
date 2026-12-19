@@ -1,0 +1,18 @@
+{
+  "title": "Tadao Ando",
+  "description": "A hand-curated index of the architect's work.",
+  "scope": "The buildings, projects, writings and exhibitions of the Japanese architect Tadao Ando (安藤忠雄), and writing about them.",
+  "theme": "theme",
+  "model": {
+    "base_url": "https://api.eu.mistral.ai/v1",
+    "name": "deepseek-v4-1-flash-1017",
+    "input_price": 0.12,
+    "output_price": 0.48,
+    "max_output_tokens": 800,
+    "max_source_chars": 12000
+  },
+  "budget": {
+    "currency": "USD",
+    "monthly": 5
+  }
+}

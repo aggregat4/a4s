@@ -3,7 +3,8 @@
 A small, hand-curated index of links on one topic. Each portal runs as its
 own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
-meant to become; this is phase 1, the manual curation loop.
+meant to become; phases 1 (the manual curation loop) and 2 (submitting a
+URL) are built.
 
 ## Running it
 
@@ -15,8 +16,37 @@ serves the Ando portal in dev mode on <http://localhost:8090>, with its
 database in `data/dev.db`. In dev mode you are a curator: the curator UI is
 at <http://localhost:8090/curate>.
 
-The server's settings, including signing in through the A4S OpenID Provider,
-are listed at the top of [`cmd/server/main.go`](cmd/server/main.go).
+A portal is described by a JSON file: its title, what it is about, its
+theme, and the model and monthly budget that draft its proposals
+([`internal/config`](internal/config/config.go) lists every setting). The
+Ando portal's is [`deploy/config/mini-portals-ando/portal.json`](../../deploy/config/mini-portals-ando/portal.json).
+Deployment settings, including signing in through the A4S OpenID Provider
+and the model's API key, come from the environment and are listed at the
+top of [`cmd/server/main.go`](cmd/server/main.go).
+
+## Submitting a page
+
+A curator submits an address in the inbox, or with the bookmarklet shown
+there. The portal reads the page in the background: it follows the site's
+robots.txt, waits between requests to one site, and keeps a snapshot of the
+text it read. Without a model, the page becomes a proposal with its title.
+With one, the model picks the matching entry and drafts an annotation and a
+supporting excerpt; the inbox shows its confidence and reasons, and the
+model, prompt version and snapshot are kept with the proposal.
+
+Every model call is paid out of the monthly budget. A call first reserves
+the most it can cost (its request plus its longest answer); afterwards the
+reservation becomes what the API reports. A call that would go over the
+budget is not made, and its submission waits for a retry. A call cut short
+by a restart counts at what it reserved. The inbox shows what this month
+has cost.
+
+To draft with DeepSeek V4.1 Flash on Mistral's EU endpoint, copy
+[`portal-mistral.example.json`](../../deploy/config/mini-portals-ando/portal-mistral.example.json),
+check its model name and prices against Mistral's current price list, and
+set `MINIPORTALS_MODEL_API_KEY` to a key from <https://console.mistral.ai>.
+Set a spending limit on the key there as well: the portal's budget relies on
+the prices in its file.
 
 ## Pages
 
@@ -24,14 +54,15 @@ are listed at the top of [`cmd/server/main.go`](cmd/server/main.go).
 - `/works/{id}/{slug}`: an entry with its post and links; an address with
   an outdated slug redirects to the current one
 - `/recent` and `/feed.xml`: the latest changes, as a page and an Atom feed
-- `/curate`: the inbox of proposals, and from there the entries
+- `/curate`: the inbox: submitting pages, reviewing proposals, and from
+  there the entries
 
 ## Themes
 
 The public pages share one set of HTML. A portal styles them with a
-`theme.css` in the folder named by `MINIPORTALS_THEME_DIR`, served at
+`theme.css` in the folder named by its file's `theme`, served at
 `/theme/`. The theme loads after the base stylesheet
 ([`internal/web/static/public.css`](internal/web/static/public.css)): it sets
 the `--portal-*` custom properties and may add rules of its own. Without a
 theme folder, a plain theme built into the binary is used.
-[`themes/ando`](themes/ando) is the Ando portal's theme.
+[`deploy/config/mini-portals-ando/theme`](../../deploy/config/mini-portals-ando/theme) is the Ando portal's theme.
