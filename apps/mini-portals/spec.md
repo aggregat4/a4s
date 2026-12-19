@@ -1,45 +1,157 @@
 # Mini Portals
 
-Mini Portals is an A4S service for publishing curated indexes on focused topics. The first mini portal covers Tadao Ando's work. Its editorial reference is Robot Wisdom and the early web tradition of compact, hand-edited link indexes. The Ando index should grow toward a catalog of his work, with links that give readers a reason to explore each project.
+A mini portal is a small, hand-curated index of links on one topic, in the
+spirit of Robot Wisdom and the early web. Software finds and drafts; a curator
+decides what gets published.
 
-## Public portal
+The first portal covers the work of Tadao Ando. It should grow into a catalog
+of his buildings, unrealized designs and installations, each with links worth
+following.
 
-- Provide a public index of entries with stable URLs. The Ando portal can include buildings, unrealized designs, installations, and other works.
-- Render entry pages from a shared template. Show the post and approved resources where present. An entry can consist of a title and curated links.
+## Shape of the app
 
-## Entries and resources
+- One independently deployable Go app under `apps/mini-portals`.
+- One instance serves one portal. Each instance has its own config file,
+  SQLite database, curators and budget. More portals means more instances of
+  the same binary.
+- The config holds everything topic-specific: title, scope, languages,
+  search queries, trusted feeds, what is worth reviewing, limits and prices.
+  There is no setup UI.
+- Pages are rendered on the server with Go templates and follow the A4S UI
+  rules.
 
-- Store entries, resources, and review state in SQLite. An entry has a stable ID and URL, a title, timestamps, and an optional Markdown post. Put details such as location or project dates in the post when useful. Add structured fields only when an editorial or browsing need calls for them.
-- Start with link and image resources. A link has a destination URL and an optional curator annotation. Store image bytes in SQLite along with resource metadata such as media type, source, credit, and reuse rights.
-- Give each image a stable internal URL, such as `/media/42`. Posts can use standard Markdown image syntax, such as `![Interior of the Church of the Light](/media/42)`. The public media route serves approved images only. Signed-in curators can preview pending images in the inbox.
+## Styling
 
-## Curation and publishing
+- The curator UI is a tool and uses the Tasklists look, like other A4S apps.
+- The public pages are for reading, and each portal styles them in its own
+  way, in the manner of CSS Zen Garden:
+  - The public HTML is the same for every portal and cannot be changed per
+    portal. It is semantic and stable, with a small, documented set of class
+    names. Every feature works under every theme.
+  - A base stylesheet provides layout, readable type for posts, and
+    accessibility. It is driven by custom properties: colors, fonts, type
+    scale, spacing, line length.
+  - A theme is CSS only: it sets those properties and can add its own rules.
+    No JavaScript, and fonts are served by the portal itself.
+  - The binary includes a plain default theme. The config can point to a
+    theme folder (CSS, fonts, images), so a theme changes without a release.
+- Start with the base stylesheet and an Ando theme written against the
+  fixed HTML. Write down what themes may rely on once a second portal needs
+  it.
 
-- Use the existing A4S OpenID Provider and follow the Bookmarks sign-in and session pattern. Enforce curator access on the server for editorial actions. Use the existing A4S UI library for the inbox.
-- Show each proposal with its source URL, a supporting excerpt, the suggested catalog entry, and an editable annotation. The curator can change the target or annotation, approve, or reject. Only approved changes appear publicly.
-- Start with one action that adds a link to an existing entry. Approving a link updates its entry's resource list without editing the post. Add targeted authoring actions as repeated needs emerge.
-- Keep track of reviewed sources so reruns do not recreate handled proposals. Reuse curator-confirmed aliases when matching later sources to an entry.
+## Data
 
-## Discovery
+- **Entry**: a work in the catalog. It has a numeric ID, a slug, a title,
+  a type (building, unrealized design, installation, …), a year, aliases in
+  any language, an optional Markdown post, and timestamps.
+- **Resource**: something published on an entry. It is a link or an image.
+  - A link has a URL, a title, an optional annotation, and an optional
+    archive URL.
+  - An image has its bytes, media type, source URL, credit, and a licence
+    status: `open`, `permission`, `unknown` or `restricted`.
+- **Proposal**: a suggested change waiting for review. It records its source
+  URL, the excerpt that supports it, the suggested change, and how it was
+  made (fetch time, model, prompt version). Approving a proposal applies the
+  change. Rejected proposals stay on record.
+- **Source**: every URL that was reviewed, so reruns do not propose it again.
 
-- **Seeding** is an explicit, bounded run. Search broadly in English and Japanese, group sources about the same work, and propose the initial catalog entries for review.
-- **Monitoring** runs on a schedule with a smaller budget. Start with a few targeted queries for `Tadao Ando` and `安藤忠雄`, supplemented by feeds from trusted sources where available. A new essay usually belongs on an existing page. A commission or a correction can be proposed as a catalog change once those review actions are needed.
-- Bound image imports with configurable limits on the number of downloads attempted and total bytes downloaded per source and per run, plus a maximum size per image. Enforce the byte limits while reading the response, stop when the applicable limit is reached, and discard incomplete images. A gallery can remain a link when only a few of its images are worth importing.
-- Deduplicate results before sending relevant source text to a hosted model. Have it propose a catalog match and a short, source-backed annotation, with uncertainty visible to the curator.
-- Start with Brave for search and compare Exa on the same queries. Trial GLM 5.3 Flash on the Hetzner Inference API, with full GLM 5.3 as a comparison on harder examples. Judge search by distinct links worth publishing and judge drafts by correct catalog matches, support from the source, and editing time on the same English and Japanese examples.
+## Public pages
 
-## Reprocessing and corpus review
+- `/` lists entries grouped by year.
+- `/works/{id}/{slug}` shows an entry: its post, then its links and images.
+  An outdated slug redirects to the current one.
+- `/recent` lists the latest approved changes, newest first, and `/feed.xml`
+  offers them as an Atom feed.
+- `/media/{id}` serves an image. Only published images are served, with
+  long-lived cache headers.
+- Markdown is rendered without raw HTML and sanitized.
+- A link that is found to be dead points to its archived copy.
 
-- Keep source inputs separate from published text. Record the source URL, fetch time, and the text or excerpts used for each generated draft, along with the model and prompt version. Keep enough input to rerun a draft when the source, prompt, or model changes.
-- Let the curator rerun a summary, post, or annotation for one entry or a selected batch within the existing spending limits. Show the proposed revision as a diff against the current published text. Apply it only after curator approval so existing copy and hand edits remain in place during review.
-- Show counts of published entries, approved resources, and pending proposals. Flag entries without sources, broken links, and summaries whose source has changed so the curator can see what needs attention.
+## Curating
+
+- Curators sign in with the A4S OpenID Provider, using `pkg/auth` as
+  Bookmarks does. The config lists the curators' OpenID subjects. The server
+  checks this on every editorial action. Public pages need no sign-in.
+- The inbox shows each proposal with its source, excerpt, suggested entry
+  and an editable annotation. The curator can change the target entry and
+  the annotation, then approve or reject.
+- When the curator changes the target entry, offer to save the matched name
+  as an alias of that entry, to help match later sources.
+- Proposal types:
+  - add a link to an entry
+  - add an image to an entry
+  - create an entry
+  - change an entry's post, shown as a diff against the current text
+- The curator can also do these directly: create and edit entries, write
+  posts, edit, reorder and remove resources, and upload images.
+- Images with licence status `unknown` or `restricted` stay private after
+  approval. The curator can publish one explicitly; its credit is then
+  shown. Curators can always see every image.
+
+## Finding sources
+
+- **Submit a URL**: the curator pastes a URL, or uses a bookmarklet. The app
+  fetches it, drafts the entry match and annotation, and puts a proposal in
+  the inbox.
+- **Seeding**: build the initial catalog from Wikidata and Wikipedia's lists
+  of the architect's works. This gives titles, aliases in English and
+  Japanese, years and types. Seeding creates "create entry" proposals.
+- **Monitoring**: a scheduled job runs the configured search queries (for
+  Ando: `Tadao Ando`, `安藤忠雄`) and reads trusted feeds. New sources become
+  proposals.
+- **Drafting**: drop known and duplicate sources first. Then send the
+  relevant text to a model, which picks an entry from the catalog and writes
+  a short annotation backed by the source. Its uncertainty is shown in the
+  inbox.
+- **Providers**: search sits behind an interface (Brave first). The model is
+  any OpenAI-compatible chat API. Comparing providers and models is a
+  separate experiment, not part of this spec.
+- **Fetching**: respect robots.txt, send a clear user agent, use timeouts,
+  rate-limit per host, and detect page encodings (Japanese sites often use
+  Shift_JIS or EUC-JP).
+- **Images**: limit the number of downloads and total bytes per source and
+  per run, plus a maximum size per image. Enforce the limits while reading,
+  and discard incomplete images. A gallery can stay a link when only a few
+  of its images are worth importing.
+
+## Corpus health
+
+- Show counts of published entries, published resources and pending
+  proposals.
+- A scheduled job checks links. A link that has died points to its archived
+  copy and is flagged.
+- Flag entries without links, and entries whose sources changed after their
+  annotation or post was drafted.
+- The curator can redraft an annotation or post for one entry or a selection
+  of entries. Each redraft is a proposal shown as a diff; nothing changes
+  until it is approved.
 
 ## Spending limits
 
-Give each portal a monthly budget, plus separate limits for seeding and scheduled monitoring. Use low-volume defaults and bound requests, retries, and billable model tokens. Before each paid call, reserve its maximum estimated cost against the remaining budget. Pause paid work when the next call would exceed the limit. Show usage and remaining budget to the curator.
+- Each portal has a monthly budget, with separate limits for seeding and
+  monitoring. Defaults are low.
+- The config has prices for search queries and model tokens.
+- Before each paid call, reserve its maximum cost. Afterwards, replace the
+  reservation with the real cost. Reservations left behind by a crash are
+  released on startup.
+- When the next call would go over a limit, paid work pauses until the next
+  month or until the limit is raised.
+- Requests, retries and model tokens per call are bounded.
+- The curator sees usage and the remaining budget.
 
-## First implementation
+## Phases
 
-Build Mini Portals as an independently deployable app in the A4S monorepo. Start with one public Ando entry and one manually seeded link proposal. Sign in, edit the annotation, approve it, and verify that the link appears on the public page. Add automated discovery once this loop works.
+1. **Manual loop**: one Ando entry and one link proposal added by hand. Sign
+   in, edit the annotation, approve, and see the link on the public page.
+   Also direct editing of entries and resources, `/recent` and the feed,
+   the base stylesheet and a first Ando theme.
+2. **Submit a URL**: fetching, drafting, provenance, spending limits.
+3. **Seeding** from Wikidata and Wikipedia, with "create entry" proposals
+   and aliases.
+4. **Monitoring** with search and feeds.
+5. **Images**: import, upload, licence status.
+6. **Corpus health and redrafting.**
 
-Keep topic-specific settings in the portal configuration, including scope, languages, sources, and what is worth reviewing. Build the first version around Ando and defer a portal setup UI until the workflow is established.
+From the first commit: a `CHANGELOG.md`, a Taskfile hooked into the root
+tasks, and deployment on dendriform as a systemd service like the other A4S
+apps, with backups of the database.
