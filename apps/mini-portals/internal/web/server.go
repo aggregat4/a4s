@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"io/fs"
 	"log"
 	"net/http"
@@ -64,6 +65,13 @@ type Config struct {
 	Drafting bool
 	// Seeding tells whether the portal can seed its catalog from Wikidata.
 	Seeding bool
+	// Monitoring is what the portal looks at on a schedule, nil when it
+	// does not, and Finding tells whether a curator can search for an
+	// entry's sources. MonitoringBudget (in millionths) is what they may
+	// spend.
+	Monitoring       *config.Monitoring
+	Finding          bool
+	MonitoringBudget int64
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
 	Currency      string
@@ -209,6 +217,9 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog))
 	mux.HandleFunc("POST /curate/entry-proposals/{id}/approve", s.curator(s.approveEntryProposal))
 	mux.HandleFunc("POST /curate/entry-proposals/{id}/reject", s.curator(s.rejectEntryProposal))
+	mux.HandleFunc("POST /curate/entries/{id}/find-sources", s.curator(s.findSources))
+	mux.HandleFunc("GET /curate/monitoring", s.curator(s.showMonitoring))
+	mux.HandleFunc("POST /curate/monitoring", s.curator(s.monitorNow))
 	mux.HandleFunc("GET /curate/submit", s.curator(s.showSubmit))
 	mux.HandleFunc("POST /curate/submissions", s.curator(s.submitURL))
 	mux.HandleFunc("POST /curate/submissions/{id}/retry", s.curator(s.retrySubmission))

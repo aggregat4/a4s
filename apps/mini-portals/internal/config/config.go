@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,11 @@ type Portal struct {
 	Seed *Seed `json:"seed"`
 	// Images bounds downloading and keeping images.
 	Images Images `json:"images"`
+	// Search finds pages for monitoring and "Find sources"; without it
+	// neither searches. Monitoring without search can still read feeds.
+	Search     *Search     `json:"search"`
+	Monitoring *Monitoring `json:"monitoring"`
+	Finding    *Finding    `json:"finding"`
 }
 
 // Images bounds the images taken from one address, and each image.
@@ -96,10 +102,68 @@ type Model struct {
 	Attempts       int `json:"attempts"`
 }
 
-// Budget is the monthly spending limit, in Currency.
+// Budget is the monthly spending limit, in Currency. Monitoring bounds,
+// within it, what the portal spends on its own: searching, and drafting
+// what it found. It is half the monthly budget unless set.
 type Budget struct {
-	Currency string  `json:"currency"`
-	Monthly  float64 `json:"monthly"`
+	Currency   string  `json:"currency"`
+	Monthly    float64 `json:"monthly"`
+	Monitoring float64 `json:"monitoring"`
+}
+
+// Search is the search provider the portal finds pages with.
+type Search struct {
+	// Provider is "brave", the only one so far.
+	Provider string `json:"provider"`
+	// PricePerQuery is what one query costs, in the budget's currency.
+	PricePerQuery float64 `json:"price_per_query"`
+	// Results is how many results of each query are read, at most 20.
+	Results int `json:"results"`
+	// Endpoint is the provider's address; tests point it elsewhere.
+	Endpoint string `json:"endpoint"`
+}
+
+// Query is a search the portal runs, in a language and a country.
+type Query struct {
+	Query    string `json:"query"`
+	Language string `json:"language"`
+	Country  string `json:"country"`
+}
+
+// Feed is a trusted feed. When Match is set, only items that name one of
+// its terms are taken, so that a general architecture feed can be read.
+type Feed struct {
+	URL   string   `json:"url"`
+	Match []string `json:"match"`
+}
+
+// Monitoring is what the portal looks at on a schedule.
+type Monitoring struct {
+	// EveryHours is how often it looks; 24 unless set.
+	EveryHours int `json:"every_hours"`
+	// Freshness limits search results to recent ones: "pd" (a day), "pw"
+	// (a week), "pm" (a month) or "py" (a year). Empty means any age.
+	Freshness string  `json:"freshness"`
+	Queries   []Query `json:"queries"`
+	Feeds     []Feed  `json:"feeds"`
+	// MaxNew is the most pages one run queues for drafting; 20 unless
+	// set. What is left is found again by the next run.
+	MaxNew int `json:"max_new"`
+}
+
+// Finding is how "Find sources" searches for one entry: by its title and
+// other names, each with the context of its language, such as "Tadao
+// Ando" for English names and "安藤忠雄" for Japanese ones.
+type Finding struct {
+	// Context maps a language ("en", "ja") to the words added to a name
+	// in it; "" is for names of any other language.
+	Context map[string]string `json:"context"`
+	// Names is how many of the entry's names are searched for; 3 unless
+	// set.
+	Names int `json:"names"`
+	// MaxNew is the most pages one search queues for drafting; 10 unless
+	// set.
+	MaxNew int `json:"max_new"`
 }
 
 // Fetch bounds reading pages.
@@ -183,6 +247,9 @@ func Parse(data []byte) (Portal, error) {
 	if images.CommonsAPI == "" {
 		images.CommonsAPI = "https://commons.wikimedia.org/w/api.php"
 	}
+	if err := p.checkSearch(); err != nil {
+		return Portal{}, err
+	}
 	if p.Seed != nil {
 		w := &p.Seed.Wikidata
 		if w.Property == "" || w.Item == "" {
@@ -228,4 +295,82 @@ func Parse(data []byte) (Portal, error) {
 // sets none.
 func DefaultUserAgent(baseURL string) string {
 	return "MiniPortals/1 (+" + baseURL + "; https://github.com/aggregat4/a4s)"
+}
+
+// checkSearch checks the search, monitoring and finding settings and fills
+// in their defaults.
+func (p *Portal) checkSearch() error {
+	if s := p.Search; s != nil {
+		if s.Provider != "brave" {
+			return fmt.Errorf("search.provider %q is not one the portal knows; use \"brave\"", s.Provider)
+		}
+		if s.PricePerQuery <= 0 {
+			return errors.New("search needs price_per_query, so that its cost is known")
+		}
+		if p.Budget.Monthly == 0 {
+			return errors.New("search needs a budget.monthly above zero")
+		}
+		if s.Results == 0 {
+			s.Results = 10
+		}
+		if s.Results < 1 || s.Results > 20 {
+			return errors.New("search.results must be between 1 and 20")
+		}
+		if s.Endpoint == "" {
+			s.Endpoint = "https://api.search.brave.com/res/v1/web/search"
+		}
+	}
+	if m := p.Monitoring; m != nil {
+		if len(m.Queries) > 0 && p.Search == nil {
+			return errors.New("monitoring.queries need search settings")
+		}
+		if len(m.Queries) == 0 && len(m.Feeds) == 0 {
+			return errors.New("monitoring needs queries or feeds")
+		}
+		for _, q := range m.Queries {
+			if strings.TrimSpace(q.Query) == "" {
+				return errors.New("monitoring.queries must not be empty")
+			}
+		}
+		for _, f := range m.Feeds {
+			if u, err := url.Parse(f.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return fmt.Errorf("monitoring.feeds: %q is not a web address", f.URL)
+			}
+		}
+		switch m.Freshness {
+		case "", "pd", "pw", "pm", "py":
+		default:
+			return errors.New(`monitoring.freshness must be "pd", "pw", "pm" or "py"`)
+		}
+		if m.EveryHours == 0 {
+			m.EveryHours = 24
+		}
+		if m.MaxNew == 0 {
+			m.MaxNew = 20
+		}
+		if m.EveryHours < 1 || m.MaxNew < 1 {
+			return errors.New("monitoring.every_hours and max_new must be positive")
+		}
+	}
+	if f := p.Finding; f != nil {
+		if p.Search == nil {
+			return errors.New("finding needs search settings")
+		}
+		if f.Names == 0 {
+			f.Names = 3
+		}
+		if f.MaxNew == 0 {
+			f.MaxNew = 10
+		}
+		if f.Names < 1 || f.MaxNew < 1 {
+			return errors.New("finding.names and max_new must be positive")
+		}
+	}
+	if p.Budget.Monitoring == 0 {
+		p.Budget.Monitoring = p.Budget.Monthly / 2
+	}
+	if p.Budget.Monitoring < 0 || p.Budget.Monitoring > p.Budget.Monthly {
+		return errors.New("budget.monitoring must be between zero and budget.monthly")
+	}
+	return nil
 }

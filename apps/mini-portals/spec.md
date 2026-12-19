@@ -141,6 +141,9 @@ following.
 - Each portal has a monthly budget, with separate limits for seeding and
   monitoring. Defaults are low.
 - The config has prices for search queries and model tokens.
+- Monitoring and "Find sources" spend within the monitoring limit: their
+  searches, and drafting the pages they found. A page they found that
+  drafting judges to be off topic is left out of the inbox.
 - Before each paid call, reserve its maximum cost. Afterwards, replace the
   reservation with the real cost. Reservations left behind by a crash are
   released on startup.

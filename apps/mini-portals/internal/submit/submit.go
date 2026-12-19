@@ -1,7 +1,8 @@
 // Package submit works in the background: it turns submitted URLs into
 // proposals, reading each page and, when the portal has a model, having it
-// drafted, it seeds the catalog when a curator asks, and it looks for
-// images at the addresses curators give.
+// drafted, it seeds the catalog when a curator asks, it looks for
+// images at the addresses curators give, and it searches for pages: on a
+// schedule, and for an entry when a curator asks.
 package submit
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
@@ -30,6 +32,10 @@ type Worker struct {
 	Seeder *seed.Seeder
 	// Images proposes images; nil leaves image imports queued.
 	Images *imageimport.Importer
+	// Monitor works search runs; nil leaves them queued.
+	Monitor *monitor.Monitor
+	// MonitorEvery is how often monitoring runs; zero never schedules it.
+	MonitorEvery time.Duration
 	// Wake, when sent to, makes a waiting worker look at once.
 	Wake chan struct{}
 }
@@ -47,6 +53,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
+		if w.MonitorEvery > 0 {
+			if _, err := w.Store.QueueMonitorIfDue(ctx, w.MonitorEvery); err != nil {
+				log.Printf("monitoring: %v", err)
+			}
+		}
 		if _, err := w.SeedNext(ctx); err != nil {
 			log.Printf("seeding: %v", err)
 		}
@@ -54,6 +65,16 @@ func (w *Worker) Run(ctx context.Context) error {
 			worked, err := w.ImportNext(ctx)
 			if err != nil {
 				log.Printf("image imports: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
+		}
+		for {
+			worked, err := w.SearchNext(ctx)
+			if err != nil {
+				log.Printf("searches: %v", err)
 				break
 			}
 			if !worked {
@@ -91,7 +112,14 @@ func (w *Worker) ProcessNext(ctx context.Context) (bool, error) {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		return true, w.Store.FailSubmission(ctx, sub.ID, failure(err))
+		reason := failure(err)
+		if sub.FoundBy != "" && errors.Is(err, store.ErrOverBudget) {
+			reason = "Paused: drafting it would go over this month's budget for monitoring. Retry when the budget allows."
+		}
+		return true, w.Store.FailSubmission(ctx, sub.ID, reason)
+	}
+	if outcome.offTopic != "" {
+		return true, w.Store.DropSubmission(ctx, sub.ID, outcome.offTopic)
 	}
 	if outcome.entry != nil {
 		_, err = w.Store.CompleteSubmissionAsEntry(ctx, sub.ID, outcome.snapshot, *outcome.entry)
@@ -99,6 +127,26 @@ func (w *Worker) ProcessNext(ctx context.Context) (bool, error) {
 		_, err = w.Store.CompleteSubmission(ctx, sub.ID, outcome.snapshot, outcome.link)
 	}
 	return true, err
+}
+
+// SearchNext works the oldest queued search run: it queues the new pages
+// it finds for drafting. It returns false when no run was queued.
+func (w *Worker) SearchNext(ctx context.Context) (bool, error) {
+	if w.Monitor == nil {
+		return false, nil
+	}
+	run, ok, err := w.Store.ClaimSearchRun(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	result, err := w.Monitor.Run(ctx, run)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return true, w.Store.FailSearchRun(ctx, run.ID, failure(err))
+	}
+	return true, w.Store.FinishSearchRun(ctx, run.ID, result.Searches, result.Found, result.Queued, result.Note())
 }
 
 // SeedNext works the oldest queued seed run: it asks Wikidata for the
@@ -152,6 +200,9 @@ type outcome struct {
 	snapshot store.Snapshot
 	link     store.ProposalInput
 	entry    *store.EntryProposalInput
+	// offTopic is why a found page is left out: drafting matched it to no
+	// entry, old or new.
+	offTopic string
 }
 
 func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, error) {
@@ -169,6 +220,7 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 		Title:     page.Title,
 		Excerpt:   opening(page.Text, 300),
 		MadeBy:    "curator",
+		FoundBy:   sub.FoundBy,
 	}
 	if w.Drafter == nil {
 		return outcome{snapshot: snapshot, link: proposal}, nil
@@ -177,9 +229,21 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	if err != nil {
 		return outcome{}, err
 	}
-	d, err := w.Drafter.Draft(ctx, page, catalog)
+	draftPage := w.Drafter.Draft
+	if sub.FoundBy != "" {
+		draftPage = w.Drafter.DraftFound
+	}
+	d, err := draftPage(ctx, page, catalog)
 	if err != nil {
 		return outcome{}, err
+	}
+	if sub.FoundBy != "" && d.EntryID == 0 && d.NewEntry == nil {
+		// A curator chose to submit a page; a search did not.
+		reason := d.Reason
+		if reason == "" {
+			reason = "it is about no work in the catalog."
+		}
+		return outcome{offTopic: reason}, nil
 	}
 	if d.NewEntry != nil {
 		title := proposal.Title
@@ -205,6 +269,7 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 			PromptVersion: d.Prompt,
 			Confidence:    d.Confidence,
 			Reason:        d.Reason,
+			FoundBy:       sub.FoundBy,
 		}}, nil
 	}
 	proposal.MadeBy = "model"

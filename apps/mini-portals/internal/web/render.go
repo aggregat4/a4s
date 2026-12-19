@@ -29,7 +29,7 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring"}
 )
 
 func parsePages() (*pages, error) {
@@ -133,6 +133,7 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	data.Licences = store.Licences
+	data.Monitoring = s.Monitoring
 	render(w, status, s.pages.curator[name], data)
 }
 

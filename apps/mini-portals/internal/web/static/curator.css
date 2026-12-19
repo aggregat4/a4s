@@ -168,6 +168,7 @@ textarea {
 }
 
 .submission-error,
+.run-failed,
 .confidence-low {
     color: var(--color-danger);
 }
@@ -246,4 +247,22 @@ details[open] > summary {
     color: var(--color-muted);
     font-size: var(--font-size-sm);
     overflow-wrap: anywhere;
+}
+
+.search-list,
+.run-list {
+    margin: 0;
+    padding-inline-start: var(--space-lg);
+    overflow-wrap: anywhere;
+}
+
+.run-list {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--space-sm);
+
+    & > li {
+        font-size: var(--font-size-sm);
+    }
 }

@@ -251,4 +251,29 @@ var schema = []migrations.Migration{
 		CREATE INDEX changes_at_idx ON changes(at);
 		CREATE UNIQUE INDEX changes_image_idx ON changes(image_id) WHERE image_id IS NOT NULL;
 	`},
+	{SequenceId: 5, Sql: `
+		-- A search for pages: monitoring, which runs on a schedule, or
+		-- "Find sources" for one entry. Pages it finds wait as submissions.
+		CREATE TABLE search_runs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			kind TEXT NOT NULL CHECK (kind IN ('monitor', 'find')),
+			entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			searches INTEGER NOT NULL DEFAULT 0,
+			found INTEGER NOT NULL DEFAULT 0,
+			queued INTEGER NOT NULL DEFAULT 0,
+			dropped INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX search_runs_kind_idx ON search_runs(kind, entry_id, id);
+
+		-- found_by says how the portal found a page, such as a search for
+		-- "Tadao Ando"; it is empty for a page a curator submitted.
+		ALTER TABLE submissions ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
+		ALTER TABLE submissions ADD COLUMN run_id INTEGER REFERENCES search_runs(id) ON DELETE SET NULL;
+		ALTER TABLE proposals ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
+		ALTER TABLE entry_proposals ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
+	`},
 }

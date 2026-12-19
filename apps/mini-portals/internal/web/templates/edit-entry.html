@@ -51,6 +51,21 @@
     </form>
 </section>
 
+{{if .Finding}}
+<section id="sources" class="card stack" aria-labelledby="sources-heading">
+    <h2 id="sources-heading">Find sources</h2>
+    <p class="submit-help">Searches the web for this entry's title and first other names. New pages are drafted into the inbox; pages about no work in the catalog are left out. Each search is paid from the monitoring budget.</p>
+    {{if .SearchRuns}}
+    <ul class="import-list">
+        {{range .SearchRuns}}<li>{{template "search-run" .}}</li>{{end}}
+    </ul>
+    {{end}}
+    <form method="post" action="/curate/entries/{{.Entry.ID}}/find-sources">
+        <button class="primary" type="submit">Find sources</button>
+    </form>
+</section>
+{{end}}
+
 <section id="images" aria-labelledby="images-heading">
     <h2 id="images-heading">Images</h2>
     {{range .EntryImages}}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"html/template"
 	"net/http"
 	"slices"
@@ -55,6 +56,14 @@ type curatorPage struct {
 	NewImage     store.ImageInput
 	ImportURL    string
 	Licences     []string
+
+	// Monitoring and Finding are what the portal searches; SearchRuns
+	// the latest monitoring runs, or the entry's searches.
+	Monitoring    *config.Monitoring
+	Finding       bool
+	SearchRuns    []store.SearchRun
+	MonitorSpent  string
+	MonitorBudget string
 
 	Submissions []store.Submission
 	SubmitURL   string
@@ -395,6 +404,13 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		return
 	}
 	page.Types = types(entries)
+	if s.Finding {
+		page.Finding = true
+		if page.SearchRuns, err = s.Store.SearchRuns(r.Context(), store.SearchFind, id, 3); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
 	s.renderCurator(w, r, status, "edit-entry", page)
 }
 

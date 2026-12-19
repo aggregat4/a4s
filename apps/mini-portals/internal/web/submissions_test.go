@@ -185,7 +185,7 @@ func TestSubmissionsWaitWhenTheBudgetIsSpent(t *testing.T) {
 	models, calls := modelAPI(t, 1)
 	p, worker := drafting(t, models)
 	// Almost all of this month's budget is gone.
-	reservation, err := p.store.Reserve(context.Background(), "draft", 999_000, 1_000_000, "earlier")
+	reservation, err := p.store.Reserve(context.Background(), "draft", 999_000, []store.Limit{{Amount: 1_000_000}}, "earlier")
 	require.NoError(t, err)
 	require.NoError(t, p.store.Settle(context.Background(), reservation, 999_000))
 
@@ -227,8 +227,13 @@ func TestInterruptedWorkIsTakenUpAgain(t *testing.T) {
 	_, ok, err := db.ClaimSubmission(ctx)
 	require.NoError(t, err)
 	require.True(t, ok)
-	_, err = db.Reserve(ctx, "draft", 2000, 1_000_000, "cut short")
+	_, err = db.Reserve(ctx, "draft", 2000, []store.Limit{{Amount: 1_000_000}}, "cut short")
 	require.NoError(t, err)
+	_, err = db.QueueSearchRun(ctx, store.SearchMonitor, 0)
+	require.NoError(t, err)
+	_, ok, err = db.ClaimSearchRun(ctx)
+	require.NoError(t, err)
+	require.True(t, ok)
 
 	// What a restart does before working again.
 	require.NoError(t, db.RequeueInterrupted(ctx))
@@ -238,9 +243,13 @@ func TestInterruptedWorkIsTakenUpAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, subs, 1)
 	assert.Equal(t, "queued", subs[0].State)
+	runs, err := db.SearchRuns(ctx, store.SearchMonitor, 0, 1)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, "queued", runs[0].State)
 	spent, err := db.MonthSpent(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2000), spent)
-	_, err = db.Reserve(ctx, "draft", 999_000, 1_000_000, "too much")
+	_, err = db.Reserve(ctx, "draft", 999_000, []store.Limit{{Amount: 1_000_000}}, "too much")
 	require.ErrorIs(t, err, store.ErrOverBudget)
 }

@@ -26,12 +26,9 @@ import (
 // every draft records what it was made with.
 const PromptVersion = "link-v3"
 
-// Purpose is what the budget records these calls as.
-const Purpose = "draft"
-
 // Budget reserves and settles paid calls; the store is one.
 type Budget interface {
-	Reserve(ctx context.Context, purpose string, amount, limit int64, detail string) (int64, error)
+	Reserve(ctx context.Context, purpose string, amount int64, limits []store.Limit, detail string) (int64, error)
 	Settle(ctx context.Context, id, cost int64) error
 }
 
@@ -41,9 +38,11 @@ type Drafter struct {
 	apiKey string
 	scope  string
 	limit  int64 // the monthly budget, in millionths
-	budget Budget
-	client *http.Client
-	sleep  func(context.Context, time.Duration) error
+	// monitoring bounds the drafts of what the portal found itself.
+	monitoring int64
+	budget     Budget
+	client     *http.Client
+	sleep      func(context.Context, time.Duration) error
 }
 
 // New returns a Drafter for a portal's model and budget.
@@ -55,13 +54,14 @@ func New(portal config.Portal, apiKey string, budget Budget) (*Drafter, error) {
 		return nil, errors.New("draft: the model needs an API key")
 	}
 	return &Drafter{
-		model:  *portal.Model,
-		apiKey: apiKey,
-		scope:  portal.Scope,
-		limit:  int64(math.Round(portal.Budget.Monthly * 1e6)),
-		budget: budget,
-		client: &http.Client{Timeout: time.Duration(portal.Model.TimeoutSeconds) * time.Second},
-		sleep:  sleep,
+		model:      *portal.Model,
+		apiKey:     apiKey,
+		scope:      portal.Scope,
+		limit:      int64(math.Round(portal.Budget.Monthly * 1e6)),
+		monitoring: int64(math.Round(portal.Budget.Monitoring * 1e6)),
+		budget:     budget,
+		client:     &http.Client{Timeout: time.Duration(portal.Model.TimeoutSeconds) * time.Second},
+		sleep:      sleep,
 	}, nil
 }
 
@@ -152,8 +152,18 @@ Rules:
 
 Answer with a single JSON object with exactly these keys: entry_id, new_entry, confidence, title, annotation, excerpt, reason.`
 
-// Draft asks the model about page, given the catalog.
+// Draft asks the model about a page a curator submitted, given the catalog.
 func (d *Drafter) Draft(ctx context.Context, page fetch.Page, catalog []store.Entry) (Draft, error) {
+	return d.draft(ctx, page, catalog, store.PurposeDraft)
+}
+
+// DraftFound asks the model about a page the portal found itself, by
+// searching or in a feed. It is paid within the monitoring limit.
+func (d *Drafter) DraftFound(ctx context.Context, page fetch.Page, catalog []store.Entry) (Draft, error) {
+	return d.draft(ctx, page, catalog, store.PurposeFoundDraft)
+}
+
+func (d *Drafter) draft(ctx context.Context, page fetch.Page, catalog []store.Entry, purpose string) (Draft, error) {
 	text := truncate(page.Text, d.model.MaxSourceChars)
 	var user strings.Builder
 	user.WriteString("Catalog (id: title, other names, year, type):\n")
@@ -182,7 +192,7 @@ func (d *Drafter) Draft(ctx context.Context, page fetch.Page, catalog []store.En
 		Temperature:    0.2,
 		ResponseFormat: &responseFormat{Type: "json_object"},
 	}
-	content, err := d.complete(ctx, request, page.FinalURL)
+	content, err := d.complete(ctx, request, purpose, page.FinalURL)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -279,7 +289,7 @@ type errRetry struct{ error }
 
 // complete sends a chat request, trying again when the API is busy, and
 // pays for every attempt out of the budget.
-func (d *Drafter) complete(ctx context.Context, request chatRequest, about string) (string, error) {
+func (d *Drafter) complete(ctx context.Context, request chatRequest, purpose, about string) (string, error) {
 	body, err := json.Marshal(request)
 	if err != nil {
 		return "", err
@@ -294,7 +304,7 @@ func (d *Drafter) complete(ctx context.Context, request chatRequest, about strin
 				return "", err
 			}
 		}
-		content, err := d.attempt(ctx, body, maxCost, about)
+		content, err := d.attempt(ctx, body, maxCost, purpose, about)
 		var retry errRetry
 		if err == nil || !errors.As(err, &retry) {
 			return content, err
@@ -304,8 +314,12 @@ func (d *Drafter) complete(ctx context.Context, request chatRequest, about strin
 	return "", fmt.Errorf("the model failed %d times: %w", d.model.Attempts, last)
 }
 
-func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, about string) (string, error) {
-	reservation, err := d.budget.Reserve(ctx, Purpose, maxCost, d.limit, d.model.Name+" "+about)
+func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, purpose, about string) (string, error) {
+	limits := []store.Limit{{Amount: d.limit}}
+	if purpose == store.PurposeFoundDraft {
+		limits = append(limits, store.Limit{Purposes: store.MonitoringPurposes, Amount: d.monitoring})
+	}
+	reservation, err := d.budget.Reserve(ctx, purpose, maxCost, limits, d.model.Name+" "+about)
 	if err != nil {
 		return "", err
 	}

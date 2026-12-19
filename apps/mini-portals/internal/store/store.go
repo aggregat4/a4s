@@ -452,6 +452,9 @@ type ProposalInput struct {
 	PromptVersion string
 	Confidence    string
 	Reason        string
+	// FoundBy says how the portal found the source, such as a search;
+	// empty when a curator submitted or added it.
+	FoundBy string
 }
 
 func nullableID(id int64) any {
@@ -497,7 +500,7 @@ func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, er
 func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, COALESCE(entry_id, 0), url, title, annotation, source_url, excerpt, made_by,
-			COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, created
+			COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, created
 		FROM proposals WHERE state = 'pending' ORDER BY created, id`)
 	if err != nil {
 		return nil, err
@@ -508,7 +511,7 @@ func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 		var p Proposal
 		var created int64
 		if err := rows.Scan(&p.ID, &p.EntryID, &p.URL, &p.Title, &p.Annotation, &p.SourceURL, &p.Excerpt, &p.MadeBy,
-			&p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence, &p.Reason, &created); err != nil {
+			&p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence, &p.Reason, &p.FoundBy, &created); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0).UTC()

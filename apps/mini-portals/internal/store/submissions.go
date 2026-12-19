@@ -14,6 +14,10 @@ type Submission struct {
 	State   string // "queued", "working", "done" or "failed"
 	Error   string
 	Created time.Time
+	// FoundBy says how the portal found the page; empty for a page a
+	// curator submitted.
+	FoundBy string
+	RunID   int64
 }
 
 // Submit queues a URL. It fails with ErrAlreadyKnown when the URL was
@@ -50,10 +54,11 @@ func isKnown(ctx context.Context, tx *sql.Tx, url string) (bool, error) {
 	var known bool
 	err := tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM sources WHERE url = ?)
+		    OR EXISTS (SELECT 1 FROM resources WHERE url = ?)
 		    OR EXISTS (SELECT 1 FROM proposals WHERE source_url = ? AND state = 'pending')
 		    OR EXISTS (SELECT 1 FROM entry_proposals WHERE source_url = ? AND state = 'pending')
 		    OR EXISTS (SELECT 1 FROM submissions WHERE url = ? AND state IN ('queued', 'working', 'failed'))`,
-		url, url, url, url).Scan(&known)
+		url, url, url, url, url).Scan(&known)
 	return known, err
 }
 
@@ -65,8 +70,8 @@ func (s *Store) ClaimSubmission(ctx context.Context) (Submission, bool, error) {
 	err := s.db.QueryRowContext(ctx, `
 		UPDATE submissions SET state = 'working', updated = ?
 		WHERE id = (SELECT id FROM submissions WHERE state = 'queued' ORDER BY created, id LIMIT 1)
-		RETURNING id, url, state, error, created`, s.timestamp()).
-		Scan(&sub.ID, &sub.URL, &sub.State, &sub.Error, &created)
+		RETURNING id, url, state, error, created, found_by, COALESCE(run_id, 0)`, s.timestamp()).
+		Scan(&sub.ID, &sub.URL, &sub.State, &sub.Error, &created, &sub.FoundBy, &sub.RunID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Submission{}, false, nil
 	}
@@ -91,10 +96,10 @@ func (s *Store) CompleteSubmission(ctx context.Context, id int64, snapshot Snaps
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by,
-			snapshot_id, model, prompt_version, confidence, reason, created)
-		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			snapshot_id, model, prompt_version, confidence, reason, found_by, created)
+		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		nullableID(in.EntryID), in.URL, in.Title, in.Annotation, in.SourceURL, in.Excerpt, in.MadeBy,
-		in.SnapshotID, in.Model, in.PromptVersion, in.Confidence, in.Reason, now)
+		in.SnapshotID, in.Model, in.PromptVersion, in.Confidence, in.Reason, in.FoundBy, now)
 	if err != nil {
 		return 0, err
 	}
@@ -186,7 +191,7 @@ func (s *Store) DismissSubmission(ctx context.Context, id int64) error {
 // oldest first.
 func (s *Store) OpenSubmissions(ctx context.Context) ([]Submission, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, url, state, error, created FROM submissions
+		SELECT id, url, state, error, created, found_by FROM submissions
 		WHERE state IN ('queued', 'working', 'failed') ORDER BY created, id`)
 	if err != nil {
 		return nil, err
@@ -196,7 +201,7 @@ func (s *Store) OpenSubmissions(ctx context.Context) ([]Submission, error) {
 	for rows.Next() {
 		var sub Submission
 		var created int64
-		if err := rows.Scan(&sub.ID, &sub.URL, &sub.State, &sub.Error, &created); err != nil {
+		if err := rows.Scan(&sub.ID, &sub.URL, &sub.State, &sub.Error, &created, &sub.FoundBy); err != nil {
 			return nil, err
 		}
 		sub.Created = time.Unix(created, 0).UTC()
@@ -205,9 +210,9 @@ func (s *Store) OpenSubmissions(ctx context.Context) ([]Submission, error) {
 	return subs, rows.Err()
 }
 
-// RequeueInterrupted queues again the submissions, seed runs and image
-// imports that were
-// being worked on when the server stopped.
+// RequeueInterrupted queues again the submissions, seed runs, image
+// imports and search runs that were being worked on when the server
+// stopped.
 func (s *Store) RequeueInterrupted(ctx context.Context) error {
 	now := s.timestamp()
 	if _, err := s.db.ExecContext(ctx,
@@ -218,7 +223,11 @@ func (s *Store) RequeueInterrupted(ctx context.Context) error {
 		`UPDATE seed_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE image_imports SET state = 'queued', updated = ? WHERE state = 'working'`, now)
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE image_imports SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE search_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now)
 	return err
 }
 

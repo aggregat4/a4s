@@ -19,11 +19,12 @@
 
 {{if .Submissions}}
 <section aria-labelledby="submissions-heading">
-    <h2 id="submissions-heading">Submitted</h2>
+    <h2 id="submissions-heading">Being read</h2>
     <ol class="submission-list">
         {{range .Submissions}}
         <li class="card submission submission-{{.State}}">
             <p><a href="{{.URL}}">{{readable .URL}}</a></p>
+            {{with .FoundBy}}<p class="submission-state">Found by {{.}}.</p>{{end}}
             {{if eq .State "failed"}}
             <p class="submission-error">{{.Error}}</p>
             <form class="actions" method="post" action="/curate/submissions/{{.ID}}/retry">
@@ -49,6 +50,7 @@
             <h2 id="proposal-{{.ID}}"><a href="{{.URL}}">{{linkTitle .Title .URL}}</a></h2>
             <p class="proposal-meta">
                 Source: <a href="{{.SourceURL}}">{{readable .SourceURL}}</a>.
+                {{with .FoundBy}}Found by {{.}}.{{end}}
                 {{if eq .MadeBy "model"}}Drafted by {{.Model}} ({{.PromptVersion}}){{else}}Proposed by {{.MadeBy}}{{end}} on {{date .Created}}.
             </p>
             {{if .Confidence}}

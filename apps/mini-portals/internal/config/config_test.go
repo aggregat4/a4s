@@ -37,14 +37,42 @@ func TestDefaults(t *testing.T) {
 		DefaultUserAgent("https://ando.example.org"))
 }
 
+func TestSearchDefaults(t *testing.T) {
+	p, err := Parse([]byte(`{"title": "Ando", "budget": {"monthly": 2},
+		"search": {"provider": "brave", "price_per_query": 0.005},
+		"monitoring": {"queries": [{"query": "Tadao Ando"}]}, "finding": {}}`))
+	require.NoError(t, err)
+	assert.Equal(t, 1.0, p.Budget.Monitoring, "half the monthly budget")
+	assert.Equal(t, 10, p.Search.Results)
+	assert.Equal(t, "https://api.search.brave.com/res/v1/web/search", p.Search.Endpoint)
+	assert.Equal(t, 24, p.Monitoring.EveryHours)
+	assert.Equal(t, 20, p.Monitoring.MaxNew)
+	assert.Equal(t, 3, p.Finding.Names)
+	assert.Equal(t, 10, p.Finding.MaxNew)
+
+	// Feeds need no search.
+	p, err = Parse([]byte(`{"title": "Ando", "monitoring": {"feeds": [{"url": "https://example.org/feed.xml"}]}}`))
+	require.NoError(t, err)
+	assert.Nil(t, p.Search)
+}
+
 func TestMistakesAreRefused(t *testing.T) {
 	for name, file := range map[string]string{
-		"no title":         `{}`,
-		"unknown setting":  `{"title": "Ando", "colour": "grey"}`,
-		"no prices":        `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m"}}`,
-		"no budget":        `{"title": "Ando", "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1}}`,
-		"negative budget":  `{"title": "Ando", "budget": {"monthly": -1}}`,
-		"too many retries": `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1, "attempts": 9}}`,
+		"no title":                   `{}`,
+		"unknown setting":            `{"title": "Ando", "colour": "grey"}`,
+		"no prices":                  `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m"}}`,
+		"no budget":                  `{"title": "Ando", "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1}}`,
+		"negative budget":            `{"title": "Ando", "budget": {"monthly": -1}}`,
+		"unknown search":             `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "google", "price_per_query": 0.005}}`,
+		"unpriced search":            `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "brave"}}`,
+		"too many results":           `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "brave", "price_per_query": 0.005, "results": 50}}`,
+		"queries unsearched":         `{"title": "Ando", "monitoring": {"queries": [{"query": "Tadao Ando"}]}}`,
+		"nothing to monitor":         `{"title": "Ando", "monitoring": {}}`,
+		"feed not on the web":        `{"title": "Ando", "monitoring": {"feeds": [{"url": "file:///etc/passwd"}]}}`,
+		"unknown freshness":          `{"title": "Ando", "monitoring": {"freshness": "pq", "feeds": [{"url": "https://example.org/f"}]}}`,
+		"finding unsearched":         `{"title": "Ando", "finding": {}}`,
+		"monitoring over the budget": `{"title": "Ando", "budget": {"monthly": 1, "monitoring": 2}}`,
+		"too many retries":           `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1, "attempts": 9}}`,
 	} {
 		_, err := Parse([]byte(file))
 		assert.Error(t, err, name)

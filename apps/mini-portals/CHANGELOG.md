@@ -60,6 +60,23 @@ Release notes for a tag are taken from the matching version section, so the
   Wikipedia, Wikidata and Wikimedia Commons as one site, and a site that
   asks it to wait (429 or 503 with Retry-After) is asked once more after
   that time, up to a minute.
+- Monitoring: the portal runs its search queries and reads its trusted
+  feeds on a schedule, every day unless its file says otherwise, and new
+  pages are drafted into the inbox with how they were found. The new
+  "Monitoring" page shows what the portal looks at and its latest runs,
+  and can start a run at once.
+- "Find sources" on an entry's page searches the web for the entry's title
+  and other names, a Japanese name in Japanese, and drafts the new pages it
+  finds.
+- Searching uses the Brave Search API, behind an interface for other
+  providers, with its key in `MINIPORTALS_SEARCH_API_KEY`. A found page that
+  drafting judges to be about no work is left out of the inbox and not
+  proposed again, and pages already linked, waiting or reviewed are not
+  read again.
+- Searching and drafting what was found are paid within a monitoring limit
+  of the monthly budget, half of it unless the portal's file sets it, so
+  that what a curator submits can still be drafted when monitoring has
+  spent its share.
 
 ### Security
 

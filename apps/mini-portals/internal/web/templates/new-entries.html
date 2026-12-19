@@ -29,6 +29,7 @@
             <p class="proposal-meta">
                 {{if eq .MadeBy "seed"}}From Wikidata: <a href="{{.SourceURL}}">{{.Wikidata}}</a>.
                 {{else}}Drafted by {{.Model}} ({{.PromptVersion}}) from <a href="{{.SourceURL}}">{{readable .SourceURL}}</a>, which fits no entry.{{end}}
+                {{with .FoundBy}}Found by {{.}}.{{end}}
                 Proposed on {{date .Created}}.
             </p>
             {{if .Confidence}}

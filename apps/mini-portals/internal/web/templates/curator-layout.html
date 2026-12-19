@@ -21,6 +21,7 @@
                 <li><a href="/curate/new-entries">New entries{{if .NewEntryCount}} ({{.NewEntryCount}}){{end}}</a></li>
                 <li><a href="/curate/images">Images{{if .ImageCount}} ({{.ImageCount}}){{end}}</a></li>
                 <li><a href="/curate/entries">Entries</a></li>
+                {{if .Monitoring}}<li><a href="/curate/monitoring">Monitoring</a></li>{{end}}
                 <li><a href="/">Public site</a></li>
             </ul>
         </nav>
@@ -36,6 +37,15 @@
     </main>
 </body>
 </html>
+{{end}}
+
+{{/* What a search run did, given a store.SearchRun. */}}
+{{define "search-run"}}
+{{if eq .State "queued"}}Waiting to search.
+{{else if eq .State "working"}}Searching now.
+{{else if eq .State "failed"}}Failed on {{date .Updated}}: {{.Error}}
+{{else}}{{date .Updated}}: {{.Searches}} {{if eq .Searches 1}}search{{else}}searches{{end}} found {{.Found}} {{if eq .Found 1}}page{{else}}pages{{end}}, of which {{.Queued}} {{if eq .Queued 1}}was{{else}}were{{end}} new and queued for drafting{{with .Dropped}}; {{.}} of those {{if eq . 1}}was{{else}}were{{end}} off topic{{end}}.{{with .Error}} {{.}}{{end}}
+{{end}}
 {{end}}
 
 {{/* The fields describing an image, given imageFields. */}}

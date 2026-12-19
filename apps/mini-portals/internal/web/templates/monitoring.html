@@ -1,0 +1,36 @@
+{{define "title"}}Monitoring{{end}}
+{{define "main"}}
+<h1>Monitoring</h1>
+
+<section class="card stack" aria-labelledby="looks-heading">
+    <h2 id="looks-heading">What the portal looks at</h2>
+    <p class="submit-help">Every {{.Monitoring.EveryHours}} hours the portal runs these searches{{with .Monitoring.Freshness}} for recent pages{{end}} and reads these feeds. Up to {{.Monitoring.MaxNew}} new pages a run are drafted into the inbox; pages about no work in the catalog are left out. The portal's file sets all of this.</p>
+    {{if .Monitoring.Queries}}
+    <h3>Searches</h3>
+    <ul class="search-list">
+        {{range .Monitoring.Queries}}<li lang="{{.Language}}">{{.Query}}</li>{{end}}
+    </ul>
+    {{end}}
+    {{if .Monitoring.Feeds}}
+    <h3>Feeds</h3>
+    <ul class="search-list">
+        {{range .Monitoring.Feeds}}<li><a href="{{.URL}}">{{readable .URL}}</a>{{with .Match}}, only items naming {{range $i, $term := .}}{{if $i}}, {{end}}{{$term}}{{end}}{{end}}</li>{{end}}
+    </ul>
+    {{end}}
+    <p class="spending">Spent on monitoring and finding sources this month: {{.MonitorSpent}} of {{.MonitorBudget}}.</p>
+    <form method="post" action="/curate/monitoring">
+        <button class="primary" type="submit">Look now</button>
+    </form>
+</section>
+
+<section aria-labelledby="runs-heading">
+    <h2 id="runs-heading">Latest runs</h2>
+    {{if .SearchRuns}}
+    <ol class="run-list">
+        {{range .SearchRuns}}<li class="card run-{{.State}}">{{template "search-run" .}}</li>{{end}}
+    </ol>
+    {{else}}
+    <p class="empty">The portal has not looked yet.</p>
+    {{end}}
+</section>
+{{end}}

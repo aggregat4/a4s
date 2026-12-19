@@ -43,6 +43,7 @@ type EntryProposalInput struct {
 	PromptVersion string
 	Confidence    string
 	Reason        string
+	FoundBy       string
 }
 
 // Aliases are stored one per line.
@@ -58,11 +59,11 @@ func splitAliases(stored string) []string {
 func insertEntryProposal(ctx context.Context, tx *sql.Tx, in EntryProposalInput, now int64) (int64, error) {
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, wikidata, image_url, url, link_title,
-			annotation, source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, created)
-		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			annotation, source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, found_by, created)
+		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), nullableText(in.Wikidata), in.ImageURL,
 		in.URL, in.LinkTitle, in.Annotation, in.SourceURL, in.Excerpt, nullableID(in.SnapshotID),
-		in.Model, in.PromptVersion, in.Confidence, in.Reason, now)
+		in.Model, in.PromptVersion, in.Confidence, in.Reason, in.FoundBy, now)
 	if err != nil {
 		return 0, err
 	}
@@ -107,7 +108,7 @@ func (s *Store) ProposeEntries(ctx context.Context, proposals []EntryProposalInp
 func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, COALESCE(wikidata, ''), image_url, url, link_title, annotation,
-			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, created
+			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, created
 		FROM entry_proposals WHERE state = 'pending'
 		ORDER BY made_by = 'seed', year IS NULL, year, title COLLATE NOCASE, id`)
 	if err != nil {
@@ -121,7 +122,7 @@ func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, err
 		var created int64
 		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &p.Wikidata, &p.ImageURL, &p.URL, &p.LinkTitle,
 			&p.Annotation, &p.SourceURL, &p.Excerpt, &p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence,
-			&p.Reason, &created); err != nil {
+			&p.Reason, &p.FoundBy, &created); err != nil {
 			return nil, err
 		}
 		p.Aliases = splitAliases(aliases)

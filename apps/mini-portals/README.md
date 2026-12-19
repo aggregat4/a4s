@@ -4,7 +4,8 @@ A small, hand-curated index of links on one topic. Each portal runs as its
 own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
 meant to become; phases 1 (the manual curation loop), 2 (submitting a URL),
-3 (seeding the catalog) and 5 (images) are built.
+3 (seeding the catalog), 4 (monitoring and finding sources) and 5 (images)
+are built.
 
 ## Running it
 
@@ -62,6 +63,40 @@ check its model name and prices against Mistral's current price list, and
 set `MINIPORTALS_MODEL_API_KEY` to a key from <https://console.mistral.ai>.
 Set a spending limit on the key there as well: the portal's budget relies on
 the prices in its file.
+
+## Monitoring and finding sources
+
+With search settings in its file, the portal finds pages itself:
+
+- **Monitoring** runs the file's search queries and reads its trusted feeds
+  every `every_hours` (24 unless set). A feed with `match` terms gives only
+  the items that name one of them, so that a general architecture feed can
+  be read. The "Monitoring" page lists what the portal looks at and its
+  latest runs, and "Look now" starts a run at once.
+- **Find sources**, on an entry's page, searches for the entry's title and
+  first other names (`finding.names`, 3 unless set), each with the words
+  `finding.context` gives for its language: for Ando, "Tadao Ando" after an
+  English name and "安藤忠雄" after a Japanese one, which is searched for in
+  Japanese, in Japan.
+
+Found pages are cleaned of tracking parameters and fragments, and those
+already linked, waiting or reviewed are left out. The rest, up to `max_new`
+a run, are read and drafted like submitted pages; the inbox says how each
+was found. A found page that drafting judges to be about no work is not
+proposed, and it is not read again.
+
+Searches and the drafting of found pages are paid within
+`budget.monitoring`, half the monthly budget unless set, so that monitoring
+cannot spend what submitted pages need. A search over that limit is not
+made, and the run says it paused. Search results are used only for their
+addresses; the portal reads each page itself.
+
+The portal searches with the [Brave Search API](https://brave.com/search/api/).
+Set `MINIPORTALS_SEARCH_API_KEY` to a key from
+<https://api-dashboard.search.brave.com>, check `price_per_query` against
+Brave's current prices, and set a monthly limit on the key there as well.
+The Mistral example file has search, monitoring and finding settings for
+the Ando portal.
 
 ## Images
 

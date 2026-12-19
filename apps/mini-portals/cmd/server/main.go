@@ -16,6 +16,9 @@
 //	                          by commas
 //	MINIPORTALS_MODEL_API_KEY the key for the portal's model API; needed
 //	                          when the portal file names a model
+//	MINIPORTALS_SEARCH_API_KEY the key for the portal's search provider;
+//	                          needed when the portal file has search
+//	                          settings
 //	MINIPORTALS_AUTH_MODE     "oidc" (default) or "dev"
 //
 // Signing in through the OpenID Provider (MINIPORTALS_AUTH_MODE=oidc):
@@ -50,6 +53,8 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/submit"
@@ -133,6 +138,25 @@ func run() error {
 		cfg.MonthlyBudget = int64(math.Round(portal.Budget.Monthly * 1e6))
 		log.Printf("drafting with %s, at most %s a month", portal.Model.Name, draft.FormatMoney(cfg.MonthlyBudget, cfg.Currency))
 	}
+	var searcher search.Searcher
+	if portal.Search != nil {
+		brave, err := search.NewBrave(portal, os.Getenv("MINIPORTALS_SEARCH_API_KEY"), db)
+		if err != nil {
+			return fmt.Errorf("%w (set MINIPORTALS_SEARCH_API_KEY)", err)
+		}
+		searcher = brave
+		cfg.Finding = portal.Finding != nil
+		log.Printf("searching with %s", portal.Search.Provider)
+	}
+	if portal.Monitoring != nil || portal.Finding != nil {
+		worker.Monitor = monitor.New(db, worker.Fetcher, searcher, portal)
+	}
+	if portal.Monitoring != nil {
+		worker.MonitorEvery = time.Duration(portal.Monitoring.EveryHours) * time.Hour
+		cfg.Monitoring = portal.Monitoring
+		log.Printf("monitoring every %d hours", portal.Monitoring.EveryHours)
+	}
+	cfg.MonitoringBudget = int64(math.Round(portal.Budget.Monitoring * 1e6))
 	switch mode := env.GetStringFromEnv("MINIPORTALS_AUTH_MODE", "oidc"); mode {
 	case "dev":
 		cfg.DevUser = env.GetStringFromEnv("MINIPORTALS_DEV_USER", "dev-user")
