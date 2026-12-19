@@ -31,3 +31,9 @@ Release notes for a tag are taken from the matching version section, so the
   month has cost.
 - A portal's file, named by `MINIPORTALS_CONFIG`, sets its title, scope,
   theme, model and budget.
+
+### Security
+
+- Built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which fix excessive
+  CPU use on long, invalid hostnames (GO-2026-7051) and in HTTP/2 trailer
+  handling (GO-2026-7052).

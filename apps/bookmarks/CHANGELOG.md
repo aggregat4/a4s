@@ -20,6 +20,12 @@ Release notes for a tag are taken from the matching version section, so the
   text of at least 32 characters; the server does not start with a shorter
   key.
 
+### Security
+
+- Built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which fix excessive
+  CPU use on long, invalid hostnames (GO-2026-7051) and in HTTP/2 trailer
+  handling (GO-2026-7052).
+
 ## [v1.3.0] - 2026-11-21
 
 ### Changed
