@@ -5,7 +5,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: scripts/package-release.sh <app> <version> [goos] [goarch] [output-dir]
 
-Apps: rssgrid, bookmarks, comments, idp, tasklists, notes
+Apps: rssgrid, bookmarks, comments, idp, tasklists, notes, mini-portals
 Version: vMAJOR.MINOR.PATCH or an app-qualified tag such as rssgrid/v1.5.0
 Defaults: goos=linux, goarch=amd64, output-dir=dist/releases
 EOF
@@ -68,6 +68,14 @@ go build -trimpath -ldflags="-s -w" -o /out/createkey ./apps/idp/cmd/createkey'
     release_static_dir=apps/notes/server/internal/web/static
     release_go_package=./apps/notes/server/cmd/server
     ;;
+  mini-portals)
+    release_artifact_name=mini-portals
+    release_binaries=(mini-portals)
+    release_build_commands=
+    # A static binary with no client to build: its pages and styles are
+    # embedded Go templates and CSS.
+    release_go_package=./apps/mini-portals/cmd/server
+    ;;
   *)
     echo "unknown app: ${release_app}" >&2
     usage
@@ -95,12 +103,12 @@ if [ "${release_goos}" != linux ]; then
   exit 1
 fi
 
-if [ -z "${release_static_dir:-}" ] && [ "${release_goarch}" != amd64 ]; then
+if [ -z "${release_go_package:-}" ] && [ "${release_goarch}" != amd64 ]; then
   echo "${release_app} currently supports deployment packages for linux/amd64 only (CGO build)" >&2
   exit 1
 fi
 
-if [ -n "${release_static_dir:-}" ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
+if [ -n "${release_go_package:-}" ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
   echo "${release_app} currently supports deployment packages for linux/amd64 and linux/arm64" >&2
   exit 1
 fi
@@ -155,7 +163,9 @@ if [ -n "${release_static_dir:-}" ]; then
     ! -name .gitignore ! -name .gitkeep -exec rm -rf {} +
   cp -r "${release_client_root}/${release_client_dist}"/. \
     "${release_static_path}/"
+fi
 
+if [ -n "${release_go_package:-}" ]; then
   release_go_version=$(awk '$1 == "go" { print $2; exit }' "${release_repo_root}/go.mod")
   release_cache_dir=${A4S_RELEASE_CACHE_DIR:-"${release_repo_root}/.cache/release"}
   mkdir -p "${release_cache_dir}/${release_app}-go-build" \

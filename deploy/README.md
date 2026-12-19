@@ -31,9 +31,15 @@ can write only its state directory:
 | Tasklists | `a4-tasklists` | `/opt/a4services/tasklists/data` | 9085 |
 | Notes | `a4-notes` | `/opt/a4services/notes/data` | 9086 |
 | Comments | `a4-comments` | `/opt/a4services/comments/data` | 1333 |
+| Mini Portals: Tadao Ando | `a4-mini-portals-ando` | `/opt/a4services/mini-portals-ando/data` | 9087 |
 
 The canonical Tasklists directory, unit, executable, and release archive prefix
 are named `tasklists`. Its system account remains `a4-tasklists`.
+
+Each Mini Portal is a service of its own, named `mini-portals-<portal>`, with
+its own account, state, configuration, unit, port and hostname. All of them
+run the binary of the one `mini-portals` release archive, and each is
+upgraded on its own.
 
 ## Service accounts
 
@@ -57,12 +63,15 @@ sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-notes
 sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-comments
+sudo useradd --system --user-group --no-create-home \
+  --home-dir /nonexistent --shell /usr/sbin/nologin a4-mini-portals-ando
 ```
 
 Verify the records and their non-login shells with:
 
 ```bash
-getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-notes a4-comments
+getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-notes a4-comments \
+  a4-mini-portals-ando
 ```
 
 Create the service roots as `root:root` and only the persistent state
@@ -76,6 +85,7 @@ sudo install -d -o root -g root -m 0755 /opt/a4services/rssgrid
 sudo install -d -o root -g root -m 0755 /opt/a4services/tasklists
 sudo install -d -o root -g root -m 0755 /opt/a4services/notes
 sudo install -d -o root -g root -m 0755 /opt/a4services/comments
+sudo install -d -o root -g root -m 0755 /opt/a4services/mini-portals-ando
 
 sudo install -d -o a4-bookmarks -g a4-bookmarks -m 0750 \
   /opt/a4services/bookmarks/db
@@ -89,6 +99,8 @@ sudo install -d -o a4-notes -g a4-notes -m 0750 \
   /opt/a4services/notes/data
 sudo install -d -o a4-comments -g a4-comments -m 0750 \
   /opt/a4services/comments/data
+sudo install -d -o a4-mini-portals-ando -g a4-mini-portals-ando -m 0750 \
+  /opt/a4services/mini-portals-ando/data
 ```
 
 The systemd hardening makes the rest of the filesystem read-only to each
@@ -109,6 +121,14 @@ Runtime configuration lives under `/etc/a4s`, outside release directories:
 | `env/comments.env.example` | `/etc/a4s/comments.env` | `root:a4-comments`, `0640` |
 | `config/rssgrid/rssgrid.json` | `/etc/a4s/rssgrid/rssgrid.json` | `root:a4-rssgrid`, `0644` |
 | `config/openidprovider/openidprovider.json.example` | `/etc/a4s/openidprovider/openidprovider.json` | `root:a4-openidprovider`, `0640` |
+| `env/mini-portals-ando.env.example` | `/etc/a4s/mini-portals-ando.env` | `root:a4-mini-portals-ando`, `0640` |
+| `config/mini-portals-ando/portal.json` and `theme/` | `/etc/a4s/mini-portals-ando/` | `root:a4-mini-portals-ando`, `0644` |
+
+A portal's `portal.json` holds no secrets: its title, scope, theme, and the
+model and budget that draft its proposals. It is the canonical copy, which
+dev runs read too, so edit it here and install it again; the server reads it
+at start, so restart the portal after a change. The model's API key belongs
+in the portal's env file as `MINIPORTALS_MODEL_API_KEY`.
 
 Bookmarks is the one exception: `bmserver` also calls `godotenv.Load()` for a
 `.env` file in its working directory, so `/opt/a4services/bookmarks/.env` is
@@ -142,6 +162,17 @@ sudo install -d -o root -g root -m 0755 /etc/a4s
 sudo install -d -o root -g a4-comments -m 0750 /etc/a4s/comments
 sudo install -d -o root -g a4-openidprovider -m 0750 /etc/a4s/openidprovider
 sudo install -d -o root -g a4-rssgrid -m 0750 /etc/a4s/rssgrid
+sudo install -d -o root -g a4-mini-portals-ando -m 0750 /etc/a4s/mini-portals-ando
+```
+
+Install a portal's configuration with its theme:
+
+```bash
+sudo install -o root -g a4-mini-portals-ando -m 0644 \
+  deploy/config/mini-portals-ando/portal.json /etc/a4s/mini-portals-ando/
+sudo install -d -o root -g a4-mini-portals-ando -m 0755 /etc/a4s/mini-portals-ando/theme
+sudo install -o root -g a4-mini-portals-ando -m 0644 \
+  deploy/config/mini-portals-ando/theme/* /etc/a4s/mini-portals-ando/theme/
 ```
 
 Generate independent secrets rather than reusing one value:
@@ -164,11 +195,14 @@ client in its configuration, with its own secret, which the application's
 configuration repeats as `OIDC_CLIENT_SECRET`. Generate the secret with
 `openssl rand -base64 32` and restart `openidprovider.service` after adding a
 client. Notes is the client `notes`, with the redirect URI
-`https://notes.aggregat4.net/auth/callback`.
+`https://notes.aggregat4.net/auth/callback`. Each Mini Portal is a client of
+its own: the Ando portal is `mini-portals-ando`, with the redirect URI
+`https://ando.aggregat4.net/auth/callback`. Its curators are listed by OIDC
+subject in `MINIPORTALS_CURATORS`.
 
 ## systemd
 
-Install the units in `/etc/systemd/system`, verify the six services, and reload the
+Install the units in `/etc/systemd/system`, verify the services, and reload the
 manager configuration:
 
 ```bash
@@ -178,7 +212,8 @@ sudo systemd-analyze verify /etc/systemd/system/bookmarks.service \
   /etc/systemd/system/openidprovider.service \
   /etc/systemd/system/rssgrid.service \
   /etc/systemd/system/tasklists.service \
-  /etc/systemd/system/notes.service
+  /etc/systemd/system/notes.service \
+  /etc/systemd/system/mini-portals-ando.service
 sudo systemctl daemon-reload
 ```
 
@@ -194,7 +229,7 @@ For backing up and restoring Notes, see
 [`notes-backups.md`](notes-backups.md): a restored database needs one more
 step before Notes starts again.
 
-OpenID Provider exposes `/status`, Tasklists and Notes expose `/healthz`, and Comments
+OpenID Provider exposes `/status`, Tasklists, Notes and Mini Portals expose `/healthz`, and Comments
 exposes `/status`. Bookmarks and RSSGrid do not have unauthenticated health
 endpoints, so use unit state, logs, and an authenticated smoke test for them.
 
@@ -214,7 +249,8 @@ sudo certbot certonly --nginx --cert-name a4services \
   -d rssgrid.aggregat4.net \
   -d tasklists.aggregat4.net \
   -d notes.aggregat4.net \
-  -d comments.aggregat4.net
+  -d comments.aggregat4.net \
+  -d ando.aggregat4.net
 ```
 
 DNS must point at the host before requesting a certificate for a name. Install
@@ -231,6 +267,7 @@ sudo ln -s /etc/nginx/sites-available/openidprovider.conf /etc/nginx/sites-enabl
 sudo ln -s /etc/nginx/sites-available/rssgrid.conf /etc/nginx/sites-enabled/rssgrid.conf
 sudo ln -s /etc/nginx/sites-available/tasklists.conf /etc/nginx/sites-enabled/tasklists.conf
 sudo ln -s /etc/nginx/sites-available/notes.conf /etc/nginx/sites-enabled/notes.conf
+sudo ln -s /etc/nginx/sites-available/mini-portals-ando.conf /etc/nginx/sites-enabled/mini-portals-ando.conf
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -247,7 +284,8 @@ Build one application package from the repository root:
 task package APP=rssgrid VERSION=v1.5.0
 ```
 
-`APP` accepts `rssgrid`, `bookmarks`, `comments`, `idp`, `tasklists`, or `notes`.
+`APP` accepts `rssgrid`, `bookmarks`, `comments`, `idp`, `tasklists`, `notes`,
+or `mini-portals`.
 `VERSION` accepts either a plain semantic version or its matching namespaced
 tag, such as `rssgrid/v1.5.0`. Linux and amd64 are the default target; override
 the ignored output directory with `OUTPUT_DIR=...` when needed.
@@ -260,6 +298,7 @@ the ignored output directory with `OUTPUT_DIR=...` when needed.
 | `idp` | `openidprovider` | `createkey`, `createuser`, `server` |
 | `tasklists` | `tasklists` | `tasklists` |
 | `notes` | `notes` | `notes` |
+| `mini-portals` | `mini-portals` | `mini-portals` |
 
 Archive prefixes match the canonical deployed service-directory names. Binary
 names remain part of each application's runtime interface and can differ from
@@ -267,6 +306,7 @@ the archive prefix when an application ships multiple commands.
 
 The CGO/SQLite applications are compiled inside the Go-version-matched Debian
 Bookworm image. Tasklists and Notes are static binaries with their frontends
+embedded; Mini Portals is a static binary with its templates and styles
 embedded. Every archive has an adjacent `.sha256` file and contains binaries
 directly at its root, matching the version-directory layout used by systemd.
 
@@ -330,7 +370,8 @@ Do not deploy by hand. Use the deployer in this directory:
 ```bash
 # with the archive and its .sha256 already in the archive directory
 sudo deploy/scripts/deploy-service.sh <app> <version> --archive-dir <dir> [--dry-run]
-# app: bookmarks | idp | rssgrid | tasklists | notes, version: v1.9.2 or 1.9.2
+# app: bookmarks | idp | rssgrid | tasklists | notes | mini-portals-ando
+# version: v1.9.2 or 1.9.2
 ```
 
 | App | Unit | Archive prefix | Entry binary | State dir | Port | Health probe |
@@ -340,6 +381,7 @@ sudo deploy/scripts/deploy-service.sh <app> <version> --archive-dir <dir> [--dry
 | `rssgrid` | `rssgrid.service` | `rssgrid` | `rssgrid` | `data` | 1400 | `/` → 302 |
 | `tasklists` | `tasklists.service` | `tasklists` | `tasklists` | `data` | 9085 | `/healthz` → 200 |
 | `notes` | `notes.service` | `notes` | `notes` | `data` | 9086 | `/healthz` → 200 |
+| `mini-portals-ando` | `mini-portals-ando.service` | `mini-portals` | `mini-portals` | `data` | 9087 | `/healthz` → 200 |
 
 The deployer enforces the rules in this file: it verifies the published
 SHA-256 file, refuses to overwrite an existing version directory, copies the
@@ -402,3 +444,13 @@ configuration and no DNS record. Enabling it needs a `comments.aggregat4.net`
 record, `certbot ... -d comments.aggregat4.net` for the `a4services`
 certificate, the unit and configuration from this directory, and the Nginx site
 symlink.
+
+Mini Portals is prepared but not deployed: the Ando portal needs an
+`ando.aggregat4.net` record, the name added to the `a4services`
+certificate, the account, directories, configuration, unit and Nginx site
+above, and the `mini-portals-ando` client in the OpenID Provider. The
+deployer switches an existing `current` link, so the first release is
+unpacked and linked by hand as described under "Release and rollback".
+Once it runs, add `mini-portals-ando` (state `data`, `*.db`) to
+`scripts/backup-stream.sh`, which stops when a listed service has no
+database.

@@ -1,0 +1,25 @@
+[Unit]
+Description=A4 Mini Portals: Tadao Ando
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=a4-mini-portals-ando
+Group=a4-mini-portals-ando
+WorkingDirectory=/opt/a4services/mini-portals-ando
+EnvironmentFile=/etc/a4s/mini-portals-ando.env
+ExecStart=/opt/a4services/mini-portals-ando/current/mini-portals
+Restart=on-failure
+RestartSec=2s
+TimeoutStartSec=30s
+TimeoutStopSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/a4services/mini-portals-ando/data
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

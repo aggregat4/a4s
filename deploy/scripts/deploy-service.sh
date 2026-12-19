@@ -4,7 +4,7 @@
 #
 # Usage: sudo deploy-service.sh <app> <version> [options]
 #
-#   app        bookmarks | idp | rssgrid | tasklists | notes
+#   app        bookmarks | idp | rssgrid | tasklists | notes | mini-portals-ando
 #   version    v1.9.2 or 1.9.2 (the leading "v" is optional)
 #
 # Options:
@@ -94,11 +94,16 @@ case $app in
     SERVICE=notes; PREFIX=notes
     BINARIES=(notes); ENTRY=notes; DATA_DIR=data; DB_GLOB='*.db'
     PORT=9086; PROBE=/healthz; EXPECT=200 ;;
+  # Each portal is a service of its own, made from the mini-portals archive.
+  mini-portals-ando)
+    SERVICE=mini-portals-ando; PREFIX=mini-portals
+    BINARIES=(mini-portals); ENTRY=mini-portals; DATA_DIR=data; DB_GLOB='*.db'
+    PORT=9087; PROBE=/healthz; EXPECT=200 ;;
   comments)
     die "comments is not deployed on this host: it has no unit, no /etc/a4s \
 configuration and no DNS record. See deploy/README.md before enabling it." ;;
   *)
-    die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists|notes)" ;;
+    die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists|notes|mini-portals-ando)" ;;
 esac
 
 version=${version#v}

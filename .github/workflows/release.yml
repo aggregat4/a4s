@@ -11,6 +11,7 @@ on:
       - 'idp/v*'
       - 'tasklists/v*'
       - 'notes/v*'
+      - 'mini-portals/v*'
 
 permissions:
   contents: write
@@ -58,6 +59,10 @@ jobs:
             notes)
               app=notes
               archive_prefix=notes
+              ;;
+            mini-portals)
+              app=mini-portals
+              archive_prefix=mini-portals
               ;;
             *)
               echo "unsupported release tag: ${TAG}" >&2
