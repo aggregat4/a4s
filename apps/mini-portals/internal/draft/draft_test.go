@@ -196,3 +196,20 @@ func TestFormatMoney(t *testing.T) {
 	assert.Equal(t, "USD 0.0007", FormatMoney(700, "USD"))
 	assert.Equal(t, "EUR 5.0000", FormatMoney(5_000_000, "EUR"))
 }
+
+// DeepSeek V4.1 Flash on Mistral writes the entry's id as a string.
+func TestDraftReadsAnEntryIDWrittenAsAString(t *testing.T) {
+	for answer, want := range map[string]int64{
+		`{"entry_id": "1", "confidence": "high", "title": "Church of the Light", "annotation": "About the chapel.", "excerpt": "", "reason": "It is the chapel."}`: 1,
+		`{"entry_id": "", "confidence": "low", "title": "Villa Savoye", "annotation": "Not Ando.", "excerpt": "", "reason": "Not about Ando."}`:                    0,
+		`{"entry_id": "null", "confidence": "low", "title": "Villa Savoye", "annotation": "Not Ando.", "excerpt": "", "reason": "Not about Ando."}`:                0,
+		`{"entry_id": null, "confidence": "low", "title": "Villa Savoye", "annotation": "Not Ando.", "excerpt": "", "reason": "Not about Ando."}`:                  0,
+		`{"entry_id": 2, "confidence": "high", "title": "Azuma House", "annotation": "About the house.", "excerpt": "", "reason": "It is the house."}`:             2,
+	} {
+		model := &fakeModel{answers: []func(http.ResponseWriter){reply(answer, 10, 10)}}
+		d, _ := setup(t, model.start(t), 1)
+		draft, err := d.Draft(context.Background(), page, catalog)
+		require.NoError(t, err, answer)
+		assert.Equal(t, want, draft.EntryID, answer)
+	}
+}

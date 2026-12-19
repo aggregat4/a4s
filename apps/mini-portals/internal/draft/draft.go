@@ -24,7 +24,7 @@ import (
 
 // PromptVersion names the prompt below. Change it with the prompt, so that
 // every draft records what it was made with.
-const PromptVersion = "link-v1"
+const PromptVersion = "link-v2"
 
 // Purpose is what the budget records these calls as.
 const Purpose = "draft"
@@ -77,14 +77,36 @@ type Draft struct {
 	Prompt     string
 }
 
+// entryID is the entry a model names: a JSON number as the prompt asks,
+// but also a number written as a string, as DeepSeek V4.1 Flash does. Zero
+// means none: null, an empty string or "null".
+type entryID int64
+
+func (id *entryID) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if unquoted, err := strconv.Unquote(raw); err == nil {
+		raw = strings.TrimSpace(unquoted)
+	}
+	if raw == "" || raw == "null" {
+		*id = 0
+		return nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return fmt.Errorf("entry_id %s is not a number", data)
+	}
+	*id = entryID(n)
+	return nil
+}
+
 // The model's answer, as the prompt asks for it.
 type answer struct {
-	EntryID    *int64 `json:"entry_id"`
-	Confidence string `json:"confidence"`
-	Title      string `json:"title"`
-	Annotation string `json:"annotation"`
-	Excerpt    string `json:"excerpt"`
-	Reason     string `json:"reason"`
+	EntryID    entryID `json:"entry_id"`
+	Confidence string  `json:"confidence"`
+	Title      string  `json:"title"`
+	Annotation string  `json:"annotation"`
+	Excerpt    string  `json:"excerpt"`
+	Reason     string  `json:"reason"`
 }
 
 const systemPrompt = `You help curate a small, hand-edited index of links about one topic: %s
@@ -97,7 +119,7 @@ Rules:
 - "annotation": one or two sentences, at most 300 characters, telling a reader what the page offers and why it is worth opening. No praise words, no "This article".
 - "excerpt": a short passage copied exactly from the page, in its own language, that supports the match and the annotation. At most 300 characters.
 - "title": the page's title, cleaned of site names, in the page's language.
-- "entry_id": the id of the matching entry, or null when no entry fits or the page is not about the topic.
+- "entry_id": the id of the matching entry as a JSON number, such as 3, or null when no entry fits or the page is not about the topic.
 - "confidence": "high" when the page is clearly about that entry, "medium" when it is likely, "low" otherwise.
 - "reason": one sentence on why you chose the entry, and what is uncertain.
 
@@ -160,9 +182,9 @@ func (d *Drafter) check(a answer, page fetch.Page, catalog []store.Entry) Draft 
 		draft.Confidence = "low"
 		doubts = append(doubts, "The model gave no usable confidence.")
 	}
-	if a.EntryID != nil {
+	if a.EntryID != 0 {
 		for _, e := range catalog {
-			if e.ID == *a.EntryID {
+			if e.ID == int64(a.EntryID) {
 				draft.EntryID = e.ID
 			}
 		}
