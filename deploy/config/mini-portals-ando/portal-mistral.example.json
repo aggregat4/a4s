@@ -14,5 +14,15 @@
   "budget": {
     "currency": "USD",
     "monthly": 5
+  },
+  "seed": {
+    "wikidata": {
+      "property": "P84",
+      "item": "Q208220",
+      "languages": [
+        "en",
+        "ja"
+      ]
+    }
   }
 }

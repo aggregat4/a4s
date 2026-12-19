@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -26,7 +27,7 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries"}
 )
 
 func parsePages() (*pages, error) {
@@ -37,6 +38,9 @@ func parsePages() (*pages, error) {
 		"isoDate":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 		"entryPath": entryPath,
 		"linkTitle": linkTitle,
+		"join":      func(lines []string) string { return strings.Join(lines, "\n") },
+		"lang":      scriptLanguage,
+		"readable":  readableURL,
 		"entryChoice": func(page curatorPage, selected int64) entryChoice {
 			return entryChoice{Page: page, Selected: selected}
 		},
@@ -89,6 +93,12 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	data.PendingCount = len(pending)
+	entries, err := s.Store.PendingEntryProposals(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.NewEntryCount = len(entries)
 	render(w, status, s.pages.curator[name], data)
 }
 
@@ -187,4 +197,26 @@ func webURL(raw string) (string, error) {
 		return "", fmt.Errorf("%q is not a web address starting with http:// or https://", raw)
 	}
 	return u.String(), nil
+}
+
+// scriptLanguage guesses a name's language from its script, for its lang
+// attribute: "ja" for Japanese kana or kanji, empty when the script does not
+// tell.
+func scriptLanguage(name string) string {
+	for _, r := range name {
+		if unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) {
+			return "ja"
+		}
+	}
+	return ""
+}
+
+// readableURL shows an address as a person reads it, with percent-encoded
+// characters decoded, such as Japanese page names. Links keep the encoded
+// form.
+func readableURL(raw string) string {
+	if decoded, err := url.PathUnescape(raw); err == nil && utf8.ValidString(decoded) {
+		return decoded
+	}
+	return raw
 }

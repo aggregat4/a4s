@@ -18,6 +18,7 @@
         <nav class="curator-nav" aria-label="Curator">
             <ul>
                 <li><a href="/curate">Inbox{{if .PendingCount}} ({{.PendingCount}}){{end}}</a></li>
+                <li><a href="/curate/new-entries">New entries{{if .NewEntryCount}} ({{.NewEntryCount}}){{end}}</a></li>
                 <li><a href="/curate/entries">Entries</a></li>
                 <li><a href="/">Public site</a></li>
             </ul>

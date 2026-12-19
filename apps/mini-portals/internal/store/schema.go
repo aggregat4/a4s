@@ -121,4 +121,55 @@ var schema = []migrations.Migration{
 		);
 		CREATE INDEX spending_month_idx ON spending(month);
 	`},
+	{SequenceId: 3, Sql: `
+		-- The Wikidata item an entry describes, such as Q1655766.
+		ALTER TABLE entries ADD COLUMN wikidata TEXT;
+		CREATE UNIQUE INDEX entries_wikidata_idx ON entries(wikidata) WHERE wikidata IS NOT NULL;
+
+		-- Other names of an entry, in any language, to match sources by.
+		CREATE TABLE entry_aliases (
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			position INTEGER NOT NULL,
+			PRIMARY KEY (entry_id, name)
+		);
+
+		-- A suggested new entry: from seeding, or drafted from a source that
+		-- no entry fits, which then becomes the entry's first link.
+		CREATE TABLE entry_proposals (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'rejected')),
+			made_by TEXT NOT NULL,
+			title TEXT NOT NULL,
+			type TEXT NOT NULL DEFAULT '',
+			year INTEGER,
+			aliases TEXT NOT NULL DEFAULT '',
+			wikidata TEXT,
+			url TEXT NOT NULL DEFAULT '',
+			link_title TEXT NOT NULL DEFAULT '',
+			annotation TEXT NOT NULL DEFAULT '',
+			source_url TEXT NOT NULL DEFAULT '',
+			excerpt TEXT NOT NULL DEFAULT '',
+			snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL,
+			model TEXT NOT NULL DEFAULT '',
+			prompt_version TEXT NOT NULL DEFAULT '',
+			confidence TEXT NOT NULL DEFAULT '',
+			reason TEXT NOT NULL DEFAULT '',
+			entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+			created INTEGER NOT NULL,
+			reviewed INTEGER
+		);
+		CREATE UNIQUE INDEX entry_proposals_wikidata_idx ON entry_proposals(wikidata) WHERE wikidata IS NOT NULL;
+		CREATE INDEX entry_proposals_state_idx ON entry_proposals(state, created);
+
+		-- A request to seed the catalog, worked in the background.
+		CREATE TABLE seed_runs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			proposed INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+	`},
 }

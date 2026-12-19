@@ -24,6 +24,8 @@
     <h2 id="new-entry-heading">Add an entry</h2>
     <form class="stack" method="post" action="/curate/entries">
         <label>Title <input type="text" name="title" value="{{.NewEntry.Title}}" required></label>
+        <label>Other names <textarea name="aliases" rows="2" aria-describedby="new-aliases-hint">{{join .NewEntry.Aliases}}</textarea></label>
+        <p class="hint" id="new-aliases-hint">One per line, in any language.</p>
         <label>Type <input type="text" name="type" value="{{.NewEntry.Type}}" list="entry-types"></label>
         <label>Year <input type="text" name="year" value="{{with .NewEntry.Year}}{{.}}{{end}}" inputmode="numeric"></label>
         <datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>

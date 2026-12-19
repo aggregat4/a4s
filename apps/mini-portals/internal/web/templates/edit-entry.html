@@ -6,6 +6,8 @@
 
 <form class="card stack" method="post" action="/curate/entries/{{.Entry.ID}}">
     <label>Title <input type="text" name="title" value="{{.EntryForm.Title}}" required></label>
+    <label>Other names <textarea name="aliases" rows="3" aria-describedby="aliases-hint">{{join .EntryForm.Aliases}}</textarea></label>
+    <p class="hint" id="aliases-hint">One per line, in any language. Drafting matches sources by these names too.</p>
     <label>Address
         <input type="text" name="slug" value="{{.EntryForm.Slug}}" aria-describedby="slug-hint">
     </label>

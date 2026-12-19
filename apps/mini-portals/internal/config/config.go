@@ -33,6 +33,25 @@ type Portal struct {
 	Budget Budget `json:"budget"`
 	// Fetch bounds how pages are read.
 	Fetch Fetch `json:"fetch"`
+	// Seed says where the catalog comes from. Without it, entries are
+	// added by hand and from drafts.
+	Seed *Seed `json:"seed"`
+}
+
+// Seed is where a portal's catalog is proposed from.
+type Seed struct {
+	Wikidata Wikidata `json:"wikidata"`
+}
+
+// Wikidata selects a portal's works: every item whose Property names Item,
+// such as architect (P84) Tadao Ando (Q208220). Names are taken in
+// Languages, the first of which gives the titles.
+type Wikidata struct {
+	Property  string   `json:"property"`
+	Item      string   `json:"item"`
+	Languages []string `json:"languages"`
+	// Endpoint is the SPARQL endpoint, by default Wikidata's.
+	Endpoint string `json:"endpoint"`
 }
 
 // Model is an OpenAI-compatible chat completions API and what it charges.
@@ -118,6 +137,18 @@ func Parse(data []byte) (Portal, error) {
 	}
 	if p.Fetch.HostIntervalSeconds == 0 {
 		p.Fetch.HostIntervalSeconds = 2
+	}
+	if p.Seed != nil {
+		w := &p.Seed.Wikidata
+		if w.Property == "" || w.Item == "" {
+			return Portal{}, errors.New("seed.wikidata needs property and item")
+		}
+		if len(w.Languages) == 0 {
+			w.Languages = []string{"en"}
+		}
+		if w.Endpoint == "" {
+			w.Endpoint = "https://query.wikidata.org/sparql"
+		}
 	}
 	if m := p.Model; m != nil {
 		if m.BaseURL == "" || m.Name == "" {

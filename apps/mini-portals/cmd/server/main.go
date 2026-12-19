@@ -49,6 +49,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/submit"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/web"
@@ -110,6 +111,10 @@ func run() error {
 	if portal.Theme != "" {
 		cfg.Theme = os.DirFS(portal.Theme)
 		log.Printf("theme from %s", portal.Theme)
+	}
+	if portal.Seed != nil {
+		worker.Seeder = seed.New(portal.Seed.Wikidata, portal.Fetch.UserAgent)
+		cfg.Seeding = true
 	}
 	if portal.Model != nil {
 		worker.Drafter, err = draft.New(portal, os.Getenv("MINIPORTALS_MODEL_API_KEY"), db)

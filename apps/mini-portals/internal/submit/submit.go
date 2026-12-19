@@ -1,5 +1,6 @@
-// Package submit turns submitted URLs into proposals: it reads each page
-// and, when the portal has a model, has it drafted.
+// Package submit works in the background: it turns submitted URLs into
+// proposals, reading each page and, when the portal has a model, having it
+// drafted, and it seeds the catalog when a curator asks.
 package submit
 
 import (
@@ -13,6 +14,7 @@ import (
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
@@ -22,6 +24,8 @@ type Worker struct {
 	Fetcher *fetch.Fetcher
 	// Drafter is nil when the portal has no model.
 	Drafter *draft.Drafter
+	// Seeder is nil when the portal has no seed settings.
+	Seeder *seed.Seeder
 	// Wake, when sent to, makes a waiting worker look at once.
 	Wake chan struct{}
 }
@@ -39,6 +43,9 @@ func (w *Worker) Run(ctx context.Context) error {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
+		if _, err := w.SeedNext(ctx); err != nil {
+			log.Printf("seeding: %v", err)
+		}
 		for {
 			worked, err := w.ProcessNext(ctx)
 			if err != nil {
@@ -65,23 +72,58 @@ func (w *Worker) ProcessNext(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	proposal, snapshot, err := w.prepare(ctx, sub)
+	outcome, err := w.prepare(ctx, sub)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		return true, w.Store.FailSubmission(ctx, sub.ID, failure(err))
 	}
-	if _, err := w.Store.CompleteSubmission(ctx, sub.ID, snapshot, proposal); err != nil {
-		return true, err
+	if outcome.entry != nil {
+		_, err = w.Store.CompleteSubmissionAsEntry(ctx, sub.ID, outcome.snapshot, *outcome.entry)
+	} else {
+		_, err = w.Store.CompleteSubmission(ctx, sub.ID, outcome.snapshot, outcome.link)
 	}
-	return true, nil
+	return true, err
 }
 
-func (w *Worker) prepare(ctx context.Context, sub store.Submission) (store.ProposalInput, store.Snapshot, error) {
+// SeedNext works the oldest queued seed run: it asks Wikidata for the
+// portal's works and proposes those not yet known. It returns false when
+// no run was queued.
+func (w *Worker) SeedNext(ctx context.Context) (bool, error) {
+	id, ok, err := w.Store.ClaimSeedRun(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	if w.Seeder == nil {
+		return true, w.Store.FailSeedRun(ctx, id, "The portal's file has no seed settings.")
+	}
+	proposals, err := w.Seeder.Proposals(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return true, w.Store.FailSeedRun(ctx, id, err.Error())
+	}
+	added, err := w.Store.ProposeEntries(ctx, proposals)
+	if err != nil {
+		return true, err
+	}
+	return true, w.Store.FinishSeedRun(ctx, id, added)
+}
+
+// outcome is what a submission becomes: a link proposal, or a proposal
+// for a new entry with the page as its first link.
+type outcome struct {
+	snapshot store.Snapshot
+	link     store.ProposalInput
+	entry    *store.EntryProposalInput
+}
+
+func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, error) {
 	page, err := w.Fetcher.Fetch(ctx, sub.URL)
 	if err != nil {
-		return store.ProposalInput{}, store.Snapshot{}, err
+		return outcome{}, err
 	}
 	snapshot := store.Snapshot{
 		URL: page.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
@@ -95,15 +137,41 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (store.Propo
 		MadeBy:    "curator",
 	}
 	if w.Drafter == nil {
-		return proposal, snapshot, nil
+		return outcome{snapshot: snapshot, link: proposal}, nil
 	}
 	catalog, err := w.Store.Entries(ctx)
 	if err != nil {
-		return store.ProposalInput{}, store.Snapshot{}, err
+		return outcome{}, err
 	}
 	d, err := w.Drafter.Draft(ctx, page, catalog)
 	if err != nil {
-		return store.ProposalInput{}, store.Snapshot{}, err
+		return outcome{}, err
+	}
+	if d.NewEntry != nil {
+		title := proposal.Title
+		if d.Title != "" {
+			title = d.Title
+		}
+		excerpt := proposal.Excerpt
+		if d.Excerpt != "" {
+			excerpt = d.Excerpt
+		}
+		return outcome{snapshot: snapshot, entry: &store.EntryProposalInput{
+			Title:         d.NewEntry.Title,
+			Type:          d.NewEntry.Type,
+			Year:          int(d.NewEntry.Year),
+			Aliases:       d.NewEntry.Aliases,
+			URL:           sub.URL,
+			LinkTitle:     title,
+			Annotation:    d.Annotation,
+			SourceURL:     sub.URL,
+			Excerpt:       excerpt,
+			MadeBy:        "model",
+			Model:         d.Model,
+			PromptVersion: d.Prompt,
+			Confidence:    d.Confidence,
+			Reason:        d.Reason,
+		}}, nil
 	}
 	proposal.MadeBy = "model"
 	proposal.EntryID = d.EntryID
@@ -118,7 +186,7 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (store.Propo
 	proposal.PromptVersion = d.Prompt
 	proposal.Confidence = d.Confidence
 	proposal.Reason = d.Reason
-	return proposal, snapshot, nil
+	return outcome{snapshot: snapshot, link: proposal}, nil
 }
 
 // failure says why a submission failed, for the curator.

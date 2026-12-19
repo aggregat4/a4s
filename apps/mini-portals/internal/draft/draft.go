@@ -24,7 +24,7 @@ import (
 
 // PromptVersion names the prompt below. Change it with the prompt, so that
 // every draft records what it was made with.
-const PromptVersion = "link-v2"
+const PromptVersion = "link-v3"
 
 // Purpose is what the budget records these calls as.
 const Purpose = "draft"
@@ -67,7 +67,10 @@ func New(portal config.Portal, apiKey string, budget Budget) (*Drafter, error) {
 
 // Draft is a model's proposal for a page.
 type Draft struct {
-	EntryID    int64 // 0 when the page matches no entry
+	EntryID int64 // 0 when the page matches no entry
+	// NewEntry is the work the page is about when it is on topic but no
+	// entry fits; nil otherwise.
+	NewEntry   *NewEntry
 	Confidence string
 	Title      string
 	Annotation string
@@ -75,6 +78,28 @@ type Draft struct {
 	Reason     string
 	Model      string
 	Prompt     string
+}
+
+// NewEntry is a work a model found that the catalog lacks.
+type NewEntry struct {
+	Title   string   `json:"title"`
+	Year    yearish  `json:"year"`
+	Type    string   `json:"type"`
+	Aliases []string `json:"aliases"`
+}
+
+// yearish is a year as a model writes it: a number, a number in a string,
+// or null for unknown.
+type yearish int
+
+func (y *yearish) UnmarshalJSON(data []byte) error {
+	var id entryID
+	if err := id.UnmarshalJSON(data); err != nil {
+		*y = 0 // a year it could not give is an unknown year
+		return nil
+	}
+	*y = yearish(id)
+	return nil
 }
 
 // entryID is the entry a model names: a JSON number as the prompt asks,
@@ -101,12 +126,13 @@ func (id *entryID) UnmarshalJSON(data []byte) error {
 
 // The model's answer, as the prompt asks for it.
 type answer struct {
-	EntryID    entryID `json:"entry_id"`
-	Confidence string  `json:"confidence"`
-	Title      string  `json:"title"`
-	Annotation string  `json:"annotation"`
-	Excerpt    string  `json:"excerpt"`
-	Reason     string  `json:"reason"`
+	EntryID    entryID   `json:"entry_id"`
+	Confidence string    `json:"confidence"`
+	Title      string    `json:"title"`
+	Annotation string    `json:"annotation"`
+	Excerpt    string    `json:"excerpt"`
+	Reason     string    `json:"reason"`
+	NewEntry   *NewEntry `json:"new_entry"`
 }
 
 const systemPrompt = `You help curate a small, hand-edited index of links about one topic: %s
@@ -119,19 +145,23 @@ Rules:
 - "annotation": one or two sentences, at most 300 characters, telling a reader what the page offers and why it is worth opening. No praise words, no "This article".
 - "excerpt": a short passage copied exactly from the page, in its own language, that supports the match and the annotation. At most 300 characters.
 - "title": the page's title, cleaned of site names, in the page's language.
-- "entry_id": the id of the matching entry as a JSON number, such as 3, or null when no entry fits or the page is not about the topic.
+- "entry_id": the id of the matching entry as a JSON number, such as 3, or null when no entry fits or the page is not about the topic. An entry fits when the page is mainly about that work, under its title or any of its other names.
+- "new_entry": when the page is mainly about one work within the topic that no entry fits, that work as {"title": its usual English name, "year": the year it was completed or first shown as a JSON number or null, "type": such as building, museum or exhibition, "aliases": its other names, including its name in the page's language}. Otherwise null. Never both an entry_id and a new_entry.
 - "confidence": "high" when the page is clearly about that entry, "medium" when it is likely, "low" otherwise.
 - "reason": one sentence on why you chose the entry, and what is uncertain.
 
-Answer with a single JSON object with exactly these keys: entry_id, confidence, title, annotation, excerpt, reason.`
+Answer with a single JSON object with exactly these keys: entry_id, new_entry, confidence, title, annotation, excerpt, reason.`
 
 // Draft asks the model about page, given the catalog.
 func (d *Drafter) Draft(ctx context.Context, page fetch.Page, catalog []store.Entry) (Draft, error) {
 	text := truncate(page.Text, d.model.MaxSourceChars)
 	var user strings.Builder
-	user.WriteString("Catalog (id: title, year, type):\n")
+	user.WriteString("Catalog (id: title, other names, year, type):\n")
 	for _, e := range catalog {
 		fmt.Fprintf(&user, "%d: %s", e.ID, e.Title)
+		if len(e.Aliases) > 0 {
+			fmt.Fprintf(&user, " (also %s)", strings.Join(e.Aliases, "; "))
+		}
 		if e.Year != 0 {
 			fmt.Fprintf(&user, ", %d", e.Year)
 		}
@@ -191,6 +221,17 @@ func (d *Drafter) check(a answer, page fetch.Page, catalog []store.Entry) Draft 
 		if draft.EntryID == 0 {
 			doubts = append(doubts, "The model named an entry that does not exist.")
 			draft.Confidence = "low"
+		}
+	}
+	if draft.EntryID == 0 && a.NewEntry != nil {
+		n := *a.NewEntry
+		n.Title = truncate(strings.TrimSpace(n.Title), 300)
+		if n.Title != "" {
+			if n.Year < 0 || n.Year > 3000 {
+				n.Year = 0
+			}
+			n.Type = truncate(strings.TrimSpace(n.Type), 100)
+			draft.NewEntry = &n
 		}
 	}
 	if draft.Excerpt != "" && !strings.Contains(squash(page.Text), squash(draft.Excerpt)) {

@@ -51,8 +51,9 @@ func isKnown(ctx context.Context, tx *sql.Tx, url string) (bool, error) {
 	err := tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM sources WHERE url = ?)
 		    OR EXISTS (SELECT 1 FROM proposals WHERE source_url = ? AND state = 'pending')
+		    OR EXISTS (SELECT 1 FROM entry_proposals WHERE source_url = ? AND state = 'pending')
 		    OR EXISTS (SELECT 1 FROM submissions WHERE url = ? AND state IN ('queued', 'working', 'failed'))`,
-		url, url, url).Scan(&known)
+		url, url, url, url).Scan(&known)
 	return known, err
 }
 
@@ -85,17 +86,10 @@ func (s *Store) CompleteSubmission(ctx context.Context, id int64, snapshot Snaps
 	}
 	defer func() { _ = tx.Rollback() }()
 	now := s.timestamp()
+	if in.SnapshotID, err = insertSnapshot(ctx, tx, snapshot); err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO snapshots (url, final_url, fetched, content_type, title, text, sha256)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		snapshot.URL, snapshot.FinalURL, snapshot.Fetched.UTC().Unix(), snapshot.ContentType, snapshot.Title, snapshot.Text, snapshot.SHA256)
-	if err != nil {
-		return 0, err
-	}
-	if in.SnapshotID, err = res.LastInsertId(); err != nil {
-		return 0, err
-	}
-	res, err = tx.ExecContext(ctx, `
 		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by,
 			snapshot_id, model, prompt_version, confidence, reason, created)
 		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -108,16 +102,55 @@ func (s *Store) CompleteSubmission(ctx context.Context, id int64, snapshot Snaps
 	if err != nil {
 		return 0, err
 	}
-	res, err = tx.ExecContext(ctx,
-		`UPDATE submissions SET state = 'done', proposal_id = ?, updated = ? WHERE id = ? AND state = 'working'`,
-		proposalID, now, id)
-	if err != nil {
-		return 0, err
-	}
-	if err := requireOneRow(res); err != nil {
+	if err := finishSubmission(ctx, tx, id, proposalID, now); err != nil {
 		return 0, err
 	}
 	return proposalID, tx.Commit()
+}
+
+// CompleteSubmissionAsEntry turns a submission that no entry fits into a
+// pending proposal for a new entry, with the submission as its first link.
+func (s *Store) CompleteSubmissionAsEntry(ctx context.Context, id int64, snapshot Snapshot, in EntryProposalInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.timestamp()
+	if in.SnapshotID, err = insertSnapshot(ctx, tx, snapshot); err != nil {
+		return 0, err
+	}
+	proposalID, err := insertEntryProposal(ctx, tx, in, now)
+	if err != nil {
+		return 0, err
+	}
+	// proposal_id refers to link proposals; an entry proposal is found by
+	// its source.
+	if err := finishSubmission(ctx, tx, id, 0, now); err != nil {
+		return 0, err
+	}
+	return proposalID, tx.Commit()
+}
+
+func insertSnapshot(ctx context.Context, tx *sql.Tx, snapshot Snapshot) (int64, error) {
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO snapshots (url, final_url, fetched, content_type, title, text, sha256)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		snapshot.URL, snapshot.FinalURL, snapshot.Fetched.UTC().Unix(), snapshot.ContentType, snapshot.Title, snapshot.Text, snapshot.SHA256)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func finishSubmission(ctx context.Context, tx *sql.Tx, id, proposalID int64, now int64) error {
+	res, err := tx.ExecContext(ctx,
+		`UPDATE submissions SET state = 'done', proposal_id = ?, updated = ? WHERE id = ? AND state = 'working'`,
+		nullableID(proposalID), now, id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
 }
 
 // FailSubmission records why a submission could not be drafted.
@@ -172,11 +205,15 @@ func (s *Store) OpenSubmissions(ctx context.Context) ([]Submission, error) {
 	return subs, rows.Err()
 }
 
-// RequeueInterrupted queues again the submissions that were being worked
-// on when the server stopped.
+// RequeueInterrupted queues again the submissions and seed runs that were
+// being worked on when the server stopped.
 func (s *Store) RequeueInterrupted(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE submissions SET state = 'queued', updated = ? WHERE state = 'working'`, s.timestamp())
+	now := s.timestamp()
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE submissions SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE seed_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now)
 	return err
 }
 

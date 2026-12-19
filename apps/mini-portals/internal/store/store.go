@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/migrations"
@@ -57,33 +58,103 @@ func (s *Store) timestamp() int64 { return s.now().UTC().Unix() }
 
 // Entry is a work in the catalog.
 type Entry struct {
-	ID      int64
-	Slug    string
-	Title   string
-	Type    string
-	Year    int // 0 when unknown
-	Post    string
-	Created time.Time
-	Updated time.Time
+	ID       int64
+	Slug     string
+	Title    string
+	Type     string
+	Year     int // 0 when unknown
+	Post     string
+	Aliases  []string
+	Wikidata string // the Wikidata item, such as Q1655766; empty when unknown
+	Created  time.Time
+	Updated  time.Time
 }
 
 // EntryInput is what a curator sets on an entry.
 type EntryInput struct {
-	Slug  string
-	Title string
-	Type  string
-	Year  int
-	Post  string
+	Slug    string
+	Title   string
+	Type    string
+	Year    int
+	Post    string
+	Aliases []string
+	// Wikidata is set when an entry is created from Wikidata; updates keep
+	// the entry's item.
+	Wikidata string
 }
 
-const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, created, updated`
+const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, COALESCE(wikidata, ''), created, updated`
 
 func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var created, updated int64
-	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &created, &updated)
+	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &e.Wikidata, &created, &updated)
 	e.Created, e.Updated = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 	return e, err
+}
+
+func nullableText(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// setAliases replaces an entry's aliases, keeping their order and dropping
+// repeats and the entry's own title.
+func setAliases(ctx context.Context, tx *sql.Tx, entryID int64, title string, aliases []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM entry_aliases WHERE entry_id = ?`, entryID); err != nil {
+		return err
+	}
+	seen := map[string]bool{strings.ToLower(strings.TrimSpace(title)): true}
+	position := 0
+	for _, alias := range aliases {
+		alias = strings.TrimSpace(alias)
+		key := strings.ToLower(alias)
+		if alias == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO entry_aliases (entry_id, name, position) VALUES (?, ?, ?)`, entryID, alias, position); err != nil {
+			return err
+		}
+		position++
+	}
+	return nil
+}
+
+// loadAliases fills in the aliases of entries.
+func (s *Store) loadAliases(ctx context.Context, entries []Entry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	index := make(map[int64]int, len(entries))
+	for i, e := range entries {
+		index[e.ID] = i
+	}
+	query := `SELECT entry_id, name FROM entry_aliases ORDER BY entry_id, position`
+	var args []any
+	if len(entries) == 1 {
+		query = `SELECT entry_id, name FROM entry_aliases WHERE entry_id = ? ORDER BY position`
+		args = append(args, entries[0].ID)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return err
+		}
+		if i, ok := index[id]; ok {
+			entries[i].Aliases = append(entries[i].Aliases, name)
+		}
+	}
+	return rows.Err()
 }
 
 func nullableYear(year int) any {
@@ -100,15 +171,29 @@ func (s *Store) CreateEntry(ctx context.Context, in EntryInput) (int64, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	id, err := s.createEntry(ctx, tx, in)
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func (s *Store) createEntry(ctx context.Context, tx *sql.Tx, in EntryInput) (int64, error) {
 	now := s.timestamp()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO entries (slug, title, type, year, post, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, now, now)
+		`INSERT INTO entries (slug, title, type, year, post, wikidata, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, nullableText(in.Wikidata), now, now)
 	if err != nil {
+		if in.Wikidata != "" && strings.Contains(err.Error(), "UNIQUE") {
+			return 0, ErrAlreadyKnown
+		}
 		return 0, err
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return 0, err
+	}
+	if err := setAliases(ctx, tx, id, in.Title, in.Aliases); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -116,18 +201,30 @@ func (s *Store) CreateEntry(ctx context.Context, in EntryInput) (int64, error) {
 		now, id, in.Title); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit()
+	return id, nil
 }
 
-// UpdateEntry changes an entry.
+// UpdateEntry changes an entry and replaces its aliases. The entry keeps
+// its Wikidata item.
 func (s *Store) UpdateEntry(ctx context.Context, id int64, in EntryInput) error {
-	res, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx,
 		`UPDATE entries SET slug = ?, title = ?, type = ?, year = ?, post = ?, updated = ? WHERE id = ?`,
 		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, s.timestamp(), id)
 	if err != nil {
 		return err
 	}
-	return requireOneRow(res)
+	if err := requireOneRow(res); err != nil {
+		return err
+	}
+	if err := setAliases(ctx, tx, id, in.Title, in.Aliases); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Entry returns one entry.
@@ -136,11 +233,31 @@ func (s *Store) Entry(ctx context.Context, id int64) (Entry, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, ErrNotFound
 	}
-	return e, err
+	if err != nil {
+		return Entry{}, err
+	}
+	entries := []Entry{e}
+	if err := s.loadAliases(ctx, entries); err != nil {
+		return Entry{}, err
+	}
+	return entries[0], nil
 }
 
-// Entries returns every entry, oldest year first, undated ones last.
+// Entries returns every entry with its aliases, oldest year first, undated
+// ones last.
 func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
+	entries, err := s.entries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The store has one connection: the entries' rows are closed by now.
+	if err := s.loadAliases(ctx, entries); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+func (s *Store) entries(ctx context.Context) ([]Entry, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+entryColumns+` FROM entries ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
 	if err != nil {

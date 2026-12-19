@@ -41,6 +41,11 @@ type curatorPage struct {
 	Resources []store.Resource
 	NewLink   store.LinkInput
 
+	EntryProposals []store.EntryProposal
+	SeedRun        *store.SeedRun
+	Seeding        bool
+	NewEntryCount  int
+
 	Submissions []store.Submission
 	SubmitURL   string
 	Bookmarklet template.URL
@@ -112,6 +117,28 @@ func linkForm(r *http.Request) (store.LinkInput, error) {
 	return in, err
 }
 
+// maxAliases bounds an entry's other names.
+const maxAliases = 50
+
+// formAliases reads other names, one per line.
+func formAliases(r *http.Request) ([]string, error) {
+	var aliases []string
+	for _, line := range strings.Split(r.PostFormValue("aliases"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if len(line) > maxTitle {
+			return nil, formError("An other name is longer than " + strconv.Itoa(maxTitle) + " characters.")
+		}
+		aliases = append(aliases, line)
+	}
+	if len(aliases) > maxAliases {
+		return nil, formError("An entry has at most " + strconv.Itoa(maxAliases) + " other names.")
+	}
+	return aliases, nil
+}
+
 // entryForm reads an entry form. An empty slug is made from the title.
 func entryForm(r *http.Request) (store.EntryInput, error) {
 	var in store.EntryInput
@@ -129,6 +156,9 @@ func entryForm(r *http.Request) (store.EntryInput, error) {
 		return in, err
 	}
 	if in.Post, err = text(r, "post", maxPost, "The post"); err != nil {
+		return in, err
+	}
+	if in.Aliases, err = formAliases(r); err != nil {
 		return in, err
 	}
 	in.Slug = strings.TrimSpace(r.PostFormValue("slug"))
@@ -334,7 +364,7 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 	}
 	page.Entry = entry
 	if !page.KeepForm {
-		page.EntryForm = store.EntryInput{Slug: entry.Slug, Title: entry.Title, Type: entry.Type, Year: entry.Year, Post: entry.Post}
+		page.EntryForm = store.EntryInput{Slug: entry.Slug, Title: entry.Title, Type: entry.Type, Year: entry.Year, Post: entry.Post, Aliases: entry.Aliases}
 	}
 	if page.Resources, err = s.Store.Resources(r.Context(), id); err != nil {
 		s.internalError(w, err)

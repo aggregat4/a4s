@@ -213,3 +213,27 @@ func TestDraftReadsAnEntryIDWrittenAsAString(t *testing.T) {
 		assert.Equal(t, want, draft.EntryID, answer)
 	}
 }
+
+func TestDraftProposesAWorkTheCatalogLacks(t *testing.T) {
+	answer := `{"entry_id": null, "new_entry": {"title": "Water Temple", "year": "1991", "type": "temple", "aliases": ["本福寺水御堂"]},
+		"confidence": "medium", "title": "Water Temple", "annotation": "About the temple.", "excerpt": "", "reason": "Not in the catalog."}`
+	model := &fakeModel{answers: []func(http.ResponseWriter){reply(answer, 10, 10)}}
+	d, _ := setup(t, model.start(t), 1)
+	draft, err := d.Draft(context.Background(), page, catalog)
+	require.NoError(t, err)
+	require.NotNil(t, draft.NewEntry)
+	assert.Equal(t, "Water Temple", draft.NewEntry.Title)
+	assert.Equal(t, 1991, int(draft.NewEntry.Year))
+	assert.Equal(t, []string{"本福寺水御堂"}, draft.NewEntry.Aliases)
+	assert.Contains(t, model.requests[0]["messages"].([]any)[0].(map[string]any)["content"], `"new_entry"`)
+
+	// An entry that fits wins over a new one.
+	both := `{"entry_id": 1, "new_entry": {"title": "Church of the Light", "year": 1989}, "confidence": "high",
+		"title": "Church", "annotation": "", "excerpt": "", "reason": ""}`
+	model = &fakeModel{answers: []func(http.ResponseWriter){reply(both, 10, 10)}}
+	d, _ = setup(t, model.start(t), 1)
+	draft, err = d.Draft(context.Background(), page, catalog)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), draft.EntryID)
+	assert.Nil(t, draft.NewEntry)
+}

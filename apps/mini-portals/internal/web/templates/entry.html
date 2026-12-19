@@ -3,6 +3,7 @@
 <article class="entry">
     <header class="entry-header">
         <h1 class="entry-title">{{.Entry.Title}}</h1>
+        {{with .Entry.Aliases}}<p class="entry-aliases">{{range $i, $alias := .}}{{if $i}} · {{end}}<span{{with lang $alias}} lang="{{.}}"{{end}}>{{$alias}}</span>{{end}}</p>{{end}}
         {{if or .Entry.Type .Entry.Year}}
         <p class="entry-meta">
             {{with .Entry.Type}}<span class="entry-type">{{.}}</span>{{end}}

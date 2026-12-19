@@ -1,0 +1,62 @@
+{{define "title"}}New entries{{end}}
+{{define "main"}}
+<h1>New entries</h1>
+
+{{if .Seeding}}
+<section class="card" aria-labelledby="seed-heading">
+    <h2 id="seed-heading">Seed the catalog</h2>
+    <p class="submit-help">Asks Wikidata for the portal's works and proposes each one not yet in the catalog or already reviewed. It costs nothing and can be run again for works added later.</p>
+    {{with .SeedRun}}
+    <p class="seed-state seed-{{.State}}">
+        {{if eq .State "queued"}}Waiting to ask Wikidata.
+        {{else if eq .State "working"}}Asking Wikidata.
+        {{else if eq .State "done"}}The last run, on {{date .Updated}}, proposed {{.Proposed}} new {{if eq .Proposed 1}}entry{{else}}entries{{end}}.
+        {{else}}The last run failed: {{.Error}}{{end}}
+    </p>
+    {{end}}
+    <form method="post" action="/curate/seed">
+        <button class="primary" type="submit">Propose works from Wikidata</button>
+    </form>
+</section>
+{{end}}
+
+{{if .EntryProposals}}
+<ol class="proposal-list">
+    {{range .EntryProposals}}
+    <li>
+        <article class="card proposal" aria-labelledby="entry-proposal-{{.ID}}">
+            <h2 id="entry-proposal-{{.ID}}">{{.Title}}</h2>
+            <p class="proposal-meta">
+                {{if eq .MadeBy "seed"}}From Wikidata: <a href="{{.SourceURL}}">{{.Wikidata}}</a>.
+                {{else}}Drafted by {{.Model}} ({{.PromptVersion}}) from <a href="{{.SourceURL}}">{{readable .SourceURL}}</a>, which fits no entry.{{end}}
+                Proposed on {{date .Created}}.
+            </p>
+            {{if .Confidence}}
+            <p class="proposal-confidence confidence-{{.Confidence}}"><strong>Confidence: {{.Confidence}}.</strong> {{.Reason}}</p>
+            {{end}}
+            {{with .Excerpt}}<blockquote class="proposal-excerpt">{{.}}</blockquote>{{end}}
+            <form class="stack" method="post" action="/curate/entry-proposals/{{.ID}}/approve">
+                <label>Title <input type="text" name="title" value="{{.Title}}" required></label>
+                <label>Other names <textarea name="aliases" rows="2">{{join .Aliases}}</textarea></label>
+                <label>Type <input type="text" name="type" value="{{.Type}}" list="entry-types"></label>
+                <label>Year <input type="text" name="year" value="{{with .Year}}{{.}}{{end}}" inputmode="numeric"></label>
+                <fieldset class="stack">
+                    <legend>First link</legend>
+                    <label>Link <input type="url" name="url" value="{{.URL}}"></label>
+                    <label>Title <input type="text" name="link_title" value="{{.LinkTitle}}"></label>
+                    <label>Annotation <textarea name="annotation" rows="2">{{.Annotation}}</textarea></label>
+                </fieldset>
+                <div class="actions">
+                    <button class="primary" type="submit">Add entry</button>
+                    <button type="submit" formaction="/curate/entry-proposals/{{.ID}}/reject" formnovalidate>Reject</button>
+                </div>
+            </form>
+        </article>
+    </li>
+    {{end}}
+</ol>
+<datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>
+{{else}}
+<p class="empty">No new entries wait for review.</p>
+{{end}}
+{{end}}

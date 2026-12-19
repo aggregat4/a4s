@@ -1,0 +1,299 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+)
+
+// EntryProposal is a suggested new entry waiting for review.
+type EntryProposal struct {
+	ID int64
+	EntryProposalInput
+	Created time.Time
+}
+
+// EntryProposalInput is a suggested entry, how it was found, and, for one
+// drafted from a source, the link that would be its first.
+type EntryProposalInput struct {
+	Title    string
+	Type     string
+	Year     int
+	Aliases  []string
+	Wikidata string
+
+	// The link, empty for a seeded entry.
+	URL        string
+	LinkTitle  string
+	Annotation string
+
+	SourceURL string
+	Excerpt   string
+	// MadeBy is "seed" for an entry from Wikidata and "model" for one
+	// drafted from a source; drafted ones also record their snapshot,
+	// model, prompt version, confidence and reasons.
+	MadeBy        string
+	SnapshotID    int64
+	Model         string
+	PromptVersion string
+	Confidence    string
+	Reason        string
+}
+
+// Aliases are stored one per line.
+func joinAliases(aliases []string) string { return strings.Join(aliases, "\n") }
+
+func splitAliases(stored string) []string {
+	if stored == "" {
+		return nil
+	}
+	return strings.Split(stored, "\n")
+}
+
+func insertEntryProposal(ctx context.Context, tx *sql.Tx, in EntryProposalInput, now int64) (int64, error) {
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, wikidata, url, link_title, annotation,
+			source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, created)
+		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), nullableText(in.Wikidata),
+		in.URL, in.LinkTitle, in.Annotation, in.SourceURL, in.Excerpt, nullableID(in.SnapshotID),
+		in.Model, in.PromptVersion, in.Confidence, in.Reason, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// ProposeEntries adds seeded entry proposals, skipping each whose Wikidata
+// item an entry or an earlier proposal already has, whether that proposal
+// was approved, rejected or still waits. It returns how many it added.
+func (s *Store) ProposeEntries(ctx context.Context, proposals []EntryProposalInput) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.timestamp()
+	added := 0
+	for _, in := range proposals {
+		if in.Wikidata == "" {
+			return 0, errors.New("store: a seeded entry needs its Wikidata item")
+		}
+		var known bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM entries WHERE wikidata = ?)
+			    OR EXISTS (SELECT 1 FROM entry_proposals WHERE wikidata = ?)`,
+			in.Wikidata, in.Wikidata).Scan(&known); err != nil {
+			return 0, err
+		}
+		if known {
+			continue
+		}
+		if _, err := insertEntryProposal(ctx, tx, in, now); err != nil {
+			return 0, err
+		}
+		added++
+	}
+	return added, tx.Commit()
+}
+
+// PendingEntryProposals returns the entry proposals waiting for review:
+// those drafted from a source first, then seeded ones by year.
+func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, COALESCE(wikidata, ''), url, link_title, annotation,
+			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, created
+		FROM entry_proposals WHERE state = 'pending'
+		ORDER BY made_by = 'seed', year IS NULL, year, title COLLATE NOCASE, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var proposals []EntryProposal
+	for rows.Next() {
+		var p EntryProposal
+		var aliases string
+		var created int64
+		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &p.Wikidata, &p.URL, &p.LinkTitle,
+			&p.Annotation, &p.SourceURL, &p.Excerpt, &p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence,
+			&p.Reason, &created); err != nil {
+			return nil, err
+		}
+		p.Aliases = splitAliases(aliases)
+		p.Created = time.Unix(created, 0).UTC()
+		proposals = append(proposals, p)
+	}
+	return proposals, rows.Err()
+}
+
+// ApproveEntryProposal creates the entry the curator settled on, with the
+// proposal's Wikidata item, and publishes link on it when link has an
+// address. The proposal's source and the link are recorded as reviewed. It returns the
+// new entry's id.
+func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryInput, link LinkInput) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	wikidata, sourceURL, err := pendingEntryProposal(ctx, tx, id)
+	if err != nil {
+		return 0, err
+	}
+	entry.Wikidata = wikidata
+	entryID, err := s.createEntry(ctx, tx, entry)
+	if err != nil {
+		return 0, err
+	}
+	now := s.timestamp()
+	if link.URL != "" {
+		if _, err := s.addLink(ctx, tx, entryID, link); err != nil {
+			return 0, err
+		}
+		if err := markReviewed(ctx, tx, link.URL, now); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE entry_proposals SET state = 'approved', entry_id = ?, reviewed = ? WHERE id = ?`, entryID, now, id); err != nil {
+		return 0, err
+	}
+	if sourceURL != "" {
+		if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
+			return 0, err
+		}
+	}
+	return entryID, tx.Commit()
+}
+
+// RejectEntryProposal rejects a pending entry proposal. Its Wikidata item
+// is not proposed again, and its source is recorded as reviewed.
+func (s *Store) RejectEntryProposal(ctx context.Context, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, sourceURL, err := pendingEntryProposal(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE entry_proposals SET state = 'rejected', reviewed = ? WHERE id = ?`, now, id); err != nil {
+		return err
+	}
+	if sourceURL != "" {
+		if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func pendingEntryProposal(ctx context.Context, tx *sql.Tx, id int64) (wikidata, sourceURL string, err error) {
+	var state string
+	err = tx.QueryRowContext(ctx,
+		`SELECT state, COALESCE(wikidata, ''), source_url FROM entry_proposals WHERE id = ?`, id).
+		Scan(&state, &wikidata, &sourceURL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if state != "pending" {
+		return "", "", ErrNotPending
+	}
+	return wikidata, sourceURL, nil
+}
+
+// SeedRun is a request to seed the catalog.
+type SeedRun struct {
+	ID       int64
+	State    string // "queued", "working", "done" or "failed"
+	Proposed int
+	Error    string
+	Updated  time.Time
+}
+
+// QueueSeed asks for the catalog to be seeded. It fails with
+// ErrAlreadyKnown while a run is queued or under way.
+func (s *Store) QueueSeed(ctx context.Context) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var busy bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM seed_runs WHERE state IN ('queued', 'working'))`).Scan(&busy); err != nil {
+		return 0, err
+	}
+	if busy {
+		return 0, ErrAlreadyKnown
+	}
+	now := s.timestamp()
+	res, err := tx.ExecContext(ctx, `INSERT INTO seed_runs (state, created, updated) VALUES ('queued', ?, ?)`, now, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// ClaimSeedRun marks the oldest queued run as under way and returns its
+// id. It returns false when none is queued.
+func (s *Store) ClaimSeedRun(ctx context.Context) (int64, bool, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `
+		UPDATE seed_runs SET state = 'working', updated = ?
+		WHERE id = (SELECT id FROM seed_runs WHERE state = 'queued' ORDER BY id LIMIT 1)
+		RETURNING id`, s.timestamp()).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, err == nil, err
+}
+
+// FinishSeedRun records how many entries a run proposed.
+func (s *Store) FinishSeedRun(ctx context.Context, id int64, proposed int) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE seed_runs SET state = 'done', proposed = ?, updated = ? WHERE id = ?`, proposed, s.timestamp(), id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// FailSeedRun records why a run failed.
+func (s *Store) FailSeedRun(ctx context.Context, id int64, reason string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE seed_runs SET state = 'failed', error = ?, updated = ? WHERE id = ?`, reason, s.timestamp(), id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
+}
+
+// LatestSeedRun returns the most recent run; false when there was none.
+func (s *Store) LatestSeedRun(ctx context.Context) (SeedRun, bool, error) {
+	var run SeedRun
+	var updated int64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, state, proposed, error, updated FROM seed_runs ORDER BY id DESC LIMIT 1`).
+		Scan(&run.ID, &run.State, &run.Proposed, &run.Error, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SeedRun{}, false, nil
+	}
+	if err != nil {
+		return SeedRun{}, false, err
+	}
+	run.Updated = time.Unix(updated, 0).UTC()
+	return run, true, nil
+}

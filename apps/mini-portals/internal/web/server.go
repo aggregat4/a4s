@@ -60,7 +60,9 @@ type Config struct {
 	Wake chan<- struct{}
 	// Drafting tells whether a model drafts submissions; Currency and
 	// MonthlyBudget (in millionths) are what it may spend.
-	Drafting      bool
+	Drafting bool
+	// Seeding tells whether the portal can seed its catalog from Wikidata.
+	Seeding       bool
 	Currency      string
 	MonthlyBudget int64
 }
@@ -185,6 +187,10 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))
 	mux.HandleFunc("POST /curate/links/{id}/delete", s.curator(s.deleteLink))
 	mux.HandleFunc("POST /curate/links/{id}/move", s.curator(s.moveLink))
+	mux.HandleFunc("GET /curate/new-entries", s.curator(s.showNewEntries))
+	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog))
+	mux.HandleFunc("POST /curate/entry-proposals/{id}/approve", s.curator(s.approveEntryProposal))
+	mux.HandleFunc("POST /curate/entry-proposals/{id}/reject", s.curator(s.rejectEntryProposal))
 	mux.HandleFunc("GET /curate/submit", s.curator(s.showSubmit))
 	mux.HandleFunc("POST /curate/submissions", s.curator(s.submitURL))
 	mux.HandleFunc("POST /curate/submissions/{id}/retry", s.curator(s.retrySubmission))

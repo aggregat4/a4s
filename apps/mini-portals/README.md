@@ -3,8 +3,8 @@
 A small, hand-curated index of links on one topic. Each portal runs as its
 own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
-meant to become; phases 1 (the manual curation loop) and 2 (submitting a
-URL) are built.
+meant to become; phases 1 (the manual curation loop), 2 (submitting a URL)
+and 3 (seeding the catalog) are built.
 
 ## Running it
 
@@ -23,6 +23,21 @@ Ando portal's is [`deploy/config/mini-portals-ando/portal.json`](../../deploy/co
 Deployment settings, including signing in through the A4S OpenID Provider
 and the model's API key, come from the environment and are listed at the
 top of [`cmd/server/main.go`](cmd/server/main.go).
+
+## Seeding the catalog
+
+The catalog starts from Wikidata. The portal's file names a property and
+an item, and every item that names it there is one of the portal's works:
+for Ando, architect (`P84`) Tadao Ando (`Q208220`). "Propose works from
+Wikidata" on the curator's New entries page asks for them in the
+background. Each work not yet in the catalog, and not rejected before,
+becomes a proposal with its names in the portal's languages, its type, its
+year and its Wikipedia article as the first link. The curator corrects and
+approves it, or rejects it. Wikidata's years can be the founding of an
+institution rather than the building's opening, so check them.
+
+Works that Wikidata lacks come in through drafting: a submitted page that
+is on topic but fits no entry becomes a proposal for a new entry.
 
 ## Submitting a page
 

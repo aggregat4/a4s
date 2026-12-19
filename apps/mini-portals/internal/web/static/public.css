@@ -158,6 +158,11 @@
         margin-inline-start: var(--portal-space-sm);
     }
 
+    .entry-aliases {
+        margin-block: 0 var(--portal-space-sm);
+        color: var(--portal-color-muted);
+    }
+
     .entry-meta {
         display: flex;
         gap: var(--portal-space-md);

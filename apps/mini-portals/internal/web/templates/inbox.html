@@ -23,7 +23,7 @@
     <ol class="submission-list">
         {{range .Submissions}}
         <li class="card submission submission-{{.State}}">
-            <p><a href="{{.URL}}">{{.URL}}</a></p>
+            <p><a href="{{.URL}}">{{readable .URL}}</a></p>
             {{if eq .State "failed"}}
             <p class="submission-error">{{.Error}}</p>
             <form class="actions" method="post" action="/curate/submissions/{{.ID}}/retry">
@@ -48,7 +48,7 @@
         <article class="card proposal" aria-labelledby="proposal-{{.ID}}">
             <h2 id="proposal-{{.ID}}"><a href="{{.URL}}">{{linkTitle .Title .URL}}</a></h2>
             <p class="proposal-meta">
-                Source: <a href="{{.SourceURL}}">{{.SourceURL}}</a>.
+                Source: <a href="{{.SourceURL}}">{{readable .SourceURL}}</a>.
                 {{if eq .MadeBy "model"}}Drafted by {{.Model}} ({{.PromptVersion}}){{else}}Proposed by {{.MadeBy}}{{end}} on {{date .Created}}.
             </p>
             {{if .Confidence}}
