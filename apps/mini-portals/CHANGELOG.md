@@ -30,7 +30,9 @@ Release notes for a tag are taken from the matching version section, so the
   first, a call over the budget is not made, and the inbox shows what the
   month has cost.
 - A portal's file, named by `MINIPORTALS_CONFIG`, sets its title, scope,
-  theme, model and budget.
+  theme, model and budget. Without a user agent of its own, the portal
+  names itself with its address and the project's, as Wikimedia asks of
+  tools.
 - Seeding the catalog from Wikidata: the portal's file names the works to
   take (for Ando, every item whose architect is Tadao Ando), and a curator
   starts a run on the new "New entries" page. Each work not yet known is
@@ -40,6 +42,24 @@ Release notes for a tag are taken from the matching version section, so the
   entry page and help drafting match sources.
 - A drafted page that is on topic but fits no entry is proposed as a new
   entry, with the page as its first link.
+- Images: a curator uploads them on an entry's page, or has the portal look
+  for them at an address (a page, an image, or a file on Wikimedia Commons)
+  and reviews what it found on the new "Images" page. Approving a link or a
+  new entry can look for its page's images, and a work from Wikidata offers
+  its picture on Commons. Every image has a description, a credit and a
+  licence status; those from Commons bring their author and licence. An
+  image whose licence is unknown or restricted stays private until a
+  curator publishes it.
+- Entry pages show their published images in a gallery, with each image's
+  credit and licence, and new images appear in `/recent` and the feed.
+- Images are kept in the database in two sizes, encoded afresh, so that
+  what a camera records besides the picture, such as where it was taken, is
+  left out. The portal's file can bound how many images and bytes are taken
+  from one address and how large each may be.
+- The portal takes turns per site rather than per host name, counting
+  Wikipedia, Wikidata and Wikimedia Commons as one site, and a site that
+  asks it to wait (429 or 503 with Retry-After) is asked once more after
+  that time, up to a minute.
 
 ### Security
 

@@ -520,7 +520,7 @@ func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 // ApproveProposal publishes a pending proposal's link on entryID, with the
 // title and annotation the curator settled on, and records its source as
 // reviewed. It returns the new resource's id.
-func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link LinkInput) (int64, error) {
+func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link LinkInput, pageImages bool) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -542,6 +542,11 @@ func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link Lin
 	}
 	if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
 		return 0, err
+	}
+	if pageImages {
+		if _, err := queueImageImport(ctx, tx, entryID, link.URL, now); err != nil {
+			return 0, err
+		}
 	}
 	return resourceID, tx.Commit()
 }
@@ -592,20 +597,24 @@ func markReviewed(ctx context.Context, tx *sql.Tx, sourceURL string, now int64) 
 type Change struct {
 	ID         int64
 	At         time.Time
-	Kind       string // "entry_added" or "link_added"
+	Kind       string // "entry_added", "link_added" or "image_published"
 	EntryID    int64
 	EntryTitle string
 	EntrySlug  string
 	Title      string
 	URL        string
 	Annotation string
+	ImageID    int64 // of a published image; its title is the image's alt text
 }
 
 // RecentChanges returns the latest changes, newest first.
 func (s *Store) RecentChanges(ctx context.Context, limit int) ([]Change, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT c.id, c.at, c.kind, c.entry_id, e.title, e.slug, c.title, c.url, c.annotation
+		SELECT c.id, c.at, c.kind, c.entry_id, e.title, e.slug, c.title, c.url, c.annotation, COALESCE(c.image_id, 0)
 		FROM changes c JOIN entries e ON e.id = c.entry_id
+		LEFT JOIN images i ON i.id = c.image_id
+		-- An image that is no longer published is no longer news.
+		WHERE c.image_id IS NULL OR (i.published AND i.state = 'approved')
 		ORDER BY c.at DESC, c.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
@@ -615,7 +624,7 @@ func (s *Store) RecentChanges(ctx context.Context, limit int) ([]Change, error) 
 	for rows.Next() {
 		var c Change
 		var at int64
-		if err := rows.Scan(&c.ID, &at, &c.Kind, &c.EntryID, &c.EntryTitle, &c.EntrySlug, &c.Title, &c.URL, &c.Annotation); err != nil {
+		if err := rows.Scan(&c.ID, &at, &c.Kind, &c.EntryID, &c.EntryTitle, &c.EntrySlug, &c.Title, &c.URL, &c.Annotation, &c.ImageID); err != nil {
 			return nil, err
 		}
 		c.At = time.Unix(at, 0).UTC()

@@ -23,6 +23,9 @@ type EntryProposalInput struct {
 	Year     int
 	Aliases  []string
 	Wikidata string
+	// ImageURL is the entry's picture on Wikimedia Commons, if Wikidata
+	// names one.
+	ImageURL string
 
 	// The link, empty for a seeded entry.
 	URL        string
@@ -54,10 +57,10 @@ func splitAliases(stored string) []string {
 
 func insertEntryProposal(ctx context.Context, tx *sql.Tx, in EntryProposalInput, now int64) (int64, error) {
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, wikidata, url, link_title, annotation,
-			source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, created)
-		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), nullableText(in.Wikidata),
+		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, wikidata, image_url, url, link_title,
+			annotation, source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, created)
+		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), nullableText(in.Wikidata), in.ImageURL,
 		in.URL, in.LinkTitle, in.Annotation, in.SourceURL, in.Excerpt, nullableID(in.SnapshotID),
 		in.Model, in.PromptVersion, in.Confidence, in.Reason, now)
 	if err != nil {
@@ -103,7 +106,7 @@ func (s *Store) ProposeEntries(ctx context.Context, proposals []EntryProposalInp
 // those drafted from a source first, then seeded ones by year.
 func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, COALESCE(wikidata, ''), url, link_title, annotation,
+		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, COALESCE(wikidata, ''), image_url, url, link_title, annotation,
 			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, created
 		FROM entry_proposals WHERE state = 'pending'
 		ORDER BY made_by = 'seed', year IS NULL, year, title COLLATE NOCASE, id`)
@@ -116,7 +119,7 @@ func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, err
 		var p EntryProposal
 		var aliases string
 		var created int64
-		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &p.Wikidata, &p.URL, &p.LinkTitle,
+		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &p.Wikidata, &p.ImageURL, &p.URL, &p.LinkTitle,
 			&p.Annotation, &p.SourceURL, &p.Excerpt, &p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence,
 			&p.Reason, &created); err != nil {
 			return nil, err
@@ -132,7 +135,14 @@ func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, err
 // proposal's Wikidata item, and publishes link on it when link has an
 // address. The proposal's source and the link are recorded as reviewed. It returns the
 // new entry's id.
-func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryInput, link LinkInput) (int64, error) {
+// ProposalImages says where to look for images of an approved entry: its
+// picture on Wikimedia Commons, and the page of its first link.
+type ProposalImages struct {
+	Commons bool
+	Page    bool
+}
+
+func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryInput, link LinkInput, images ProposalImages) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -162,6 +172,22 @@ func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryI
 	}
 	if sourceURL != "" {
 		if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
+			return 0, err
+		}
+	}
+	if images.Commons {
+		var imageURL string
+		if err := tx.QueryRowContext(ctx, `SELECT image_url FROM entry_proposals WHERE id = ?`, id).Scan(&imageURL); err != nil {
+			return 0, err
+		}
+		if imageURL != "" {
+			if _, err := queueImageImport(ctx, tx, entryID, imageURL, now); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if images.Page && link.URL != "" {
+		if _, err := queueImageImport(ctx, tx, entryID, link.URL, now); err != nil {
 			return 0, err
 		}
 	}

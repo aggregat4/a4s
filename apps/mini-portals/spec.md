@@ -47,8 +47,9 @@ following.
 - **Resource**: something published on an entry. It is a link or an image.
   - A link has a URL, a title, an optional annotation, and an optional
     archive URL.
-  - An image has its bytes, media type, source URL, credit, and a licence
-    status: `open`, `permission`, `unknown` or `restricted`.
+  - An image has its bytes, media type, a description for those who cannot
+    see it, source URL, credit, and a licence status: `open`,
+    `permission`, `unknown` or `restricted`.
 - **Proposal**: a suggested change waiting for review. It records its source
   URL, the excerpt that supports it, the suggested change, and how it was
   made (fetch time, model, prompt version). Approving a proposal applies the

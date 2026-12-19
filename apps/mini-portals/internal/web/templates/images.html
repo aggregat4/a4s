@@ -1,0 +1,31 @@
+{{define "title"}}Images{{end}}
+{{define "main"}}
+<h1>Images</h1>
+<p>Pictures found at the addresses you gave, waiting for review. Approving one adds it to the entry; it is shown to the public only when published.</p>
+{{if .Images}}
+<ol class="proposal-list">
+    {{range .Images}}
+    <li>
+        <article class="card proposal image-proposal" aria-labelledby="image-{{.ID}}-heading">
+            <h2 id="image-{{.ID}}-heading">For {{.EntryTitle}}</h2>
+            <a class="image-preview" href="/curate/media/{{.ID}}"><img src="/curate/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt="{{.Alt}}"></a>
+            <p class="proposal-meta">
+                {{.Width}} × {{.Height}} pixels{{with .SourceURL}}, from <a href="{{.}}">{{readable .}}</a>{{end}}.
+                Proposed on {{date .Created}}.
+            </p>
+            <form class="stack" method="post" action="/curate/images/{{.ID}}/approve">
+                <label>Entry {{template "entry-select" entryChoice $ .EntryID}}</label>
+                {{template "image-fields" imageFields (printf "image-%d" .ID) .ReviewInput}}
+                <div class="actions">
+                    <button class="primary" type="submit">Add image</button>
+                    <button type="submit" formaction="/curate/images/{{.ID}}/reject" formnovalidate>Reject</button>
+                </div>
+            </form>
+        </article>
+    </li>
+    {{end}}
+</ol>
+{{else}}
+<p class="empty">No images wait for review. Look for images on an entry's page, or approve a link or an entry with its images.</p>
+{{end}}
+{{end}}

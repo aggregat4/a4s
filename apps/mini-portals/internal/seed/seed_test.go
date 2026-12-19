@@ -46,6 +46,8 @@ var AndoRows = []map[string]any{
 	Row("Q1655766", map[string]string{"alias": "Church of the Light"}),
 	Row("Q1655766", map[string]string{"type": "church building"}),
 	Row("Q1655766", map[string]string{"inception": "1989-01-01T00:00:00Z"}),
+	Row("Q1655766", map[string]string{"image": "http://commons.wikimedia.org/wiki/Special:FilePath/Ibaraki%20Kasugaoka%20Church%20Outside.JPG"}),
+	Row("Q1655766", map[string]string{"image": "http://commons.wikimedia.org/wiki/Special:FilePath/Church%20of%20Light.JPG"}),
 	Row("Q1655766", map[string]string{"article": "https://ja.wikipedia.org/wiki/%E8%8C%A8%E6%9C%A8%E6%98%A5%E6%97%A5%E4%B8%98%E6%95%99%E4%BC%9A", "articleLang": "ja"}),
 	Row("Q1655766", map[string]string{"article": "https://en.wikipedia.org/wiki/Church_of_the_Light", "articleLang": "en"}),
 	// The museum was founded long before Ando's building opened.
@@ -82,10 +84,14 @@ func TestProposalsFromWikidata(t *testing.T) {
 	assert.Equal(t, "https://en.wikipedia.org/wiki/Church_of_the_Light", church.URL)
 	assert.Equal(t, "Church of the Light – Wikipedia", church.LinkTitle)
 	assert.Equal(t, "seed", church.MadeBy)
+	assert.Equal(t, "https://commons.wikimedia.org/wiki/File:Church_of_Light.JPG", church.ImageURL,
+		"of several pictures, the first by name")
+	assert.Contains(t, *query, "wdt:P18 ?image")
 
 	assert.Equal(t, "Akita Museum of Art", akita.Title)
 	assert.Equal(t, 2013, akita.Year, "the opening is the building's date")
 	assert.Empty(t, akita.URL)
+	assert.Empty(t, akita.ImageURL)
 
 	assert.Equal(t, "風の教会", wind.Title, "undated works come last")
 	assert.Zero(t, wind.Year)

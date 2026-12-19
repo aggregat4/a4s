@@ -19,6 +19,7 @@
             <ul>
                 <li><a href="/curate">Inbox{{if .PendingCount}} ({{.PendingCount}}){{end}}</a></li>
                 <li><a href="/curate/new-entries">New entries{{if .NewEntryCount}} ({{.NewEntryCount}}){{end}}</a></li>
+                <li><a href="/curate/images">Images{{if .ImageCount}} ({{.ImageCount}}){{end}}</a></li>
                 <li><a href="/curate/entries">Entries</a></li>
                 <li><a href="/">Public site</a></li>
             </ul>
@@ -35,6 +36,26 @@
     </main>
 </body>
 </html>
+{{end}}
+
+{{/* The fields describing an image, given imageFields. */}}
+{{define "image-fields"}}
+<label>Description <textarea name="alt" rows="2" required aria-describedby="{{.ID}}-alt-hint">{{.In.Alt}}</textarea></label>
+<p class="hint" id="{{.ID}}-alt-hint">What the picture shows, for those who cannot see it.</p>
+<label>Credit <input type="text" name="credit" value="{{.In.Credit}}" aria-describedby="{{.ID}}-credit-hint"></label>
+<p class="hint" id="{{.ID}}-credit-hint">The author or owner, shown with the image.</p>
+<label>Licence status
+    <select name="licence" required>
+        <option value="">Choose a licence status</option>
+        {{range .Licences}}<option value="{{.}}"{{if eq . $.In.Licence}} selected{{end}}>{{licenceLabel .}}</option>{{end}}
+    </select>
+</label>
+<label>Licence <input type="text" name="licence_name" value="{{.In.LicenceName}}" aria-describedby="{{.ID}}-licence-hint"></label>
+<p class="hint" id="{{.ID}}-licence-hint">Its name, such as CC BY-SA 4.0, when there is one.</p>
+<label>Licence address <input type="url" name="licence_url" value="{{.In.LicenceURL}}"></label>
+<label>Source <input type="url" name="source_url" value="{{.In.SourceURL}}"></label>
+<label class="check"><input type="checkbox" name="published"{{if .In.Published}} checked{{end}} aria-describedby="{{.ID}}-published-hint"> Published</label>
+<p class="hint" id="{{.ID}}-published-hint">Shown on the public page with its credit. Publish an image whose licence is unknown or restricted only when you know the portal may show it.</p>
 {{end}}
 
 {{/* An entry picker, given a curatorPage as .Page and the chosen entry's id

@@ -46,6 +46,16 @@ type curatorPage struct {
 	Seeding        bool
 	NewEntryCount  int
 
+	// Images are the proposed images, EntryImages those of the entry
+	// shown.
+	Images       []store.Image
+	ImageCount   int
+	EntryImages  []store.Image
+	ImageImports []store.ImageImport
+	NewImage     store.ImageInput
+	ImportURL    string
+	Licences     []string
+
 	Submissions []store.Submission
 	SubmitURL   string
 	Bookmarklet template.URL
@@ -259,7 +269,7 @@ func (s *server) approveProposal(w http.ResponseWriter, r *http.Request) {
 		err = formError("Choose the entry the link belongs to.")
 	}
 	if err == nil {
-		_, err = s.Store.ApproveProposal(r.Context(), id, entryID, link)
+		_, err = s.Store.ApproveProposal(r.Context(), id, entryID, link, r.PostFormValue("page_images") != "")
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -273,6 +283,7 @@ func (s *server) approveProposal(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.wakeWorker()
 	http.Redirect(w, r, "/curate", http.StatusSeeOther)
 }
 
@@ -367,6 +378,14 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		page.EntryForm = store.EntryInput{Slug: entry.Slug, Title: entry.Title, Type: entry.Type, Year: entry.Year, Post: entry.Post, Aliases: entry.Aliases}
 	}
 	if page.Resources, err = s.Store.Resources(r.Context(), id); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if page.EntryImages, err = s.Store.EntryImages(r.Context(), id, false); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if page.ImageImports, err = s.Store.ImageImports(r.Context(), id, imageImportsShown); err != nil {
 		s.internalError(w, err)
 		return
 	}

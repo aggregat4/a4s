@@ -6,6 +6,7 @@ package fetch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,6 +27,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/html/charset"
+	"golang.org/x/net/publicsuffix"
 )
 
 // Page is what was read from a URL.
@@ -37,6 +40,10 @@ type Page struct {
 	Text        string
 	SHA256      string // of the bytes read
 	Truncated   bool   // the page was longer than the size limit
+	// Images are the addresses of the page's pictures, best first: its
+	// og:image, then the images in its article. Icons and data: URLs are
+	// left out.
+	Images []string
 }
 
 // Fetcher reads pages. Its zero value is not usable; use New.
@@ -44,11 +51,12 @@ type Fetcher struct {
 	userAgent    string
 	maxBytes     int64
 	hostInterval time.Duration
+	maxRetryWait time.Duration
 	client       *http.Client
 	now          func() time.Time
 
 	mu       sync.Mutex
-	nextSlot map[string]time.Time // per host, when the next request may go
+	nextSlot map[string]time.Time // per site, when the next request may go
 	robots   map[string]robotsEntry
 }
 
@@ -63,6 +71,9 @@ type Options struct {
 	MaxBytes     int64
 	Timeout      time.Duration
 	HostInterval time.Duration
+	// MaxRetryWait is the longest a Retry-After is waited for before
+	// asking again; longer waits give up. Zero means a minute.
+	MaxRetryWait time.Duration
 	// AllowPrivate lets the fetcher reach loopback and private addresses.
 	// Only tests set it: a portal reads the public web.
 	AllowPrivate bool
@@ -91,6 +102,7 @@ func New(opts Options) *Fetcher {
 		userAgent:    opts.UserAgent,
 		maxBytes:     opts.MaxBytes,
 		hostInterval: opts.HostInterval,
+		maxRetryWait: cmp.Or(opts.MaxRetryWait, time.Minute),
 		now:          now,
 		client: &http.Client{
 			Transport: transport,
@@ -183,6 +195,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 		return Page{}, fmt.Errorf("finding the page's text: %w", err)
 	}
 	page.Title = strings.TrimSpace(article.Title)
+	page.Images = pageImages(res.Request.URL, article.Image, article.Node)
 	page.Text = tidy(blockText(article.Node))
 	if page.Text == "" {
 		return Page{}, errors.New("the page has no readable text")
@@ -190,33 +203,169 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	return page, nil
 }
 
-// get sends a GET once the host's turn has come.
-func (f *Fetcher) get(ctx context.Context, rawURL, accept string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	if err := f.wait(ctx, req.URL.Host); err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", f.userAgent)
-	req.Header.Set("Accept", accept)
-	res, err := f.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("requesting %s: %w", req.URL.Host, err)
-	}
-	return res, nil
+// ErrTooLarge is returned when a file is larger than the limit. Nothing of
+// it is kept.
+var ErrTooLarge = errors.New("the file is larger than the portal takes")
+
+// File is a file read whole, such as an image.
+type File struct {
+	FinalURL string
+	// ContentType is the header as sent, with its parameters; MediaType
+	// is its media type alone.
+	ContentType string
+	MediaType   string
+	Data        []byte
 }
 
-// wait blocks until a request to host may go.
-func (f *Fetcher) wait(ctx context.Context, host string) error {
+// FetchFile reads the file at rawURL whole, following robots.txt like Fetch.
+// A file larger than maxBytes is refused while reading, and one cut short
+// is an error, so that no incomplete file is kept.
+func (f *Fetcher) FetchFile(ctx context.Context, rawURL, accept string, maxBytes int64) (File, error) {
+	return f.fetchFile(ctx, rawURL, accept, maxBytes, true)
+}
+
+// FetchAPI reads the answer of a web API whole, like FetchFile, but without
+// asking robots.txt, which speaks to crawlers: an API a site offers to
+// tools, such as Wikimedia Commons', is meant to be called. Calls still
+// wait their turn at the site.
+func (f *Fetcher) FetchAPI(ctx context.Context, rawURL, accept string, maxBytes int64) (File, error) {
+	return f.fetchFile(ctx, rawURL, accept, maxBytes, false)
+}
+
+func (f *Fetcher) fetchFile(ctx context.Context, rawURL, accept string, maxBytes int64, robots bool) (File, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return File{}, fmt.Errorf("%q is not a web address", rawURL)
+	}
+	if robots {
+		allowed, err := f.allowed(ctx, u)
+		if err != nil {
+			return File{}, err
+		}
+		if !allowed {
+			return File{}, ErrDisallowed
+		}
+	}
+	res, err := f.get(ctx, u.String(), accept)
+	if err != nil {
+		return File{}, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return File{}, fmt.Errorf("the address answered %s", res.Status)
+	}
+	if res.ContentLength > maxBytes {
+		return File{}, ErrTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil {
+		return File{}, fmt.Errorf("reading the file: %w", err)
+	}
+	if int64(len(data)) > maxBytes {
+		return File{}, ErrTooLarge
+	}
+	if res.ContentLength >= 0 && int64(len(data)) != res.ContentLength {
+		return File{}, errors.New("the file was cut short")
+	}
+	contentType := res.Header.Get("Content-Type")
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	return File{FinalURL: res.Request.URL.String(), ContentType: contentType, MediaType: mediaType, Data: data}, nil
+}
+
+// get sends a GET once the site's turn has come. A site that answers 429
+// Too Many Requests or 503 Service Unavailable with a Retry-After of at
+// most maxRetryWait is asked once more after that time; until then no
+// request goes to the site.
+func (f *Fetcher) get(ctx context.Context, rawURL, accept string) (*http.Response, error) {
+	for attempt := 1; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		key := siteOf(req.URL.Hostname())
+		if err := f.wait(ctx, key); err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", f.userAgent)
+		req.Header.Set("Accept", accept)
+		res, err := f.client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("requesting %s: %w", req.URL.Host, err)
+		}
+		if res.StatusCode != http.StatusTooManyRequests && res.StatusCode != http.StatusServiceUnavailable {
+			return res, nil
+		}
+		delay, ok := f.retryAfter(res.Header.Get("Retry-After"))
+		if !ok {
+			return res, nil
+		}
+		// The site's wish holds for every request to it, but never stalls
+		// the portal for longer than it would wait itself.
+		f.holdOff(key, min(delay, f.maxRetryWait))
+		if attempt > 1 || delay > f.maxRetryWait {
+			return res, nil
+		}
+		_ = res.Body.Close()
+	}
+}
+
+// retryAfter reads a Retry-After header: seconds, or an HTTP date.
+func (f *Fetcher) retryAfter(header string) (time.Duration, bool) {
+	header = strings.TrimSpace(header)
+	if header == "" {
+		return 0, false
+	}
+	if seconds, err := strconv.Atoi(header); err == nil {
+		return max(0, time.Duration(seconds)*time.Second), seconds >= 0
+	}
+	when, err := http.ParseTime(header)
+	if err != nil {
+		return 0, false
+	}
+	return max(0, when.Sub(f.now())), true
+}
+
+// holdOff keeps requests from a site for delay.
+func (f *Fetcher) holdOff(key string, delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if until := f.now().Add(delay); f.nextSlot[key].Before(until) {
+		f.nextSlot[key] = until
+	}
+}
+
+// operators group the domains one organization serves a site from, so that
+// they wait their turn together: Wikipedia's pages, Wikidata, Commons and
+// their files come from one operator.
+var operators = map[string]string{
+	"wikipedia.org": "wikimedia",
+	"wikimedia.org": "wikimedia",
+	"wikidata.org":  "wikimedia",
+}
+
+// siteOf is what requests take turns at: the operator of a domain, else the
+// domain under its public suffix (example.co.jp for www.example.co.jp), else
+// the host itself, such as an IP address.
+func siteOf(host string) string {
+	domain, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSuffix(host, ".")))
+	if err != nil {
+		return host
+	}
+	if operator, ok := operators[domain]; ok {
+		return operator
+	}
+	return domain
+}
+
+// wait blocks until a request to a site may go.
+func (f *Fetcher) wait(ctx context.Context, key string) error {
 	f.mu.Lock()
 	now := f.now()
-	slot := f.nextSlot[host]
+	slot := f.nextSlot[key]
 	if slot.Before(now) {
 		slot = now
 	}
-	f.nextSlot[host] = slot.Add(f.hostInterval)
+	f.nextSlot[key] = slot.Add(f.hostInterval)
 	f.mu.Unlock()
 	delay := slot.Sub(now)
 	if delay <= 0 {
@@ -350,4 +499,110 @@ func tidy(text string) string {
 		blank = false
 	}
 	return b.String()
+}
+
+// pageImages lists a page's pictures: the og:image readability found, then
+// the images in the article, as absolute addresses without duplicates.
+func pageImages(base *url.URL, ogImage string, article *html.Node) []string {
+	var found []string
+	seen := map[string]bool{}
+	add := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		ref, err := url.Parse(raw)
+		if err != nil {
+			return
+		}
+		u := base.ResolveReference(ref)
+		if u.Scheme != "http" && u.Scheme != "https" {
+			return
+		}
+		u.Fragment = ""
+		if lower := strings.ToLower(u.Path); strings.HasSuffix(lower, ".svg") || strings.HasSuffix(lower, ".ico") {
+			return
+		}
+		if s := u.String(); !seen[s] {
+			seen[s] = true
+			found = append(found, s)
+		}
+	}
+	add(ogImage)
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Img && !tiny(n) {
+			add(largestSource(n))
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	if article != nil {
+		walk(article)
+	}
+	return found
+}
+
+// tiny tells whether an img says it is smaller than a picture worth
+// keeping, such as an icon or a tracking pixel.
+func tiny(img *html.Node) bool {
+	for _, a := range img.Attr {
+		if a.Key == "width" || a.Key == "height" {
+			var n int
+			if _, err := fmt.Sscanf(a.Val, "%d", &n); err == nil && n > 0 && n < 100 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// largestSource picks the widest candidate of an img's srcset, else its src.
+func largestSource(img *html.Node) string {
+	var src, srcset string
+	for _, a := range img.Attr {
+		switch a.Key {
+		case "src":
+			src = a.Val
+		case "srcset":
+			srcset = a.Val
+		}
+	}
+	best, bestWidth := src, 0
+	for candidate := range strings.SplitSeq(srcset, ",") {
+		fields := strings.Fields(candidate)
+		if len(fields) == 0 {
+			continue
+		}
+		width := 1
+		if len(fields) > 1 && strings.HasSuffix(fields[1], "w") {
+			_, _ = fmt.Sscanf(fields[1], "%dw", &width)
+		}
+		if width > bestWidth {
+			best, bestWidth = fields[0], width
+		}
+	}
+	if strings.HasPrefix(best, "data:") {
+		return ""
+	}
+	return best
+}
+
+// PageImages finds the title and the pictures of a web page read with
+// FetchFile.
+func PageImages(file File) (title string, images []string, err error) {
+	base, err := url.Parse(file.FinalURL)
+	if err != nil {
+		return "", nil, err
+	}
+	decoded, err := charset.NewReader(bytes.NewReader(file.Data), file.ContentType)
+	if err != nil {
+		return "", nil, fmt.Errorf("decoding the page: %w", err)
+	}
+	article, err := readability.FromReader(decoded, base)
+	if err != nil {
+		return "", nil, fmt.Errorf("finding the page's pictures: %w", err)
+	}
+	return strings.TrimSpace(article.Title), pageImages(base, article.Image, article.Node), nil
 }

@@ -81,7 +81,10 @@ func (s *server) approveEntryProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, link, err := entryProposalForm(r)
 	if err == nil {
-		_, err = s.Store.ApproveEntryProposal(r.Context(), id, entry, link)
+		_, err = s.Store.ApproveEntryProposal(r.Context(), id, entry, link, store.ProposalImages{
+			Commons: r.PostFormValue("commons_image") != "",
+			Page:    r.PostFormValue("page_images") != "",
+		})
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, store.ErrNotPending):
@@ -95,6 +98,7 @@ func (s *server) approveEntryProposal(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	s.wakeWorker()
 	http.Redirect(w, r, "/curate/new-entries", http.StatusSeeOther)
 }
 

@@ -53,7 +53,7 @@ func Query(settings config.Wikidata) (string, error) {
 		languages = append(languages, strconv.Quote(language))
 	}
 	in := strings.Join(languages, ", ")
-	return `SELECT ?item ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang WHERE {
+	return `SELECT ?item ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang ?image WHERE {
   ?item wdt:` + settings.Property + ` wd:` + settings.Item + ` .
   { ?item rdfs:label ?label BIND(LANG(?label) AS ?labelLang) FILTER(?labelLang IN (` + in + `)) }
   UNION { ?item skos:altLabel ?alias FILTER(LANG(?alias) IN (` + in + `)) }
@@ -61,6 +61,7 @@ func Query(settings config.Wikidata) (string, error) {
   UNION { ?item wdt:P1619 ?opening }
   UNION { ?item wdt:P571 ?inception }
   UNION { ?item wdt:P580 ?start }
+  UNION { ?item wdt:P18 ?image }
   UNION { ?article schema:about ?item ; schema:inLanguage ?articleLang ; schema:isPartOf ?wiki .
           ?wiki wikibase:wikiGroup "wikipedia" FILTER(?articleLang IN (` + in + `)) }
 }`, nil
@@ -117,6 +118,7 @@ type work struct {
 	inception int
 	start     int
 	articles  map[string]string
+	images    []string
 }
 
 func (s *Seeder) collect(answer results) []store.EntryProposalInput {
@@ -145,6 +147,9 @@ func (s *Seeder) collect(answer results) []store.EntryProposalInput {
 		w.opening = earliest(w.opening, row["opening"].Value)
 		w.inception = earliest(w.inception, row["inception"].Value)
 		w.start = earliest(w.start, row["start"].Value)
+		if v := row["image"].Value; v != "" {
+			w.images = append(w.images, v)
+		}
 		if v := row["article"].Value; v != "" {
 			w.articles[row["articleLang"].Value] = v
 		}
@@ -195,6 +200,15 @@ func (s *Seeder) collect(answer results) []store.EntryProposalInput {
 				break
 			}
 		}
+		// The picture is offered when the entry is approved. Of several,
+		// the first by name is taken, so that runs agree.
+		sort.Strings(w.images)
+		for _, image := range w.images {
+			if page := commonsPage(image); page != "" {
+				p.ImageURL = page
+				break
+			}
+		}
 		proposals = append(proposals, p)
 	}
 	sort.SliceStable(proposals, func(i, j int) bool {
@@ -234,4 +248,20 @@ func unique(names []string, title string) []string {
 		out = append(out, strings.TrimSpace(name))
 	}
 	return out
+}
+
+// commonsPage turns the address Wikidata gives for a picture,
+// http://commons.wikimedia.org/wiki/Special:FilePath/Name%20of%20file.jpg,
+// into the file's page on Wikimedia Commons.
+func commonsPage(filePath string) string {
+	u, err := url.Parse(filePath)
+	if err != nil || u.Host != "commons.wikimedia.org" {
+		return ""
+	}
+	name, ok := strings.CutPrefix(u.Path, "/wiki/Special:FilePath/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return ""
+	}
+	page := url.URL{Scheme: "https", Host: "commons.wikimedia.org", Path: "/wiki/File:" + strings.ReplaceAll(name, " ", "_")}
+	return page.String()
 }

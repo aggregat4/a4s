@@ -1,6 +1,7 @@
 // Package submit works in the background: it turns submitted URLs into
 // proposals, reading each page and, when the portal has a model, having it
-// drafted, and it seeds the catalog when a curator asks.
+// drafted, it seeds the catalog when a curator asks, and it looks for
+// images at the addresses curators give.
 package submit
 
 import (
@@ -14,6 +15,7 @@ import (
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
@@ -26,6 +28,8 @@ type Worker struct {
 	Drafter *draft.Drafter
 	// Seeder is nil when the portal has no seed settings.
 	Seeder *seed.Seeder
+	// Images proposes images; nil leaves image imports queued.
+	Images *imageimport.Importer
 	// Wake, when sent to, makes a waiting worker look at once.
 	Wake chan struct{}
 }
@@ -45,6 +49,16 @@ func (w *Worker) Run(ctx context.Context) error {
 	for {
 		if _, err := w.SeedNext(ctx); err != nil {
 			log.Printf("seeding: %v", err)
+		}
+		for {
+			worked, err := w.ImportNext(ctx)
+			if err != nil {
+				log.Printf("image imports: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
 		}
 		for {
 			worked, err := w.ProcessNext(ctx)
@@ -110,6 +124,26 @@ func (w *Worker) SeedNext(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	return true, w.Store.FinishSeedRun(ctx, id, added)
+}
+
+// ImportNext works the oldest queued image import: it proposes the images
+// at its address. It returns false when none was queued.
+func (w *Worker) ImportNext(ctx context.Context) (bool, error) {
+	if w.Images == nil {
+		return false, nil
+	}
+	imp, ok, err := w.Store.ClaimImageImport(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	result, err := w.Images.Import(ctx, imp.EntryID, imp.URL)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return true, w.Store.FailImageImport(ctx, imp.ID, failure(err))
+	}
+	return true, w.Store.FinishImageImport(ctx, imp.ID, result.Proposed, result.Note())
 }
 
 // outcome is what a submission becomes: a link proposal, or a proposal

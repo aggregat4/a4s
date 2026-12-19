@@ -37,6 +37,7 @@ func wikidata(t *testing.T) string {
 		row("Q1655766", map[string]string{"alias": "光の教会"}),
 		row("Q1655766", map[string]string{"type": "church building"}),
 		row("Q1655766", map[string]string{"inception": "1989-01-01T00:00:00Z"}),
+		row("Q1655766", map[string]string{"image": "http://commons.wikimedia.org/wiki/Special:FilePath/Church%20of%20Light.JPG"}),
 		row("Q1655766", map[string]string{"article": "https://en.wikipedia.org/wiki/Church_of_the_Light", "articleLang": "en"}),
 		row("Q11483668", map[string]string{"label": "Akita Museum of Art", "labelLang": "en"}),
 		row("Q11483668", map[string]string{"opening": "2013-09-28T00:00:00Z"}),
@@ -103,7 +104,7 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 	res := p.post("/curate/entry-proposals/"+church+"/approve", url.Values{
 		"title": {"Church of the Light"}, "aliases": {"光の教会\n茨木春日丘教会"}, "type": {"chapel"}, "year": {"1989"},
 		"url": {"https://en.wikipedia.org/wiki/Church_of_the_Light"}, "link_title": {"Church of the Light – Wikipedia"},
-		"annotation": {"The encyclopaedia's account of the chapel."},
+		"annotation": {"The encyclopaedia's account of the chapel."}, "commons_image": {"on"},
 	})
 	require.Equal(t, http.StatusSeeOther, res.status)
 	akita := entryProposalID(t, p.store, "Akita Museum of Art")
@@ -119,6 +120,12 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "Q1655766", entries[0].Wikidata)
+	// Its picture on Wikimedia Commons is to be looked at; the Wikipedia
+	// page was not asked for.
+	imports, err := p.store.ImageImports(context.Background(), entries[0].ID, 5)
+	require.NoError(t, err)
+	require.Len(t, imports, 1)
+	assert.Equal(t, "https://commons.wikimedia.org/wiki/File:Church_of_Light.JPG", imports[0].URL)
 
 	// Seeding again proposes neither the approved nor the rejected work.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/seed", nil).status)

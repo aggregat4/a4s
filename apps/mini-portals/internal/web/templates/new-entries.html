@@ -46,6 +46,10 @@
                     <label>Title <input type="text" name="link_title" value="{{.LinkTitle}}"></label>
                     <label>Annotation <textarea name="annotation" rows="2">{{.Annotation}}</textarea></label>
                 </fieldset>
+                {{with .ImageURL}}
+                <label class="check"><input type="checkbox" name="commons_image" checked> Propose <a href="{{.}}">its picture</a> from Wikimedia Commons</label>
+                {{end}}
+                <label class="check"><input type="checkbox" name="page_images"{{if ne .MadeBy "seed"}} checked{{end}}> Look for images on the first link's page</label>
                 <div class="actions">
                     <button class="primary" type="submit">Add entry</button>
                     <button type="submit" formaction="/curate/entry-proposals/{{.ID}}/reject" formnovalidate>Reject</button>

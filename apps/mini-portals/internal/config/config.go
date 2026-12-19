@@ -36,6 +36,27 @@ type Portal struct {
 	// Seed says where the catalog comes from. Without it, entries are
 	// added by hand and from drafts.
 	Seed *Seed `json:"seed"`
+	// Images bounds downloading and keeping images.
+	Images Images `json:"images"`
+}
+
+// Images bounds the images taken from one address, and each image.
+type Images struct {
+	// PerSource is the most images proposed from one address.
+	PerSource int `json:"per_source"`
+	// MaxBytesPerSource bounds the bytes downloaded for one address.
+	MaxBytesPerSource int64 `json:"max_bytes_per_source"`
+	// MaxBytes bounds one image file, downloaded or uploaded.
+	MaxBytes int64 `json:"max_bytes"`
+	// MaxSide is the longest side kept; SmallSide that of the copy shown
+	// in galleries.
+	MaxSide   int `json:"max_side"`
+	SmallSide int `json:"small_side"`
+	// MinSide leaves out pictures smaller than this, such as icons.
+	MinSide int `json:"min_side"`
+	// CommonsAPI is Wikimedia Commons' API, asked for a file's licence and
+	// author.
+	CommonsAPI string `json:"commons_api"`
 }
 
 // Seed is where a portal's catalog is proposed from.
@@ -83,6 +104,9 @@ type Budget struct {
 
 // Fetch bounds reading pages.
 type Fetch struct {
+	// UserAgent names the portal to the sites it reads. Empty means
+	// MiniPortals with the portal's address and the project's, which
+	// Wikimedia asks of the tools that use its sites.
 	UserAgent      string `json:"user_agent"`
 	MaxBytes       int64  `json:"max_bytes"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
@@ -126,9 +150,6 @@ func Parse(data []byte) (Portal, error) {
 	if p.Budget.Monthly < 0 || math.IsNaN(p.Budget.Monthly) {
 		return Portal{}, errors.New("budget.monthly must not be negative")
 	}
-	if p.Fetch.UserAgent == "" {
-		p.Fetch.UserAgent = "MiniPortals/1 (a hand-curated link index)"
-	}
 	if p.Fetch.MaxBytes == 0 {
 		p.Fetch.MaxBytes = 2 << 20
 	}
@@ -137,6 +158,30 @@ func Parse(data []byte) (Portal, error) {
 	}
 	if p.Fetch.HostIntervalSeconds == 0 {
 		p.Fetch.HostIntervalSeconds = 2
+	}
+	images := &p.Images
+	for _, d := range []struct {
+		value *int
+		def   int
+	}{{&images.PerSource, 6}, {&images.MaxSide, 2000}, {&images.SmallSide, 640}, {&images.MinSide, 300}} {
+		if *d.value == 0 {
+			*d.value = d.def
+		}
+		if *d.value < 0 {
+			return Portal{}, errors.New("images settings must not be negative")
+		}
+	}
+	if images.MaxBytes == 0 {
+		images.MaxBytes = 20 << 20
+	}
+	if images.MaxBytesPerSource == 0 {
+		images.MaxBytesPerSource = 60 << 20
+	}
+	if images.MaxBytes < 0 || images.MaxBytesPerSource < 0 {
+		return Portal{}, errors.New("images settings must not be negative")
+	}
+	if images.CommonsAPI == "" {
+		images.CommonsAPI = "https://commons.wikimedia.org/w/api.php"
 	}
 	if p.Seed != nil {
 		w := &p.Seed.Wikidata
@@ -177,4 +222,10 @@ func Parse(data []byte) (Portal, error) {
 		}
 	}
 	return p, nil
+}
+
+// DefaultUserAgent is the user agent of a portal at baseURL whose file
+// sets none.
+func DefaultUserAgent(baseURL string) string {
+	return "MiniPortals/1 (+" + baseURL + "; https://github.com/aggregat4/a4s)"
 }

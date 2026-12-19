@@ -49,6 +49,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/submit"
@@ -77,6 +78,11 @@ func run() error {
 		return err
 	}
 
+	baseURL := strings.TrimRight(env.GetStringFromEnv("MINIPORTALS_BASE_URL", "http://localhost:"+strconv.Itoa(port)), "/")
+	if portal.Fetch.UserAgent == "" {
+		portal.Fetch.UserAgent = config.DefaultUserAgent(baseURL)
+	}
+
 	dbPath := env.GetStringFromEnv("MINIPORTALS_DB_PATH", filepath.Join("data", "portal.db"))
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return err
@@ -98,15 +104,17 @@ func run() error {
 		}),
 		Wake: wake,
 	}
+	worker.Images = imageimport.New(db, worker.Fetcher, portal.Images)
 	cfg := web.Config{
 		Store:       db,
 		Version:     version,
 		Title:       portal.Title,
 		Description: portal.Description,
-		BaseURL:     strings.TrimRight(env.GetStringFromEnv("MINIPORTALS_BASE_URL", "http://localhost:"+strconv.Itoa(port)), "/"),
+		BaseURL:     baseURL,
 		Curators:    strings.Split(os.Getenv("MINIPORTALS_CURATORS"), ","),
 		Wake:        wake,
 		Currency:    portal.Budget.Currency,
+		ImageLimits: imageimport.Limits(portal.Images),
 	}
 	if portal.Theme != "" {
 		cfg.Theme = os.DirFS(portal.Theme)

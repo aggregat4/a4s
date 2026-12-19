@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/imaging"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/web/styles"
@@ -62,7 +63,9 @@ type Config struct {
 	// MonthlyBudget (in millionths) are what it may spend.
 	Drafting bool
 	// Seeding tells whether the portal can seed its catalog from Wikidata.
-	Seeding       bool
+	Seeding bool
+	// ImageLimits bound uploaded images, and set the sizes kept.
+	ImageLimits   imaging.Limits
 	Currency      string
 	MonthlyBudget int64
 }
@@ -77,6 +80,9 @@ type server struct {
 func NewHandler(cfg Config) (http.Handler, error) {
 	if cfg.Store == nil {
 		return nil, errors.New("web: a store is required")
+	}
+	if cfg.ImageLimits.MaxBytes == 0 {
+		cfg.ImageLimits = imaging.DefaultLimits
 	}
 	if cfg.Theme == nil {
 		theme, err := fs.Sub(defaultThemeFS, "theme")
@@ -171,6 +177,8 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("GET /{$}", s.showIndex)
 	mux.HandleFunc("GET /works/{id}", s.showEntry)
 	mux.HandleFunc("GET /works/{id}/{slug}", s.showEntry)
+	mux.HandleFunc("GET /media/{id}", s.serveMedia)
+	mux.HandleFunc("GET /media/{id}/{size}", s.serveMedia)
 	mux.HandleFunc("GET /recent", s.showRecent)
 	mux.HandleFunc("GET /feed.xml", s.showFeed)
 	mux.HandleFunc("GET /", s.notFound)
@@ -187,6 +195,16 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))
 	mux.HandleFunc("POST /curate/links/{id}/delete", s.curator(s.deleteLink))
 	mux.HandleFunc("POST /curate/links/{id}/move", s.curator(s.moveLink))
+	mux.HandleFunc("POST /curate/entries/{id}/images", s.curatorUpload(s.uploadImage))
+	mux.HandleFunc("POST /curate/entries/{id}/image-imports", s.curator(s.importImages))
+	mux.HandleFunc("GET /curate/media/{id}", s.curator(s.serveCuratorMedia))
+	mux.HandleFunc("GET /curate/media/{id}/{size}", s.curator(s.serveCuratorMedia))
+	mux.HandleFunc("GET /curate/images", s.curator(s.showImages))
+	mux.HandleFunc("POST /curate/images/{id}", s.curator(s.updateImage))
+	mux.HandleFunc("POST /curate/images/{id}/delete", s.curator(s.deleteImage))
+	mux.HandleFunc("POST /curate/images/{id}/move", s.curator(s.moveImage))
+	mux.HandleFunc("POST /curate/images/{id}/approve", s.curator(s.approveImage))
+	mux.HandleFunc("POST /curate/images/{id}/reject", s.curator(s.rejectImage))
 	mux.HandleFunc("GET /curate/new-entries", s.curator(s.showNewEntries))
 	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog))
 	mux.HandleFunc("POST /curate/entry-proposals/{id}/approve", s.curator(s.approveEntryProposal))
@@ -201,14 +219,23 @@ func (s *server) routes(mux *http.ServeMux) error {
 // curator lets only curators through. Signing in happens before: the
 // sign-in middleware sends anyone signed out to the OpenID Provider.
 func (s *server) curator(next http.HandlerFunc) http.HandlerFunc {
+	// Form posts are small; a post is the longest of them.
+	return s.curatorLimited(1<<20, next)
+}
+
+// curatorUpload lets curators upload a file as large as an image may be.
+func (s *server) curatorUpload(next http.HandlerFunc) http.HandlerFunc {
+	return s.curatorLimited(s.ImageLimits.MaxBytes+1<<20, next)
+}
+
+func (s *server) curatorLimited(limit int64, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := session.UserIDFromContext(r.Context())
 		if !ok || !s.curators[user] {
 			s.renderPublic(w, http.StatusForbidden, "forbidden", publicPage{})
 			return
 		}
-		// Form posts are small; a post is the longest of them.
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next(w, r)
 	}
 }

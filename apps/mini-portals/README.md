@@ -3,8 +3,8 @@
 A small, hand-curated index of links on one topic. Each portal runs as its
 own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
-meant to become; phases 1 (the manual curation loop), 2 (submitting a URL)
-and 3 (seeding the catalog) are built.
+meant to become; phases 1 (the manual curation loop), 2 (submitting a URL),
+3 (seeding the catalog) and 5 (images) are built.
 
 ## Running it
 
@@ -63,11 +63,33 @@ set `MINIPORTALS_MODEL_API_KEY` to a key from <https://console.mistral.ai>.
 Set a spending limit on the key there as well: the portal's budget relies on
 the prices in its file.
 
+## Images
+
+An entry's curator page takes uploads, and looks for images at an address:
+a web page, an image file, or a file on Wikimedia Commons. Looking happens
+in the background and follows robots.txt; what is found waits on the
+Images page for review. Approving a link, or a new entry with a first link,
+can look for that page's images too, and a work from Wikidata offers its
+picture on Commons. Pictures on Commons, also those a Wikipedia page shows,
+come with their author and licence from Commons' API.
+
+Every image has a description for those who cannot see it, a credit, and a
+licence status: open, used with permission, unknown or restricted. Only
+published images are shown to the public, with their credit; one is
+published when the curator ticks Published, which starts ticked for open
+and permitted images. Images are scaled to at most 2000 pixels and a
+640-pixel copy for galleries, and encoded afresh, which drops what else a
+file carries, such as where a photo was taken. Both sizes live in the
+database, so the database's backup holds them. The portal's file can change
+the limits under `images` ([`internal/config`](internal/config/config.go)).
+
 ## Pages
 
 - `/`: the entries, grouped by year
-- `/works/{id}/{slug}`: an entry with its post and links; an address with
-  an outdated slug redirects to the current one
+- `/works/{id}/{slug}`: an entry with its post, links and published
+  images; an address with an outdated slug redirects to the current one
+- `/media/{id}` and `/media/{id}/small`: a published image, cached for a
+  year
 - `/recent` and `/feed.xml`: the latest changes, as a page and an Atom feed
 - `/curate`: the inbox: submitting pages, reviewing proposals, and from
   there the entries

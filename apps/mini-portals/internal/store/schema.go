@@ -172,4 +172,83 @@ var schema = []migrations.Migration{
 			updated INTEGER NOT NULL
 		);
 	`},
+	{SequenceId: 4, Sql: `
+		-- A picture of an entry. A proposed one waits for review; an
+		-- approved one belongs to the entry. Only published ones are shown
+		-- to the public: those whose licence lets the portal show them, and
+		-- those a curator published explicitly. The bytes are the image
+		-- encoded afresh, in full and in a small size for galleries.
+		CREATE TABLE images (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('proposed', 'approved')),
+			position INTEGER NOT NULL DEFAULT 0,
+			alt TEXT NOT NULL DEFAULT '',
+			credit TEXT NOT NULL DEFAULT '',
+			licence TEXT NOT NULL CHECK (licence IN ('open', 'permission', 'unknown', 'restricted')),
+			licence_name TEXT NOT NULL DEFAULT '',
+			licence_url TEXT NOT NULL DEFAULT '',
+			source_url TEXT NOT NULL DEFAULT '',
+			file_url TEXT NOT NULL DEFAULT '',
+			published INTEGER NOT NULL DEFAULT 0,
+			made_by TEXT NOT NULL,
+			sha256 TEXT NOT NULL,
+			media_type TEXT NOT NULL,
+			width INTEGER NOT NULL,
+			height INTEGER NOT NULL,
+			small_media_type TEXT NOT NULL,
+			small_width INTEGER NOT NULL,
+			small_height INTEGER NOT NULL,
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL,
+			data BLOB NOT NULL,
+			small_data BLOB NOT NULL
+		);
+		CREATE UNIQUE INDEX images_entry_sha_idx ON images(entry_id, sha256);
+		CREATE INDEX images_entry_idx ON images(entry_id, state, position);
+		CREATE INDEX images_state_idx ON images(state, created);
+
+		-- A request to look for images at an address, for one entry,
+		-- worked in the background.
+		CREATE TABLE image_imports (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			url TEXT NOT NULL,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			proposed INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX image_imports_state_idx ON image_imports(state, id);
+
+		-- Image files a curator rejected or removed, so that they are not
+		-- proposed again.
+		CREATE TABLE rejected_image_files (
+			url TEXT PRIMARY KEY,
+			rejected INTEGER NOT NULL
+		);
+
+		-- Seeded works may name their picture on Wikimedia Commons.
+		ALTER TABLE entry_proposals ADD COLUMN image_url TEXT NOT NULL DEFAULT '';
+
+		-- Published images are changes too. SQLite cannot change a CHECK
+		-- constraint, so the table is made anew.
+		CREATE TABLE changes_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			at INTEGER NOT NULL,
+			kind TEXT NOT NULL CHECK (kind IN ('entry_added', 'link_added', 'image_published')),
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			title TEXT NOT NULL,
+			url TEXT NOT NULL DEFAULT '',
+			annotation TEXT NOT NULL DEFAULT '',
+			image_id INTEGER REFERENCES images(id) ON DELETE CASCADE
+		);
+		INSERT INTO changes_new (id, at, kind, entry_id, title, url, annotation)
+			SELECT id, at, kind, entry_id, title, url, annotation FROM changes;
+		DROP TABLE changes;
+		ALTER TABLE changes_new RENAME TO changes;
+		CREATE INDEX changes_at_idx ON changes(at);
+		CREATE UNIQUE INDEX changes_image_idx ON changes(image_id) WHERE image_id IS NOT NULL;
+	`},
 }

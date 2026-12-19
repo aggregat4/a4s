@@ -21,6 +21,7 @@ type publicPage struct {
 	Groups    []yearGroup
 	Entry     store.Entry
 	Resources []store.Resource
+	Images    []store.Image
 	Changes   []store.Change
 }
 
@@ -76,7 +77,12 @@ func (s *server) showEntry(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	s.renderPublic(w, http.StatusOK, "entry", publicPage{Entry: entry, Resources: resources})
+	images, err := s.Store.EntryImages(r.Context(), id, true)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	s.renderPublic(w, http.StatusOK, "entry", publicPage{Entry: entry, Resources: resources, Images: images})
 }
 
 func (s *server) showRecent(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +126,11 @@ func (s *server) showFeed(w http.ResponseWriter, r *http.Request) {
 			item.Link = &feeds.Link{Href: c.URL}
 			item.Description = c.Annotation
 			item.Content = renderFeedContent(c, entryURL)
+		case "image_published":
+			item.Title = "New image of " + c.EntryTitle
+			item.Link = &feeds.Link{Href: entryURL}
+			item.Description = c.Title
+			item.Content = renderImageFeedContent(c, s.BaseURL, entryURL)
 		default:
 			item.Title = "New entry: " + c.Title
 			item.Link = &feeds.Link{Href: entryURL}
@@ -139,6 +150,15 @@ func renderFeedContent(c store.Change, entryURL string) string {
 	var html string
 	if c.Annotation != "" {
 		html = "<p>" + template.HTMLEscapeString(c.Annotation) + "</p>"
+	}
+	return html + `<p>Added to <a href="` + template.HTMLEscapeString(entryURL) + `">` + template.HTMLEscapeString(c.EntryTitle) + `</a>.</p>`
+}
+
+func renderImageFeedContent(c store.Change, baseURL, entryURL string) string {
+	src := baseURL + "/media/" + strconv.FormatInt(c.ImageID, 10) + "/small"
+	html := `<p><img src="` + template.HTMLEscapeString(src) + `" alt="` + template.HTMLEscapeString(c.Title) + `"></p>`
+	if c.Annotation != "" {
+		html += "<p>" + template.HTMLEscapeString(c.Annotation) + "</p>"
 	}
 	return html + `<p>Added to <a href="` + template.HTMLEscapeString(entryURL) + `">` + template.HTMLEscapeString(c.EntryTitle) + `</a>.</p>`
 }

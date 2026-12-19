@@ -205,7 +205,8 @@ func (s *Store) OpenSubmissions(ctx context.Context) ([]Submission, error) {
 	return subs, rows.Err()
 }
 
-// RequeueInterrupted queues again the submissions and seed runs that were
+// RequeueInterrupted queues again the submissions, seed runs and image
+// imports that were
 // being worked on when the server stopped.
 func (s *Store) RequeueInterrupted(ctx context.Context) error {
 	now := s.timestamp()
@@ -213,7 +214,11 @@ func (s *Store) RequeueInterrupted(ctx context.Context) error {
 		`UPDATE submissions SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE seed_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now)
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE seed_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE image_imports SET state = 'queued', updated = ? WHERE state = 'working'`, now)
 	return err
 }
 

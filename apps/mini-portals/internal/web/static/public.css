@@ -24,6 +24,8 @@
     --portal-space-lg: 2rem;
     --portal-space-xl: 4rem;
 
+    --portal-gallery-min: 14rem;
+
     --portal-size-1: calc(var(--portal-font-size) * var(--portal-scale) * var(--portal-scale) * var(--portal-scale));
     --portal-size-2: calc(var(--portal-font-size) * var(--portal-scale) * var(--portal-scale));
     --portal-size-3: calc(var(--portal-font-size) * var(--portal-scale));
@@ -204,5 +206,40 @@
 
     .empty {
         color: var(--portal-color-muted);
+    }
+
+    .gallery-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(var(--portal-gallery-min), 1fr));
+        gap: var(--portal-space-md);
+        padding: 0;
+        list-style: none;
+    }
+
+    .gallery-item {
+        margin: 0;
+
+        img {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+    }
+
+    .image-credit {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--portal-space-sm);
+        margin-block-start: var(--portal-space-xs);
+        color: var(--portal-color-muted);
+        font-family: var(--portal-font-heading);
+        font-size: var(--portal-size-small);
+    }
+
+    .change-image {
+        display: block;
+        max-width: min(100%, var(--portal-gallery-min));
+        height: auto;
+        margin-block-start: var(--portal-space-xs);
     }
 }

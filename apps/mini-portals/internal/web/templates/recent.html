@@ -9,6 +9,10 @@
         {{if eq .Kind "link_added"}}
         <p class="change-summary"><a href="{{.URL}}">{{.Title}}</a>, added to <a href="{{entryPath .EntryID .EntrySlug}}">{{.EntryTitle}}</a></p>
         {{with .Annotation}}<p class="change-annotation">{{.}}</p>{{end}}
+        {{else if eq .Kind "image_published"}}
+        <p class="change-summary">New image of <a href="{{entryPath .EntryID .EntrySlug}}">{{.EntryTitle}}</a></p>
+        <img class="change-image" src="/media/{{.ImageID}}/small" alt="{{.Title}}" loading="lazy">
+        {{with .Annotation}}<p class="change-annotation">{{.}}</p>{{end}}
         {{else}}
         <p class="change-summary">New entry: <a href="{{entryPath .EntryID .EntrySlug}}">{{.EntryTitle}}</a></p>
         {{end}}

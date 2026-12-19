@@ -3,6 +3,7 @@
 :root {
     --curator-width: 52rem;
     --curator-field-padding: var(--space-xs) var(--space-sm);
+    --curator-preview-height: 20rem;
 }
 
 .curator-header {
@@ -205,4 +206,44 @@ details.card > summary {
 
 details[open] > summary {
     margin-block-end: var(--space-md);
+}
+
+.stack .check {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+.image-preview img {
+    display: block;
+    max-width: 100%;
+    max-height: var(--curator-preview-height);
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-sm);
+}
+
+.image-card {
+    display: grid;
+    grid-template-columns: minmax(8rem, 14rem) 1fr;
+    gap: var(--space-lg);
+    align-items: start;
+
+    h3 {
+        margin: 0;
+    }
+}
+
+.image-status {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+}
+
+.import-list {
+    margin: 0;
+    padding-inline-start: var(--space-lg);
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
 }

@@ -50,4 +50,61 @@
         </div>
     </form>
 </section>
+
+<section id="images" aria-labelledby="images-heading">
+    <h2 id="images-heading">Images</h2>
+    {{range .EntryImages}}
+    <article class="card image-card" id="image-{{.ID}}" aria-labelledby="image-{{.ID}}-heading">
+        <a class="image-preview" href="/curate/media/{{.ID}}"><img src="/curate/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt=""></a>
+        <div class="stack">
+            <h3 id="image-{{.ID}}-heading">{{.Alt}}</h3>
+            <p class="image-status">{{if .Published}}Published{{else}}Private{{end}} · {{licenceLabel .Licence}}{{with .Credit}} · {{.}}{{end}}</p>
+            <details>
+                <summary>Edit</summary>
+                <form class="stack" method="post" action="/curate/images/{{.ID}}">
+                    {{template "image-fields" imageFields (printf "image-%d" .ID) .Input}}
+                    <div class="actions">
+                        <button class="primary" type="submit">Save image</button>
+                    </div>
+                </form>
+            </details>
+            <form class="actions" method="post" action="/curate/images/{{.ID}}/move" aria-label="Order and removal">
+                <button type="submit" name="direction" value="up">Move up</button>
+                <button type="submit" name="direction" value="down">Move down</button>
+                <button class="danger" type="submit" formaction="/curate/images/{{.ID}}/delete">Remove</button>
+            </form>
+        </div>
+    </article>
+    {{else}}
+    <p class="empty">No images yet.</p>
+    {{end}}
+
+    <form class="card stack" method="post" action="/curate/entries/{{.Entry.ID}}/image-imports" aria-labelledby="import-heading">
+        <h3 id="import-heading">Look for images</h3>
+        <label>Address <input type="url" name="url" value="{{.ImportURL}}" required aria-describedby="import-hint"></label>
+        <p class="hint" id="import-hint">A web page, an image, or a file on Wikimedia Commons. What is found waits under Images for review; files from Commons bring their licence and author.</p>
+        <div class="actions">
+            <button class="primary" type="submit">Look for images</button>
+        </div>
+        {{if .ImageImports}}
+        <ul class="import-list">
+            {{range .ImageImports}}
+            <li><a href="{{.URL}}">{{readable .URL}}</a>:
+                {{if eq .State "queued"}}waiting.{{else if eq .State "working"}}looking now.{{else if eq .State "failed"}}failed. {{.Error}}{{else}}proposed {{.Proposed}}{{if eq .Proposed 1}} image{{else}} images{{end}}.{{with .Error}} {{.}}{{end}}{{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{end}}
+    </form>
+
+    <form class="card stack" method="post" action="/curate/entries/{{.Entry.ID}}/images" enctype="multipart/form-data" aria-labelledby="upload-heading">
+        <h3 id="upload-heading">Upload an image</h3>
+        <label>File <input type="file" name="file" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="upload-hint"></label>
+        <p class="hint" id="upload-hint">JPEG, PNG, GIF or WebP. Large images are made smaller, and what a camera records besides the picture, such as where it was taken, is left out.</p>
+        {{template "image-fields" imageFields "upload" .NewImage}}
+        <div class="actions">
+            <button class="primary" type="submit">Upload image</button>
+        </div>
+    </form>
+</section>
 {{end}}

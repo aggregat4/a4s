@@ -29,7 +29,12 @@ func TestDefaults(t *testing.T) {
 	assert.Equal(t, 800, p.Model.MaxOutputTokens)
 	assert.Equal(t, 3, p.Model.Attempts)
 	assert.Equal(t, 15, p.Fetch.TimeoutSeconds)
-	assert.Contains(t, p.Fetch.UserAgent, "MiniPortals/")
+	assert.Empty(t, p.Fetch.UserAgent, "the server sets it from the portal's address")
+	assert.Equal(t, 6, p.Images.PerSource)
+	assert.Equal(t, int64(20<<20), p.Images.MaxBytes)
+	assert.Equal(t, "https://commons.wikimedia.org/w/api.php", p.Images.CommonsAPI)
+	assert.Equal(t, "MiniPortals/1 (+https://ando.example.org; https://github.com/aggregat4/a4s)",
+		DefaultUserAgent("https://ando.example.org"))
 }
 
 func TestMistakesAreRefused(t *testing.T) {

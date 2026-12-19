@@ -1,6 +1,7 @@
 package fetch
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -227,4 +228,133 @@ func TestFetchKeepsTableCellsApart(t *testing.T) {
 	assert.NotContains(t, got.Text, "LocationIbaraki")
 	assert.Contains(t, got.Text, "Location\n\nIbaraki, Osaka")
 	assert.Contains(t, got.Text, "fifteen degrees.\nVisitors enter")
+}
+
+func TestFetchFileReadsWholeFilesWithinTheLimit(t *testing.T) {
+	data := bytes.Repeat([]byte{0xff}, 1000)
+	s := &site{robots: "User-agent: *\nDisallow: /private/\n", pages: map[string]func(http.ResponseWriter){
+		"/photo.jpg": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(data)
+		},
+		"/private/plan.jpg": func(w http.ResponseWriter) { _, _ = w.Write(data) },
+		// The server promises more than it sends.
+		"/cut.jpg": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Length", "2000")
+			_, _ = w.Write(data)
+		},
+	}}
+	base := s.start(t)
+	f := newFetcher(0)
+	file, err := f.FetchFile(context.Background(), base+"/photo.jpg", "image/*", 1000)
+	require.NoError(t, err)
+	assert.Equal(t, data, file.Data)
+	assert.Equal(t, "image/jpeg", file.MediaType)
+
+	_, err = f.FetchFile(context.Background(), base+"/photo.jpg", "image/*", 999)
+	assert.ErrorIs(t, err, ErrTooLarge)
+	_, err = f.FetchFile(context.Background(), base+"/private/plan.jpg", "image/*", 1000)
+	assert.ErrorIs(t, err, ErrDisallowed)
+	_, err = f.FetchFile(context.Background(), base+"/cut.jpg", "image/*", 5000)
+	assert.Error(t, err, "an incomplete file is not kept")
+}
+
+func TestPagesListTheirPictures(t *testing.T) {
+	s := &site{pages: map[string]func(http.ResponseWriter){"/church": htmlPage(`<!doctype html><html><head>
+<title>Church of the Light</title><meta property="og:image" content="https://cdn.example.org/hero.jpg"></head>
+<body><article><h1>Church of the Light</h1>
+<p>The chapel in Ibaraki, Osaka, was completed in 1989. A cross is cut into the concrete wall behind the altar, and daylight enters through it.</p>
+<img src="/img/inside-small.jpg" srcset="/img/inside-small.jpg 400w, /img/inside-large.jpg 1600w, /img/inside-medium.jpg 800w" alt="">
+<img src="/img/icon.png" width="24" alt="">
+<img src="/img/plan.svg" alt="">
+<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">
+<img src="https://cdn.example.org/hero.jpg" alt="">
+<p>The building is a simple concrete box, crossed by a freestanding wall at fifteen degrees. Visitors enter between the two walls before they turn into the chapel.</p>
+</article></body></html>`)}}
+	base := s.start(t)
+	f := newFetcher(0)
+	page, err := f.Fetch(context.Background(), base+"/church")
+	require.NoError(t, err)
+	want := []string{"https://cdn.example.org/hero.jpg", base + "/img/inside-large.jpg"}
+	assert.Equal(t, want, page.Images)
+
+	file, err := f.FetchFile(context.Background(), base+"/church", "text/html", 1<<20)
+	require.NoError(t, err)
+	title, images, err := PageImages(file)
+	require.NoError(t, err)
+	assert.Equal(t, "Church of the Light", title)
+	assert.Equal(t, want, images)
+}
+
+func TestRequestsTakeTurnsPerSite(t *testing.T) {
+	for host, want := range map[string]string{
+		"en.wikipedia.org":      "wikimedia",
+		"commons.wikimedia.org": "wikimedia",
+		"upload.wikimedia.org":  "wikimedia",
+		"thumb.wikimedia.org":   "wikimedia",
+		"query.wikidata.org":    "wikimedia",
+		"www.archdaily.com":     "archdaily.com",
+		"archdaily.com":         "archdaily.com",
+		"www.example.co.jp":     "example.co.jp",
+		"WWW.Example.CO.JP.":    "example.co.jp",
+		"127.0.0.1":             "127.0.0.1",
+	} {
+		assert.Equal(t, want, siteOf(host), host)
+	}
+}
+
+func TestASiteAskingToWaitIsAskedOnceMore(t *testing.T) {
+	var calls atomic.Int32
+	s := &site{pages: map[string]func(http.ResponseWriter){
+		"/busy.jpg": func(w http.ResponseWriter) {
+			if calls.Add(1) == 1 {
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			_, _ = w.Write([]byte("picture"))
+		},
+		"/closed.jpg": func(w http.ResponseWriter) {
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusServiceUnavailable)
+		},
+		"/limited.jpg": func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusTooManyRequests)
+		},
+	}}
+	base := s.start(t)
+	f := New(Options{UserAgent: userAgent, MaxBytes: 1 << 20, Timeout: 5 * time.Second, AllowPrivate: true,
+		MaxRetryWait: 1100 * time.Millisecond})
+
+	start := time.Now()
+	file, err := f.FetchFile(context.Background(), base+"/busy.jpg", "image/*", 1<<20)
+	require.NoError(t, err)
+	assert.Equal(t, "picture", string(file.Data))
+	assert.GreaterOrEqual(t, time.Since(start), time.Second, "the wait the site asked for")
+	assert.Equal(t, int32(2), calls.Load())
+
+	// A wait longer than the portal's is not waited for, and a refusal
+	// without one is not asked again.
+	start = time.Now()
+	_, err = f.FetchFile(context.Background(), base+"/closed.jpg", "image/*", 1<<20)
+	assert.ErrorContains(t, err, "503")
+	_, err = f.FetchFile(context.Background(), base+"/limited.jpg", "image/*", 1<<20)
+	assert.ErrorContains(t, err, "429")
+	assert.Less(t, time.Since(start), 4*time.Second)
+}
+
+func TestAPIsAreCalledWhateverRobotsTxtSays(t *testing.T) {
+	s := &site{robots: "User-agent: *\nDisallow: /w/\n", pages: map[string]func(http.ResponseWriter){
+		"/w/api.php": func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+		},
+	}}
+	base := s.start(t)
+	f := newFetcher(0)
+	_, err := f.FetchFile(context.Background(), base+"/w/api.php", "application/json", 1<<20)
+	assert.ErrorIs(t, err, ErrDisallowed)
+	file, err := f.FetchAPI(context.Background(), base+"/w/api.php", "application/json", 1<<20)
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(file.Data))
 }

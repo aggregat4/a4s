@@ -60,6 +60,7 @@
                 <label>Link <input type="url" name="url" value="{{.URL}}" required></label>
                 <label>Title <input type="text" name="title" value="{{.Title}}"></label>
                 <label>Annotation <textarea name="annotation" rows="3">{{.Annotation}}</textarea></label>
+                <label class="check"><input type="checkbox" name="page_images" checked> Look for images on this page</label>
                 <div class="actions">
                     <button class="primary" type="submit">Approve</button>
                     <button type="submit" formaction="/curate/proposals/{{.ID}}/reject" formnovalidate>Reject</button>

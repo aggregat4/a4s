@@ -17,6 +17,8 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
 // pages holds one template set per page: the page and its layout.
@@ -27,7 +29,7 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images"}
 )
 
 func parsePages() (*pages, error) {
@@ -44,6 +46,10 @@ func parsePages() (*pages, error) {
 		"entryChoice": func(page curatorPage, selected int64) entryChoice {
 			return entryChoice{Page: page, Selected: selected}
 		},
+		"imageFields": func(id string, in store.ImageInput) imageFields {
+			return imageFields{ID: id, In: in, Licences: store.Licences}
+		},
+		"licenceLabel": licenceLabel,
 	}
 	p := &pages{public: map[string]*template.Template{}, curator: map[string]*template.Template{}}
 	for _, name := range publicPages {
@@ -67,6 +73,29 @@ func parsePages() (*pages, error) {
 type entryChoice struct {
 	Page     curatorPage
 	Selected int64
+}
+
+// imageFields is the data of the fields describing an image on curator
+// forms. ID makes the hints' ids unique on the page.
+type imageFields struct {
+	ID       string
+	In       store.ImageInput
+	Licences []string
+}
+
+// licenceLabel names a licence status for people.
+func licenceLabel(licence string) string {
+	switch licence {
+	case store.LicenceOpen:
+		return "Open licence"
+	case store.LicencePermission:
+		return "Used with permission"
+	case store.LicenceUnknown:
+		return "Licence unknown"
+	case store.LicenceRestricted:
+		return "Restricted"
+	}
+	return licence
 }
 
 // portal describes the portal on every page.
@@ -99,6 +128,11 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	data.NewEntryCount = len(entries)
+	if data.ImageCount, err = s.Store.ProposedImageCount(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	data.Licences = store.Licences
 	render(w, status, s.pages.curator[name], data)
 }
 
