@@ -100,9 +100,15 @@ already linked, waiting or reviewed are left out. The rest, up to `max_new`
 a run, are read and drafted like submitted pages, taken in turns from each
 search and feed so that one cannot fill the run; the inbox says how each
 was found. A found page that drafting judges to be about no work is not
-proposed, and searches leave it out from then on, as they do a found page
-that could not be read and that a curator dismissed. A curator may still
-submit either.
+proposed, and searches leave it out from then on. A found page that cannot
+be read stays out of the inbox too: the run counts it, and the Monitoring
+page lists the latest ones with the reason. When reading it again would not
+help, because the site refuses it, robots.txt keeps robots out or the page
+has no text, as video pages do, searches leave it out from then on; a page
+that timed out or met a server error is read again when a search finds it
+again. A found page that waits in the inbox for another reason, such as the
+budget, and that a curator dismisses is left out as well. A curator may
+still submit any of them.
 
 Searches and the drafting of found pages are paid within
 `budget.monitoring`, half the monthly budget unless set, so that monitoring

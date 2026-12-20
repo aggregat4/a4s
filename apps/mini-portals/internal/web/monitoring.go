@@ -11,6 +11,9 @@ import (
 // searchRunsShown is how many monitoring runs the monitoring page lists.
 const searchRunsShown = 10
 
+// unreadableShown is how many unreadable found pages it lists.
+const unreadableShown = 20
+
 // showMonitoring shows what the portal looks at, its latest runs and what
 // they spent.
 func (s *server) showMonitoring(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +27,10 @@ func (s *server) renderMonitoring(w http.ResponseWriter, r *http.Request, status
 	}
 	var err error
 	if page.SearchRuns, err = s.Store.SearchRuns(r.Context(), store.SearchMonitor, 0, searchRunsShown); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if page.UnreadablePages, err = s.Store.UnreadablePages(r.Context(), unreadableShown); err != nil {
 		s.internalError(w, err)
 		return
 	}

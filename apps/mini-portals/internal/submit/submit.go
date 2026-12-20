@@ -187,6 +187,11 @@ func (w *Worker) ProcessNext(ctx context.Context) (bool, error) {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
+		// A found page that cannot be read is no work for the curator.
+		var unread readError
+		if sub.FoundBy != "" && errors.As(err, &unread) {
+			return true, w.Store.SetAsideUnreadable(ctx, sub.ID, err.Error(), fetch.Lasting(err))
+		}
 		reason := failure(err)
 		if sub.FoundBy != "" && errors.Is(err, store.ErrOverBudget) {
 			reason = "Paused: drafting it would go over this month's budget for monitoring. Retry when the budget allows."
@@ -357,7 +362,7 @@ type outcome struct {
 func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, error) {
 	page, err := w.Fetcher.Fetch(ctx, sub.URL)
 	if err != nil {
-		return outcome{}, err
+		return outcome{}, readError{err}
 	}
 	snapshot := store.Snapshot{
 		URL: page.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
@@ -516,6 +521,12 @@ func discardedEntry(catalog []store.Entry, id int64) *store.Entry {
 }
 
 // failure says why a submission failed, for the curator.
+// readError is why a submitted page could not be read, as against drafted.
+type readError struct{ err error }
+
+func (e readError) Error() string { return e.err.Error() }
+func (e readError) Unwrap() error { return e.err }
+
 func failure(err error) string {
 	switch {
 	case errors.Is(err, store.ErrOverBudget):

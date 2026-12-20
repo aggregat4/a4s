@@ -440,4 +440,12 @@ var schema = []migrations.Migration{
 		ALTER TABLE research_sources ADD COLUMN read INTEGER;
 		UPDATE research_sources SET read = (SELECT fetched FROM snapshots WHERE id = research_sources.snapshot_id);
 	`},
+	{SequenceId: 18, Sql: `
+		-- Why a found page was set aside rather than proposed: 'off_topic'
+		-- or 'unreadable'. Empty for every other submission.
+		ALTER TABLE submissions ADD COLUMN set_aside TEXT NOT NULL DEFAULT '';
+		UPDATE submissions SET set_aside = 'off_topic' WHERE state = 'done' AND error LIKE 'Off topic: %';
+		-- How many of a run's pages could not be read.
+		ALTER TABLE search_runs ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
+	`},
 }

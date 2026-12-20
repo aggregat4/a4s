@@ -358,3 +358,39 @@ func TestAPIsAreCalledWhateverRobotsTxtSays(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "{}", string(file.Data))
 }
+
+func TestFailuresThatReadingAgainWouldNotMendAreLasting(t *testing.T) {
+	status := func(code int) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) { w.WriteHeader(code) }
+	}
+	s := &site{
+		robots: "User-agent: *\nDisallow: /private/\n",
+		pages: map[string]func(http.ResponseWriter){
+			"/church":    htmlPage(article),
+			"/forbidden": status(http.StatusForbidden),
+			"/video":     htmlPage(`<!doctype html><html><head><title>A video</title></head><body><script>play()</script></body></html>`),
+			"/plan.pdf": func(w http.ResponseWriter) {
+				w.Header().Set("Content-Type", "application/pdf")
+				_, _ = w.Write([]byte("%PDF-1.7"))
+			},
+			"/broken": status(http.StatusInternalServerError),
+		},
+	}
+	base := s.start(t)
+	f := newFetcher(0)
+	for path, lasting := range map[string]bool{
+		"/forbidden": true, "/missing": true, "/video": true, "/plan.pdf": true, "/private/page": true,
+		"/broken": false,
+	} {
+		_, err := f.Fetch(context.Background(), base+path)
+		require.Error(t, err, path)
+		assert.Equal(t, lasting, Lasting(err), path)
+	}
+	_, err := f.Fetch(context.Background(), base+"/church")
+	require.NoError(t, err)
+
+	busy := &site{robotsOK: http.StatusServiceUnavailable, pages: map[string]func(http.ResponseWriter){"/church": htmlPage(article)}}
+	_, err = newFetcher(0).Fetch(context.Background(), busy.start(t)+"/church")
+	require.Error(t, err)
+	assert.False(t, Lasting(err), "a robots.txt that fails for now")
+}

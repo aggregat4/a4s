@@ -14,6 +14,9 @@ type Submission struct {
 	State   string // "queued", "working", "done" or "failed"
 	Error   string
 	Created time.Time
+	// Updated is when its state last changed; only UnreadablePages sets
+	// it.
+	Updated time.Time
 	// FoundBy says how the portal found the page; empty for a page a
 	// curator submitted.
 	FoundBy string

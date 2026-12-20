@@ -46,6 +46,11 @@ func foundSite(t *testing.T) string {
 			page("Shoes", "A shop selling shoes named after the light.")
 		case "/refused":
 			http.Error(w, "Forbidden", http.StatusForbidden)
+		case "/video":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>A video</title></head><body><script>play()</script></body></html>`))
+		case "/broken":
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		case "/feed.xml":
 			w.Header().Set("Content-Type", "application/rss+xml")
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Architecture Weekly</title>
@@ -397,9 +402,9 @@ func TestEverySearchAndFeedGetsATurn(t *testing.T) {
 	assert.Equal(t, []string{"/church", "/newwork", "/review"}, queued)
 }
 
-func TestADismissedFoundPageIsNotFoundAgain(t *testing.T) {
+func TestFoundPagesThatCannotBeReadStayOutOfTheInbox(t *testing.T) {
 	site := foundSite(t)
-	brave := newBraveAPI(t, map[string][]string{"Tadao Ando": {site + "/refused"}})
+	brave := newBraveAPI(t, map[string][]string{"Tadao Ando": {site + "/refused", site + "/video", site + "/broken"}})
 	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
 		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`"},
 		"monitoring": {"queries": [{"query": "Tadao Ando"}]}`, &clock{now: testNow})
@@ -407,22 +412,37 @@ func TestADismissedFoundPageIsNotFoundAgain(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
 	searchOnce(t, worker)
 	drainSubmissions(t, worker)
+
+	// None waits in the inbox; the monitoring page counts and lists them.
 	subs, err := p.store.OpenSubmissions(ctx)
 	require.NoError(t, err)
-	require.Len(t, subs, 1)
-	assert.Equal(t, "failed", subs[0].State)
-	require.Equal(t, http.StatusSeeOther, p.post("/curate/submissions/"+itoa(subs[0].ID)+"/dismiss", nil).status)
+	assert.Empty(t, subs)
+	assert.NotContains(t, p.get("/curate").body, site)
+	page := p.get("/curate/monitoring").body
+	assert.Contains(t, page, "of which 3 were new and queued for drafting; 3 could not be read.")
+	assert.Contains(t, page, "Pages it could not read")
+	assert.Contains(t, page, "the page answered 403 Forbidden.")
+	assert.Contains(t, page, "the page has no readable text.")
+	assert.Contains(t, page, "the page answered 500 Internal Server Error.")
 
-	// The next run finds the page again but leaves it out.
+	// The next run leaves out the pages that reading again would not mend,
+	// and tries the broken one again.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
 	searchOnce(t, worker)
 	subs, err = p.store.OpenSubmissions(ctx)
 	require.NoError(t, err)
-	assert.Empty(t, subs)
-	assert.Contains(t, p.get("/curate/monitoring").body, "1 search found 1 page, of which 0 were new")
+	require.Len(t, subs, 1)
+	assert.Equal(t, site+"/broken", subs[0].URL)
 
-	// A curator may still submit it.
-	assert.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/refused"}}).status)
+	// A curator may still submit one, and sees for themself why it fails.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/refused"}}).status)
+	drainSubmissions(t, worker)
+	subs, err = p.store.OpenSubmissions(ctx)
+	require.NoError(t, err)
+	require.Len(t, subs, 1)
+	assert.Equal(t, site+"/refused", subs[0].URL)
+	assert.Equal(t, "failed", subs[0].State)
+	assert.Equal(t, "the page answered 403 Forbidden", subs[0].Error)
 }
 
 func TestFeedsAreReadWhenSearchingFails(t *testing.T) {
@@ -489,6 +509,19 @@ func TestMonitoringStaysWithinItsBudget(t *testing.T) {
 	drainSubmissions(t, worker)
 	inbox := p.get("/curate")
 	assert.Contains(t, inbox.body, "Paused: drafting it would go over this month&#39;s budget for monitoring.")
+
+	// Dismissed, the page is not queued when it is found again.
+	ctx := context.Background()
+	subs, err := p.store.OpenSubmissions(ctx)
+	require.NoError(t, err)
+	require.Len(t, subs, 1)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/submissions/"+itoa(subs[0].ID)+"/dismiss", nil).status)
+	runs, err := p.store.SearchRuns(ctx, store.SearchFind, church, 1)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	queued, err := p.store.QueueFound(ctx, runs[0].ID, []store.Found{{URL: site + "/church", FoundBy: `search "Church of the Light"`}}, 10)
+	require.NoError(t, err)
+	assert.Zero(t, queued)
 
 	// The rest of the budget is still there for what a curator submits.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/known"}}).status)

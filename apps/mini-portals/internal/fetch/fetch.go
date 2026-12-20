@@ -140,11 +140,35 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 // ErrDisallowed is returned when robots.txt asks robots not to read a page.
 var ErrDisallowed = errors.New("the site's robots.txt asks robots not to read this page")
 
+// Lasting tells whether Fetch failed in a way that reading the page again
+// would not mend: the site keeps robots out or refuses the page, or what
+// it serves is no page with text. Timeouts, busy sites and server errors
+// pass, and are not lasting.
+func Lasting(err error) bool {
+	var u *unreadableError
+	return errors.Is(err, ErrDisallowed) || errors.As(err, &u)
+}
+
+type unreadableError struct{ message string }
+
+func (e *unreadableError) Error() string { return e.message }
+
+func unreadable(format string, args ...any) error {
+	return &unreadableError{message: fmt.Sprintf(format, args...)}
+}
+
+// lastingStatus tells whether a page's status says that asking again
+// would not help: a client error other than a timeout or too many
+// requests.
+func lastingStatus(code int) bool {
+	return code >= 400 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests
+}
+
 // Fetch reads the page at rawURL and extracts its text.
 func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return Page{}, fmt.Errorf("%q is not a web address", rawURL)
+		return Page{}, unreadable("%q is not a web address", rawURL)
 	}
 	allowed, err := f.allowed(ctx, u)
 	if err != nil {
@@ -159,6 +183,9 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
+		if lastingStatus(res.StatusCode) {
+			return Page{}, unreadable("the page answered %s", res.Status)
+		}
 		return Page{}, fmt.Errorf("the page answered %s", res.Status)
 	}
 	contentType := res.Header.Get("Content-Type")
@@ -166,7 +193,7 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	switch mediaType {
 	case "text/html", "application/xhtml+xml", "text/plain":
 	default:
-		return Page{}, fmt.Errorf("the address serves %q, not a web page", mediaType)
+		return Page{}, unreadable("the address serves %q, not a web page", mediaType)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, f.maxBytes+1))
 	if err != nil {
@@ -192,13 +219,13 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	}
 	article, err := readability.FromReader(decoded, res.Request.URL)
 	if err != nil {
-		return Page{}, fmt.Errorf("finding the page's text: %w", err)
+		return Page{}, unreadable("finding the page's text: %v", err)
 	}
 	page.Title = strings.TrimSpace(article.Title)
 	page.Images = pageImages(res.Request.URL, article.Image, article.Node)
 	page.Text = tidy(blockText(article.Node))
 	if page.Text == "" {
-		return Page{}, errors.New("the page has no readable text")
+		return Page{}, unreadable("the page has no readable text")
 	}
 	return page, nil
 }

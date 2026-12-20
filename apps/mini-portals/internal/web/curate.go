@@ -62,11 +62,13 @@ type curatorPage struct {
 
 	// Monitoring and Finding are what the portal searches; SearchRuns
 	// the latest monitoring runs, or the entry's searches.
-	Monitoring    *config.Monitoring
-	Finding       bool
-	SearchRuns    []store.SearchRun
-	MonitorSpent  string
-	MonitorBudget string
+	Monitoring *config.Monitoring
+	Finding    bool
+	SearchRuns []store.SearchRun
+	// UnreadablePages are found pages set aside as unreadable.
+	UnreadablePages []store.Submission
+	MonitorSpent    string
+	MonitorBudget   string
 
 	// Research is an entry's research, newest first; Researching tells
 	// whether the portal can research, at most ResearchCost an entry.

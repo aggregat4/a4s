@@ -33,4 +33,19 @@
     <p class="empty">The portal has not looked yet.</p>
     {{end}}
 </section>
+
+{{if .UnreadablePages}}
+<section aria-labelledby="unreadable-heading">
+    <h2 id="unreadable-heading">Pages it could not read</h2>
+    <p class="submit-help">Found pages that cannot be read stay out of the inbox. A page that refuses robots or has no text is not looked at again; submit it in the inbox to try it yourself.</p>
+    <ol class="submission-list">
+        {{range .UnreadablePages}}
+        <li class="card submission">
+            <p><a href="{{.URL}}">{{readable .URL}}</a></p>
+            <p class="submission-state">Found by {{.FoundBy}}; on {{date .Updated}}, {{.Error}}.</p>
+        </li>
+        {{end}}
+    </ol>
+</section>
+{{end}}
 {{end}}

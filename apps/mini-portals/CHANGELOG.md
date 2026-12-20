@@ -17,6 +17,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Changed
 
+- A page that monitoring or "Find sources" found and that cannot be read no
+  longer waits in the inbox. Its run counts it and the Monitoring page lists
+  it; when reading it again would not help, such as a page the site refuses
+  or one without text, it is not looked at again.
 - A link waiting for a new entry links to that entry's proposal under New
   entries.
 

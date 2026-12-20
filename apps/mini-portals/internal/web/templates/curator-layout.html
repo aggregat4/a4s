@@ -45,7 +45,7 @@
 {{if eq .State "queued"}}Waiting to search.
 {{else if eq .State "working"}}Searching now.
 {{else if eq .State "failed"}}Failed on {{date .Updated}}: {{.Error}}
-{{else}}{{date .Updated}}: {{.Searches}} {{if eq .Searches 1}}search{{else}}searches{{end}} found {{.Found}} {{if eq .Found 1}}page{{else}}pages{{end}}, of which {{.Queued}} {{if eq .Queued 1}}was{{else}}were{{end}} new and queued for drafting{{with .Dropped}}; {{.}} of those {{if eq . 1}}was{{else}}were{{end}} off topic{{end}}.{{with .Error}} {{.}}{{end}}
+{{else}}{{date .Updated}}: {{.Searches}} {{if eq .Searches 1}}search{{else}}searches{{end}} found {{.Found}} {{if eq .Found 1}}page{{else}}pages{{end}}, of which {{.Queued}} {{if eq .Queued 1}}was{{else}}were{{end}} new and queued for drafting{{with .Dropped}}; {{.}} of those {{if eq . 1}}was{{else}}were{{end}} off topic{{end}}{{with .Unreadable}}; {{.}} could not be read{{end}}.{{with .Error}} {{.}}{{end}}
 {{end}}
 {{end}}
 

@@ -25,18 +25,20 @@ type SearchRun struct {
 	Found    int    // addresses found, before dropping known ones
 	Queued   int    // pages queued for drafting
 	Dropped  int    // of those, pages drafting found off topic
-	Error    string
-	Created  time.Time
-	Updated  time.Time
+	// Unreadable are the queued pages that could not be read.
+	Unreadable int
+	Error      string
+	Created    time.Time
+	Updated    time.Time
 }
 
-const searchRunColumns = `id, kind, COALESCE(entry_id, 0), state, searches, found, queued, dropped, error, created, updated`
+const searchRunColumns = `id, kind, COALESCE(entry_id, 0), state, searches, found, queued, dropped, unreadable, error, created, updated`
 
 func scanSearchRun(row interface{ Scan(...any) error }) (SearchRun, error) {
 	var run SearchRun
 	var created, updated int64
 	err := row.Scan(&run.ID, &run.Kind, &run.EntryID, &run.State, &run.Searches, &run.Found, &run.Queued,
-		&run.Dropped, &run.Error, &created, &updated)
+		&run.Dropped, &run.Unreadable, &run.Error, &created, &updated)
 	run.Created = time.Unix(created, 0).UTC()
 	run.Updated = time.Unix(updated, 0).UTC()
 	return run, err
@@ -205,6 +207,19 @@ func (s *Store) QueueFound(ctx context.Context, runID int64, found []Found, max 
 // leaves the inbox alone, is counted on its search, and is skipped, so
 // that no search queues it again while a curator may still submit it.
 func (s *Store) DropSubmission(ctx context.Context, id int64, reason string) error {
+	return s.setAside(ctx, id, "off_topic", "Off topic: "+reason, true)
+}
+
+// SetAsideUnreadable ends a found page that could not be read: it leaves
+// the inbox alone, is counted on its search and listed with
+// UnreadablePages. When reading it again would not mend it (lasting), it is
+// skipped like an off-topic page; otherwise a later search may find it
+// again.
+func (s *Store) SetAsideUnreadable(ctx context.Context, id int64, reason string, lasting bool) error {
+	return s.setAside(ctx, id, "unreadable", reason, lasting)
+}
+
+func (s *Store) setAside(ctx context.Context, id int64, why, reason string, skip bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -212,24 +227,56 @@ func (s *Store) DropSubmission(ctx context.Context, id int64, reason string) err
 	defer func() { _ = tx.Rollback() }()
 	var url string
 	var runID int64
+	now := s.timestamp()
 	err = tx.QueryRowContext(ctx, `
-		UPDATE submissions SET state = 'done', error = ?, updated = ? WHERE id = ? AND state = 'working'
-		RETURNING url, COALESCE(run_id, 0)`, "Off topic: "+reason, s.timestamp(), id).Scan(&url, &runID)
+		UPDATE submissions SET state = 'done', set_aside = ?, error = ?, updated = ?
+		WHERE id = ? AND state = 'working' AND found_by != ''
+		RETURNING url, COALESCE(run_id, 0)`, why, reason, now, id).Scan(&url, &runID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if err := skipPage(ctx, tx, url, s.timestamp()); err != nil {
-		return err
+	if skip {
+		if err := skipPage(ctx, tx, url, now); err != nil {
+			return err
+		}
 	}
 	if runID != 0 {
-		if _, err := tx.ExecContext(ctx, `UPDATE search_runs SET dropped = dropped + 1 WHERE id = ?`, runID); err != nil {
+		counter := `UPDATE search_runs SET dropped = dropped + 1 WHERE id = ?`
+		if why == "unreadable" {
+			counter = `UPDATE search_runs SET unreadable = unreadable + 1 WHERE id = ?`
+		}
+		if _, err := tx.ExecContext(ctx, counter, runID); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// UnreadablePages returns the found pages most recently set aside because
+// they could not be read, latest first.
+func (s *Store) UnreadablePages(ctx context.Context, limit int) ([]Submission, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, url, state, error, created, updated, found_by FROM submissions
+		WHERE set_aside = 'unreadable' ORDER BY updated DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var subs []Submission
+	for rows.Next() {
+		var sub Submission
+		var created, updated int64
+		if err := rows.Scan(&sub.ID, &sub.URL, &sub.State, &sub.Error, &created, &updated, &sub.FoundBy); err != nil {
+			return nil, err
+		}
+		sub.Created = time.Unix(created, 0).UTC()
+		sub.Updated = time.Unix(updated, 0).UTC()
+		subs = append(subs, sub)
+	}
+	return subs, rows.Err()
 }
 
 // skipPage records a found page that searches leave out.
