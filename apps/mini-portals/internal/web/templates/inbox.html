@@ -68,11 +68,25 @@
                     <button class="primary" type="submit">Approve</button>
                     <button type="submit" formaction="/curate/proposals/{{.ID}}/reject" formnovalidate>Reject</button>
                 </div>
+                {{if not .ForNewEntry}}
+                <details class="new-entry">
+                    <summary>No entry fits? Approve it for a new entry</summary>
+                    <div class="stack">
+                        <label>Entry title <input type="text" name="entry_title" value="{{.Title}}"></label>
+                        <label>Type <input type="text" name="entry_type" list="entry-types"></label>
+                        <label>Year <input type="text" name="entry_year" inputmode="numeric"></label>
+                        <div class="actions">
+                            <button type="submit" formaction="/curate/proposals/{{.ID}}/new-entry">Add the entry and approve</button>
+                        </div>
+                    </div>
+                </details>
+                {{end}}
             </form>
         </article>
     </li>
     {{end}}
 </ol>
+<datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>
 {{else}}
 <p class="empty">No proposals wait for review.</p>
 {{end}}

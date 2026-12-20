@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- A proposed link that no entry fits can be approved for a new entry,
+  written on its card in the inbox.
+
 ### Changed
 
 - A link waiting for a new entry links to that entry's proposal under New

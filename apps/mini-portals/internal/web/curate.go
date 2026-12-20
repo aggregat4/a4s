@@ -166,8 +166,8 @@ func formID(r *http.Request, name string) int64 {
 	return id
 }
 
-func formYear(r *http.Request) (int, error) {
-	raw := strings.TrimSpace(r.PostFormValue("year"))
+func formYear(r *http.Request, field string) (int, error) {
+	raw := strings.TrimSpace(r.PostFormValue(field))
 	if raw == "" {
 		return 0, nil
 	}
@@ -226,7 +226,7 @@ func entryForm(r *http.Request) (store.EntryInput, error) {
 	if in.Type, err = text(r, "type", maxTitle, "The type"); err != nil {
 		return in, err
 	}
-	if in.Year, err = formYear(r); err != nil {
+	if in.Year, err = formYear(r, "year"); err != nil {
 		return in, err
 	}
 	if in.Post, err = text(r, "post", maxPost, "The post"); err != nil {
@@ -276,6 +276,7 @@ func (s *server) renderInbox(w http.ResponseWriter, r *http.Request, status int,
 		s.internalError(w, err)
 		return
 	}
+	page.Types = types(page.Entries)
 	if err := s.inboxExtras(r, &page); err != nil {
 		s.internalError(w, err)
 		return
@@ -349,6 +350,60 @@ func (s *server) approveProposal(w http.ResponseWriter, r *http.Request) {
 	}
 	s.wakeWorker()
 	http.Redirect(w, r, "/curate", http.StatusSeeOther)
+}
+
+// approveProposalAsNewEntry adds the entry the curator wrote on a
+// proposal's card and publishes the link on it.
+func (s *server) approveProposalAsNewEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	link, err := linkForm(r)
+	var entry store.EntryInput
+	if err == nil {
+		entry, err = newEntryForm(r)
+	}
+	var entryID int64
+	if err == nil {
+		entryID, err = s.Store.ApproveProposalAsNewEntry(r.Context(), id, entry, link, r.PostFormValue("page_images") != "")
+	}
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		err = formError("The proposal no longer exists.")
+	case errors.Is(err, store.ErrNotPending):
+		err = formError("The proposal was already reviewed.")
+	}
+	if err != nil {
+		s.handleFormError(w, err, func(message string) {
+			s.renderInbox(w, r, http.StatusBadRequest, curatorPage{Error: message})
+		})
+		return
+	}
+	s.wakeWorker()
+	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(entryID, 10), http.StatusSeeOther)
+}
+
+// newEntryForm reads the new entry on a proposal's card, whose fields are
+// apart from the link's.
+func newEntryForm(r *http.Request) (store.EntryInput, error) {
+	var in store.EntryInput
+	var err error
+	if in.Title, err = text(r, "entry_title", maxTitle, "The new entry's title"); err != nil {
+		return in, err
+	}
+	if in.Title == "" {
+		return in, formError("The new entry needs a title.")
+	}
+	if in.Type, err = text(r, "entry_type", maxTitle, "The new entry's type"); err != nil {
+		return in, err
+	}
+	if in.Year, err = formYear(r, "entry_year"); err != nil {
+		return in, err
+	}
+	in.Slug = slugify(in.Title)
+	return in, nil
 }
 
 func (s *server) rejectProposal(w http.ResponseWriter, r *http.Request) {

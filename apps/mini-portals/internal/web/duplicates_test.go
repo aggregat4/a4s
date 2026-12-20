@@ -119,6 +119,7 @@ func TestTwoPagesAboutOneNewWorkProposeItOnce(t *testing.T) {
 	assert.Zero(t, proposals[0].EntryID)
 	assert.Contains(t, p.get("/curate").body, `For the new entry <a href="/curate/new-entries#entry-proposal-`+
 		strconv.FormatInt(entries[0].ID, 10)+`">Water Temple</a>, which waits under New entries.`)
+	assert.NotContains(t, p.get("/curate").body, "No entry fits?", "a link waiting for a new entry does not offer another")
 
 	// Approving the work gives the link its entry.
 	res := p.post("/curate/entry-proposals/"+strconv.FormatInt(entries[0].ID, 10)+"/approve", url.Values{

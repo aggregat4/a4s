@@ -60,6 +60,10 @@ With one, the model picks the matching entry and drafts an annotation and a
 supporting excerpt; the inbox shows its confidence and reasons, and the
 model, prompt version and snapshot are kept with the proposal.
 
+A curator approves a proposed link for the entry it belongs to. When no
+entry fits, the card also takes a new entry's title, type and year: the
+entry is added and the link published on it in one step.
+
 Every model call is paid out of the monthly budget. A call first reserves
 the most it can cost (its request plus its longest answer); afterwards the
 reservation becomes what the API reports. A call that would go over the

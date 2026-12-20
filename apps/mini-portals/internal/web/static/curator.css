@@ -314,6 +314,20 @@ details[open] > summary {
     }
 }
 
+.new-entry {
+    margin-block-start: var(--space-sm);
+
+    summary {
+        cursor: pointer;
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+    }
+
+    > .stack {
+        margin-block-start: var(--space-md);
+    }
+}
+
 .discard {
     margin-block-start: var(--space-lg);
 

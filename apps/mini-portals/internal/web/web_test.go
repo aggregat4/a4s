@@ -358,6 +358,49 @@ func TestApprovingNeedsAnEntry(t *testing.T) {
 	assert.Len(t, pending, 1)
 }
 
+func TestALinkNoEntryFitsStartsANewEntry(t *testing.T) {
+	p := newDevPortal(t)
+	ctx := context.Background()
+	p.createEntry("Church of the Light", 1989)
+	page := "https://example.org/4x4"
+	id, err := p.store.CreateProposal(ctx, store.ProposalInput{
+		URL: page, SourceURL: page, Title: "4×4の家 写真一覧", MadeBy: "curator",
+	})
+	require.NoError(t, err)
+
+	// The card offers a new entry, named after the page to start with.
+	inbox := p.get("/curate").body
+	assert.Contains(t, inbox, "No entry fits? Approve it for a new entry")
+	assert.Contains(t, inbox, `name="entry_title" value="4×4の家 写真一覧"`)
+
+	form := url.Values{"url": {page}, "title": {"4×4の家 写真一覧"}, "annotation": {"Photos and plans."}}
+	res := p.post("/curate/proposals/"+itoa(id)+"/new-entry", form)
+	assert.Equal(t, http.StatusBadRequest, res.status)
+	assert.Contains(t, res.body, "The new entry needs a title.")
+
+	form.Set("entry_title", "4×4 House")
+	form.Set("entry_type", "House")
+	form.Set("entry_year", "2003")
+	res = p.post("/curate/proposals/"+itoa(id)+"/new-entry", form)
+	require.Equal(t, http.StatusSeeOther, res.status, res.body)
+	entry, err := strconv.ParseInt(strings.TrimPrefix(res.header.Get("Location"), "/curate/entries/"), 10, 64)
+	require.NoError(t, err)
+
+	public := p.follow("/works/" + itoa(entry)).body
+	assert.Contains(t, public, "4×4 House")
+	assert.Contains(t, public, page)
+	assert.Contains(t, public, "Photos and plans.")
+	pending, err := p.store.PendingProposals(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+	res = p.post("/curate/proposals/"+itoa(id)+"/new-entry", form)
+	assert.Equal(t, http.StatusBadRequest, res.status)
+	assert.Contains(t, res.body, "already reviewed")
+	entries, err := p.store.Entries(ctx)
+	require.NoError(t, err)
+	assert.Len(t, entries, 2, "no entry is added for a proposal already reviewed")
+}
+
 func TestIndexGroupsEntriesByYear(t *testing.T) {
 	p := newDevPortal(t)
 	p.createEntry("Water Temple", 1991)

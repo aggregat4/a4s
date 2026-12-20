@@ -632,6 +632,36 @@ func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link Lin
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	resourceID, err := s.approveProposal(ctx, tx, id, entryID, link, pageImages)
+	if err != nil {
+		return 0, err
+	}
+	return resourceID, tx.Commit()
+}
+
+// ApproveProposalAsNewEntry adds the entry a curator wrote for a pending
+// proposal's link, which no entry fits, and publishes the link on it like
+// ApproveProposal. It returns the new entry's id.
+func (s *Store) ApproveProposalAsNewEntry(ctx context.Context, id int64, entry EntryInput, link LinkInput, pageImages bool) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := pendingSource(ctx, tx, id); err != nil {
+		return 0, err
+	}
+	entryID, err := s.createEntry(ctx, tx, entry, true)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.approveProposal(ctx, tx, id, entryID, link, pageImages); err != nil {
+		return 0, err
+	}
+	return entryID, tx.Commit()
+}
+
+func (s *Store) approveProposal(ctx context.Context, tx *sql.Tx, id, entryID int64, link LinkInput, pageImages bool) (int64, error) {
 	sourceURL, err := pendingSource(ctx, tx, id)
 	if err != nil {
 		return 0, err
@@ -658,7 +688,7 @@ func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link Lin
 			return 0, err
 		}
 	}
-	return resourceID, tx.Commit()
+	return resourceID, nil
 }
 
 // RejectProposal rejects a pending proposal and records its source as
