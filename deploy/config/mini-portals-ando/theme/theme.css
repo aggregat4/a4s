@@ -25,6 +25,10 @@
 
     --portal-space-lg: 3rem;
     --portal-space-xl: 7rem;
+
+    /* An entry without a picture keeps a blank panel of lighter concrete. */
+    --portal-thumb-size: 4.5rem;
+    --portal-thumb-placeholder: var(--ando-concrete-light);
 }
 
 /* A band of light falls across the top of every page, as through the
