@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
 
 // Counts are the catalog's sizes, for the health page.
 type Counts struct {
@@ -16,9 +20,10 @@ type Counts struct {
 func (s *Store) CatalogCounts(ctx context.Context) (Counts, error) {
 	var c Counts
 	err := s.db.QueryRowContext(ctx, `
-		SELECT (SELECT COUNT(*) FROM entries),
-		       (SELECT COUNT(*) FROM resources),
-		       (SELECT COUNT(*) FROM images WHERE state = 'approved' AND published),
+		SELECT (SELECT COUNT(*) FROM entries WHERE discarded IS NULL),
+		       (SELECT COUNT(*) FROM resources r JOIN entries e ON e.id = r.entry_id WHERE e.discarded IS NULL),
+		       (SELECT COUNT(*) FROM images i JOIN entries e ON e.id = i.entry_id
+		        WHERE i.state = 'approved' AND i.published AND e.discarded IS NULL),
 		       (SELECT COUNT(*) FROM proposals WHERE state = 'pending')
 		     + (SELECT COUNT(*) FROM entry_proposals WHERE state = 'pending')
 		     + (SELECT COUNT(*) FROM images WHERE state = 'proposed')`).
@@ -29,20 +34,66 @@ func (s *Store) CatalogCounts(ctx context.Context) (Counts, error) {
 // EntriesWithoutLinks returns the entries that have no link yet, in the
 // index's order.
 func (s *Store) EntriesWithoutLinks(ctx context.Context) ([]Entry, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+entryColumns+` FROM entries
-		WHERE NOT EXISTS (SELECT 1 FROM resources r WHERE r.entry_id = entries.id)
+	return s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries
+		WHERE discarded IS NULL AND NOT EXISTS (SELECT 1 FROM resources r WHERE r.entry_id = entries.id)
 		ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
+}
+
+// DiscardEntry hides an entry, with its links and images, and keeps it so
+// that nothing proposes it again. Pending link proposals for it wait on,
+// for no entry. It fails with ErrNotPending when the entry is discarded
+// already.
+func (s *Store) DiscardEntry(ctx context.Context, id int64, reason string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer func() { _ = rows.Close() }()
-	var entries []Entry
-	for rows.Next() {
-		e, err := scanEntry(rows)
-		if err != nil {
-			return nil, err
-		}
-		entries = append(entries, e)
+	defer func() { _ = tx.Rollback() }()
+	if err := entryDiscarded(ctx, tx, id, false); err != nil {
+		return err
 	}
-	return entries, rows.Err()
+	now := s.timestamp()
+	if _, err := tx.ExecContext(ctx, `UPDATE entries SET discarded = ?, discard_reason = ?, updated = ? WHERE id = ?`,
+		now, reason, now, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE proposals SET entry_id = NULL WHERE entry_id = ? AND state = 'pending'`,
+		id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RestoreEntry puts a discarded entry back in the catalog as it was. It
+// fails with ErrNotPending when the entry is not discarded.
+func (s *Store) RestoreEntry(ctx context.Context, id int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := entryDiscarded(ctx, tx, id, true); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE entries SET discarded = NULL, discard_reason = '', updated = ? WHERE id = ?`,
+		s.timestamp(), id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// entryDiscarded checks that an entry exists and is discarded, or not.
+func entryDiscarded(ctx context.Context, tx *sql.Tx, id int64, want bool) error {
+	var discarded bool
+	err := tx.QueryRowContext(ctx, `SELECT discarded IS NOT NULL FROM entries WHERE id = ?`, id).Scan(&discarded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if discarded != want {
+		return ErrNotPending
+	}
+	return nil
 }

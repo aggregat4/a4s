@@ -65,9 +65,12 @@ type curatorPage struct {
 	MonitorSpent  string
 	MonitorBudget string
 
-	// Counts and Unlinked are the health page's.
-	Counts   store.Counts
-	Unlinked []store.Entry
+	// Counts, Unlinked and Discarded are the health page's; DiscardReason
+	// is what a curator typed to discard an entry.
+	Counts        store.Counts
+	Unlinked      []store.Entry
+	Discarded     []store.Entry
+	DiscardReason string
 
 	Submissions []store.Submission
 	SubmitURL   string

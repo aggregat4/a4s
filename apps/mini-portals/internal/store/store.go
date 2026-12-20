@@ -66,8 +66,12 @@ type Entry struct {
 	Post     string
 	Aliases  []string
 	Wikidata string // the Wikidata item, such as Q1655766; empty when unknown
-	Created  time.Time
-	Updated  time.Time
+	// Discarded is when a curator discarded the entry, and zero for one in
+	// the catalog; DiscardReason says why.
+	Discarded     time.Time
+	DiscardReason string
+	Created       time.Time
+	Updated       time.Time
 }
 
 // EntryInput is what a curator sets on an entry.
@@ -83,15 +87,23 @@ type EntryInput struct {
 	Wikidata string
 }
 
-const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, COALESCE(wikidata, ''), created, updated`
+const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, COALESCE(wikidata, ''), COALESCE(discarded, 0),
+	discard_reason, created, updated`
 
 func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
-	var created, updated int64
-	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &e.Wikidata, &created, &updated)
+	var discarded, created, updated int64
+	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &e.Wikidata, &discarded, &e.DiscardReason,
+		&created, &updated)
+	if discarded != 0 {
+		e.Discarded = time.Unix(discarded, 0).UTC()
+	}
 	e.Created, e.Updated = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 	return e, err
 }
+
+// IsDiscarded tells whether a curator discarded the entry.
+func (e Entry) IsDiscarded() bool { return !e.Discarded.IsZero() }
 
 func nullableText(s string) any {
 	if s == "" {
@@ -243,10 +255,28 @@ func (s *Store) Entry(ctx context.Context, id int64) (Entry, error) {
 	return entries[0], nil
 }
 
-// Entries returns every entry with its aliases, oldest year first, undated
-// ones last.
+// Entries returns every entry in the catalog with its aliases, oldest year
+// first, undated ones last. Discarded entries are left out.
 func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
-	entries, err := s.entries(ctx)
+	return s.entriesWithAliases(ctx, `discarded IS NULL`)
+}
+
+// DraftingCatalog returns every entry, discarded ones too, so that drafting
+// can tell when a page is about a discarded entry.
+func (s *Store) DraftingCatalog(ctx context.Context) ([]Entry, error) {
+	return s.entriesWithAliases(ctx, `1`)
+}
+
+// DiscardedEntries returns the discarded entries, most recently discarded
+// first.
+func (s *Store) DiscardedEntries(ctx context.Context) ([]Entry, error) {
+	return s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries WHERE discarded IS NOT NULL
+		ORDER BY discarded DESC, id DESC`)
+}
+
+func (s *Store) entriesWithAliases(ctx context.Context, where string) ([]Entry, error) {
+	entries, err := s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries WHERE `+where+`
+		ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -257,9 +287,8 @@ func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
 	return entries, nil
 }
 
-func (s *Store) entries(ctx context.Context) ([]Entry, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+entryColumns+` FROM entries ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
+func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -616,8 +645,9 @@ func (s *Store) RecentChanges(ctx context.Context, limit int) ([]Change, error) 
 		SELECT c.id, c.at, c.kind, c.entry_id, e.title, e.slug, c.title, c.url, c.annotation, COALESCE(c.image_id, 0)
 		FROM changes c JOIN entries e ON e.id = c.entry_id
 		LEFT JOIN images i ON i.id = c.image_id
-		-- An image that is no longer published is no longer news.
-		WHERE c.image_id IS NULL OR (i.published AND i.state = 'approved')
+		-- An image that is no longer published is no longer news, and
+		-- nothing of a discarded entry is.
+		WHERE e.discarded IS NULL AND (c.image_id IS NULL OR (i.published AND i.state = 'approved'))
 		ORDER BY c.at DESC, c.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

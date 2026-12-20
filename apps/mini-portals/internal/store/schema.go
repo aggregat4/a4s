@@ -298,4 +298,11 @@ var schema = []migrations.Migration{
 		-- How many works a seed run found in Wikidata, new or known.
 		ALTER TABLE seed_runs ADD COLUMN found INTEGER NOT NULL DEFAULT 0;
 	`},
+	{SequenceId: 9, Sql: `
+		-- A discarded entry is hidden from the public site with its links
+		-- and images, and kept so that nothing proposes it again. discarded
+		-- is when, and NULL for an entry in the catalog.
+		ALTER TABLE entries ADD COLUMN discarded INTEGER;
+		ALTER TABLE entries ADD COLUMN discard_reason TEXT NOT NULL DEFAULT '';
+	`},
 }

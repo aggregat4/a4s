@@ -225,7 +225,7 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	if w.Drafter == nil {
 		return outcome{snapshot: snapshot, link: proposal}, nil
 	}
-	catalog, err := w.Store.Entries(ctx)
+	catalog, err := w.Store.DraftingCatalog(ctx)
 	if err != nil {
 		return outcome{}, err
 	}
@@ -236,6 +236,16 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	d, err := draftPage(ctx, page, catalog)
 	if err != nil {
 		return outcome{}, err
+	}
+	if discarded := discardedEntry(catalog, d.EntryID); discarded != nil {
+		// Nothing is proposed for a discarded entry: a found page is left
+		// out, and a submitted one waits for no entry.
+		note := "It is about " + discarded.Title + ", which was discarded: " + discarded.DiscardReason
+		if sub.FoundBy != "" {
+			return outcome{offTopic: note}, nil
+		}
+		d.EntryID = 0
+		d.Reason = strings.TrimSpace(d.Reason + " " + note)
 	}
 	if sub.FoundBy != "" && d.EntryID == 0 && d.NewEntry == nil {
 		// A curator chose to submit a page; a search did not.
@@ -286,6 +296,17 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	proposal.Confidence = d.Confidence
 	proposal.Reason = d.Reason
 	return outcome{snapshot: snapshot, link: proposal}, nil
+}
+
+// discardedEntry returns the catalog's entry with the id when a curator
+// discarded it, and nil otherwise.
+func discardedEntry(catalog []store.Entry, id int64) *store.Entry {
+	for i := range catalog {
+		if catalog[i].ID == id && catalog[i].IsDiscarded() {
+			return &catalog[i]
+		}
+	}
+	return nil
 }
 
 // failure says why a submission failed, for the curator.

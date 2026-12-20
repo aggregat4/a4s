@@ -66,7 +66,7 @@ func (s *server) showEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, err := s.Store.Entry(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && entry.IsDiscarded()) {
 		s.notFound(w, r)
 		return
 	}

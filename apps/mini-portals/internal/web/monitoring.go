@@ -62,7 +62,14 @@ func (s *server) findSources(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	_, err := s.Store.QueueSearchRun(r.Context(), store.SearchFind, id)
+	entry, err := s.Store.Entry(r.Context(), id)
+	if err == nil && entry.IsDiscarded() {
+		s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: "A discarded entry is not searched for."})
+		return
+	}
+	if err == nil {
+		_, err = s.Store.QueueSearchRun(r.Context(), store.SearchFind, id)
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.notFound(w, r)

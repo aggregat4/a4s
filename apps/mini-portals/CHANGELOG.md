@@ -89,6 +89,12 @@ Release notes for a tag are taken from the matching version section, so the
 - A "Health" page for curators: how many entries, links and published
   images the catalog has, how much waits for review, and which entries have
   no link yet.
+- Discarding an entry that turns out wrong, with a reason: it is hidden from
+  the public site and its news with its links and images, and kept, so that
+  seeding, monitoring and drafting do not propose it again. A page drafted
+  about it is left out when a search found it, and waits for no entry when
+  a curator submitted it. The Health page lists discarded entries, and an
+  entry's page restores it.
 
 ### Security
 

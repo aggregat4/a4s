@@ -248,11 +248,11 @@ func (s *Store) ImageFile(ctx context.Context, id int64, size ImageSize) (ImageF
 	var query string
 	switch size {
 	case SizeFull:
-		query = `SELECT media_type, sha256, published AND state = 'approved', updated, data FROM images WHERE id = ?`
+		query = `SELECT media_type, sha256, published AND state = 'approved' AND (SELECT discarded FROM entries WHERE id = entry_id) IS NULL, updated, data FROM images WHERE id = ?`
 	case SizeSmall:
-		query = `SELECT small_media_type, sha256, published AND state = 'approved', updated, small_data FROM images WHERE id = ?`
+		query = `SELECT small_media_type, sha256, published AND state = 'approved' AND (SELECT discarded FROM entries WHERE id = entry_id) IS NULL, updated, small_data FROM images WHERE id = ?`
 	case SizeThumb:
-		query = `SELECT thumb_media_type, sha256, published AND state = 'approved', updated, thumb_data FROM images
+		query = `SELECT thumb_media_type, sha256, published AND state = 'approved' AND (SELECT discarded FROM entries WHERE id = entry_id) IS NULL, updated, thumb_data FROM images
 			WHERE id = ? AND thumb_width > 0`
 	default:
 		return ImageFile{}, ErrNotFound

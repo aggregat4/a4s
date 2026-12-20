@@ -2,7 +2,18 @@
 {{define "main"}}
 <p class="back"><a href="/curate/entries">All entries</a></p>
 <h1>{{.Entry.Title}}</h1>
+{{if .Entry.IsDiscarded}}
+<section class="card stack discarded" aria-labelledby="discarded-heading">
+    <h2 id="discarded-heading">Discarded</h2>
+    <p>Discarded on {{date .Entry.Discarded}}: {{.Entry.DiscardReason}}</p>
+    <p class="submit-help">The entry, its links and its images are hidden from the public site, and nothing proposes it again. Restoring it puts it back as it was.</p>
+    <form method="post" action="/curate/entries/{{.Entry.ID}}/restore">
+        <button class="primary" type="submit">Restore entry</button>
+    </form>
+</section>
+{{else}}
 <p><a href="{{entryPath .Entry.ID .Entry.Slug}}">View the public page</a></p>
+{{end}}
 
 <form class="card stack" method="post" action="/curate/entries/{{.Entry.ID}}">
     <label>Title <input type="text" name="title" value="{{.EntryForm.Title}}" required></label>
@@ -51,7 +62,7 @@
     </form>
 </section>
 
-{{if .Finding}}
+{{if and .Finding (not .Entry.IsDiscarded)}}
 <section id="sources" class="card stack" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Find sources</h2>
     <p class="submit-help">Searches the web for this entry's title and first other names. New pages are drafted into the inbox; pages about no work in the catalog are left out. Each search is paid from the monitoring budget.</p>
@@ -122,4 +133,17 @@
         </div>
     </form>
 </section>
+
+{{if not .Entry.IsDiscarded}}
+<details class="card discard">
+    <summary>Discard this entry</summary>
+    <form class="stack" method="post" action="/curate/entries/{{.Entry.ID}}/discard">
+        <p class="submit-help">For an entry that turns out wrong, such as a work by someone else or a duplicate. It is hidden from the public site with its links and images, and seeding, monitoring and drafting do not propose it again. It can be restored.</p>
+        <label>Why <input type="text" name="reason" value="{{.DiscardReason}}" required></label>
+        <div class="actions">
+            <button class="danger" type="submit">Discard entry</button>
+        </div>
+    </form>
+</details>
+{{end}}
 {{end}}

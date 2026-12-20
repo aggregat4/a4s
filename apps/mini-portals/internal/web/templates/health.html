@@ -27,4 +27,19 @@
     <p class="empty">Every entry has a link.</p>
     {{end}}
 </section>
+
+{{if .Discarded}}
+<section aria-labelledby="discarded-heading">
+    <h2 id="discarded-heading">Discarded entries ({{len .Discarded}})</h2>
+    <p class="submit-help">Hidden from the public site with their links and images. Seeding, monitoring and drafting do not propose them again.</p>
+    <ul class="discarded-list">
+        {{range .Discarded}}
+        <li>
+            <a href="/curate/entries/{{.ID}}">{{.Title}}</a>
+            <span class="muted">Discarded on {{date .Discarded}}: {{.DiscardReason}}</span>
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
 {{end}}

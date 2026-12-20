@@ -136,6 +136,13 @@ The curator's Health page counts the catalog's entries, links and
 published images and what waits for review, and lists the entries without
 a link, for "Find sources" to fill.
 
+An entry that turns out wrong, such as a work by someone else, is
+discarded from its page, with a reason. It is hidden from the public site
+and its news with its links and images, and kept: seeding skips its
+Wikidata item, and drafting still sees it, so that a page about it is not
+proposed for it or as a new entry. The Health page lists discarded entries,
+and restoring one puts it back as it was.
+
 ## Pages
 
 - `/`: the entries, grouped by year

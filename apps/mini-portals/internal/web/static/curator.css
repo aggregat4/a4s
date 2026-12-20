@@ -300,3 +300,40 @@ details[open] > summary {
         font-size: var(--font-size-sm);
     }
 }
+
+.discarded {
+    border-color: var(--color-danger);
+
+    h2 {
+        margin: 0;
+        color: var(--color-danger);
+    }
+}
+
+.discard {
+    margin-block-start: var(--space-lg);
+
+    summary {
+        cursor: pointer;
+        color: var(--color-danger);
+    }
+
+    form {
+        margin-block-start: var(--space-md);
+    }
+}
+
+.discarded-list {
+    margin: 0;
+    padding-inline-start: var(--space-lg);
+
+    li {
+        margin-block: var(--space-xs);
+    }
+
+    .muted {
+        display: block;
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+    }
+}
