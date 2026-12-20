@@ -241,7 +241,8 @@ func pendingEntryProposal(ctx context.Context, tx *sql.Tx, id int64) (wikidata, 
 type SeedRun struct {
 	ID       int64
 	State    string // "queued", "working", "done" or "failed"
-	Proposed int
+	Found    int    // works found in Wikidata
+	Proposed int    // of those, the new ones proposed
 	Error    string
 	Updated  time.Time
 }
@@ -288,10 +289,12 @@ func (s *Store) ClaimSeedRun(ctx context.Context) (int64, bool, error) {
 	return id, err == nil, err
 }
 
-// FinishSeedRun records how many entries a run proposed.
-func (s *Store) FinishSeedRun(ctx context.Context, id int64, proposed int) error {
+// FinishSeedRun records how many works a run found and how many of those
+// it proposed.
+func (s *Store) FinishSeedRun(ctx context.Context, id int64, found, proposed int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE seed_runs SET state = 'done', proposed = ?, updated = ? WHERE id = ?`, proposed, s.timestamp(), id)
+		`UPDATE seed_runs SET state = 'done', found = ?, proposed = ?, updated = ? WHERE id = ?`,
+		found, proposed, s.timestamp(), id)
 	if err != nil {
 		return err
 	}
@@ -313,8 +316,8 @@ func (s *Store) LatestSeedRun(ctx context.Context) (SeedRun, bool, error) {
 	var run SeedRun
 	var updated int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, state, proposed, error, updated FROM seed_runs ORDER BY id DESC LIMIT 1`).
-		Scan(&run.ID, &run.State, &run.Proposed, &run.Error, &updated)
+		`SELECT id, state, found, proposed, error, updated FROM seed_runs ORDER BY id DESC LIMIT 1`).
+		Scan(&run.ID, &run.State, &run.Found, &run.Proposed, &run.Error, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SeedRun{}, false, nil
 	}
@@ -324,3 +327,7 @@ func (s *Store) LatestSeedRun(ctx context.Context) (SeedRun, bool, error) {
 	run.Updated = time.Unix(updated, 0).UTC()
 	return run, true, nil
 }
+
+// Known is how many of the works a run found were entries or proposed
+// before.
+func (r SeedRun) Known() int { return r.Found - r.Proposed }

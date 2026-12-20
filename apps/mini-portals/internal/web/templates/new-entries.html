@@ -10,7 +10,7 @@
     <p class="seed-state seed-{{.State}}">
         {{if eq .State "queued"}}Waiting to ask Wikidata.
         {{else if eq .State "working"}}Asking Wikidata.
-        {{else if eq .State "done"}}The last run, on {{date .Updated}}, proposed {{.Proposed}} new {{if eq .Proposed 1}}entry{{else}}entries{{end}}.
+        {{else if eq .State "done"}}The last run, on {{date .Updated}}, found {{.Found}} {{if eq .Found 1}}work{{else}}works{{end}} in Wikidata{{if .Proposed}}: {{.Proposed}} new, proposed below, and {{.Known}} known already.{{else}}, none of them new.{{end}}
         {{else}}The last run failed: {{.Error}}{{end}}
     </p>
     {{end}}

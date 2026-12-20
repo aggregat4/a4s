@@ -37,6 +37,11 @@ year and its Wikipedia article as the first link. The curator corrects and
 approves it, or rejects it. Wikidata's years can be the founding of an
 institution rather than the building's opening, so check them.
 
+Seeding can run again at any time, to find works added to Wikidata since or
+missed before. Nothing reviewed comes back: a run proposes only items that
+are neither an entry nor were proposed before, and says how many works it
+found, how many of them were new and how many known already.
+
 Works that Wikidata lacks come in through drafting: a submitted page that
 is on topic but fits no entry becomes a proposal for a new entry.
 

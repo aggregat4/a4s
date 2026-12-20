@@ -37,7 +37,9 @@ Release notes for a tag are taken from the matching version section, so the
   take (for Ando, every item whose architect is Tadao Ando), and a curator
   starts a run on the new "New entries" page. Each work not yet known is
   proposed with its English and Japanese names, type, year and Wikipedia
-  article; approved and rejected works are not proposed again.
+  article; approved and rejected works are not proposed again. Run again,
+  it finds works added to Wikidata since, and says how many works it found,
+  how many were new and how many known already.
 - Entries have other names, in any language. They are shown on the public
   entry page and help drafting match sources.
 - A drafted page that is on topic but fits no entry is proposed as a new

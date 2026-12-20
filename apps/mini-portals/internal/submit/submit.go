@@ -171,7 +171,7 @@ func (w *Worker) SeedNext(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	return true, w.Store.FinishSeedRun(ctx, id, added)
+	return true, w.Store.FinishSeedRun(ctx, id, len(proposals), added)
 }
 
 // ImportNext works the oldest queued image import: it proposes the images

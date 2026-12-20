@@ -294,4 +294,8 @@ var schema = []migrations.Migration{
 		ALTER TABLE images ADD COLUMN thumb_height INTEGER NOT NULL DEFAULT 0;
 		ALTER TABLE images ADD COLUMN thumb_data BLOB NOT NULL DEFAULT x'';
 	`},
+	{SequenceId: 8, Sql: `
+		-- How many works a seed run found in Wikidata, new or known.
+		ALTER TABLE seed_runs ADD COLUMN found INTEGER NOT NULL DEFAULT 0;
+	`},
 }

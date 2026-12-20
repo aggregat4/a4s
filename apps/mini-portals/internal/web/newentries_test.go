@@ -93,7 +93,7 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 
 	seedOnce(t, worker)
 	page = p.get("/curate/new-entries")
-	assert.Contains(t, page.body, "proposed 2 new entries")
+	assert.Contains(t, page.body, "found 2 works in Wikidata: 2 new, proposed below, and 0 known already.")
 	assert.Contains(t, page.body, "New entries (2)")
 	assert.Contains(t, page.body, `href="https://www.wikidata.org/wiki/Q1655766"`)
 	assert.Contains(t, page.body, "茨木春日丘教会\n光の教会")
@@ -127,11 +127,12 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 	require.Len(t, imports, 1)
 	assert.Equal(t, "https://commons.wikimedia.org/wiki/File:Church_of_Light.JPG", imports[0].URL)
 
-	// Seeding again proposes neither the approved nor the rejected work.
+	// Seeding again proposes neither the approved nor the rejected work,
+	// and says so.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/seed", nil).status)
 	seedOnce(t, worker)
 	page = p.get("/curate/new-entries")
-	assert.Contains(t, page.body, "proposed 0 new entries")
+	assert.Contains(t, page.body, "found 2 works in Wikidata, none of them new.")
 	assert.Contains(t, page.body, "No new entries wait for review.")
 
 	// The approved link is a reviewed source now.
