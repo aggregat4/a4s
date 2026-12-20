@@ -96,10 +96,10 @@ func (s *Store) CompleteSubmission(ctx context.Context, id int64, snapshot Snaps
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO proposals (kind, state, entry_id, url, title, annotation, source_url, excerpt, made_by,
-			snapshot_id, model, prompt_version, confidence, reason, found_by, created)
-		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			snapshot_id, model, prompt_version, confidence, reason, found_by, entry_proposal_id, created)
+		VALUES ('add_link', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		nullableID(in.EntryID), in.URL, in.Title, in.Annotation, in.SourceURL, in.Excerpt, in.MadeBy,
-		in.SnapshotID, in.Model, in.PromptVersion, in.Confidence, in.Reason, in.FoundBy, now)
+		in.SnapshotID, in.Model, in.PromptVersion, in.Confidence, in.Reason, in.FoundBy, nullableID(in.EntryProposalID), now)
 	if err != nil {
 		return 0, err
 	}

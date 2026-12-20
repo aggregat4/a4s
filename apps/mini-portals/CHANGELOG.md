@@ -108,6 +108,11 @@ Release notes for a tag are taken from the matching version section, so the
   entry kept takes the other's links, images, names and what it lacked of
   type, year, post and Wikidata item, and the merged entry's address leads
   to it.
+- Two pages about the same new work propose it once: drafting matches a new
+  work's names against the entries and the new entries waiting for review,
+  and a page about a waiting one is proposed as a link for it, given its
+  entry when the new entry is approved. A proposed entry that shares a name
+  with an entry is flagged on the New entries page.
 
 ### Security
 

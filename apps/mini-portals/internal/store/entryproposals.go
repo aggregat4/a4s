@@ -171,6 +171,11 @@ func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryI
 		`UPDATE entry_proposals SET state = 'approved', entry_id = ?, reviewed = ? WHERE id = ?`, entryID, now, id); err != nil {
 		return 0, err
 	}
+	// Links that waited for the work are for its entry now.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE proposals SET entry_id = ? WHERE entry_proposal_id = ? AND state = 'pending'`, entryID, id); err != nil {
+		return 0, err
+	}
 	if sourceURL != "" {
 		if err := markReviewed(ctx, tx, sourceURL, now); err != nil {
 			return 0, err

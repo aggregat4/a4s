@@ -503,7 +503,10 @@ func (s *Store) MoveResource(ctx context.Context, id int64, up bool) error {
 type Proposal struct {
 	ID int64
 	ProposalInput
-	Created time.Time
+	// ForNewEntry is the title of the pending entry proposal the link
+	// waits for, if any.
+	ForNewEntry string
+	Created     time.Time
 }
 
 // ProposalInput is a suggested link and how it was made.
@@ -527,6 +530,9 @@ type ProposalInput struct {
 	// FoundBy says how the portal found the source, such as a search;
 	// empty when a curator submitted or added it.
 	FoundBy string
+	// EntryProposalID is the proposed entry the link is for, when its
+	// work waits for review as a new entry.
+	EntryProposalID int64
 }
 
 func nullableID(id int64) any {
@@ -572,7 +578,10 @@ func (s *Store) CreateProposal(ctx context.Context, in ProposalInput) (int64, er
 func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, COALESCE(entry_id, 0), url, title, annotation, source_url, excerpt, made_by,
-			COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, created
+			COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, COALESCE(entry_proposal_id, 0),
+			COALESCE((SELECT ep.title FROM entry_proposals ep WHERE ep.id = proposals.entry_proposal_id
+			          AND ep.state = 'pending'), ''),
+			created
 		FROM proposals WHERE state = 'pending' ORDER BY created, id`)
 	if err != nil {
 		return nil, err
@@ -583,7 +592,8 @@ func (s *Store) PendingProposals(ctx context.Context) ([]Proposal, error) {
 		var p Proposal
 		var created int64
 		if err := rows.Scan(&p.ID, &p.EntryID, &p.URL, &p.Title, &p.Annotation, &p.SourceURL, &p.Excerpt, &p.MadeBy,
-			&p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence, &p.Reason, &p.FoundBy, &created); err != nil {
+			&p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence, &p.Reason, &p.FoundBy, &p.EntryProposalID,
+			&p.ForNewEntry, &created); err != nil {
 			return nil, err
 		}
 		p.Created = time.Unix(created, 0).UTC()

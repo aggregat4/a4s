@@ -43,9 +43,11 @@ type curatorPage struct {
 	NewLink   store.LinkInput
 
 	EntryProposals []store.EntryProposal
-	SeedRun        *store.SeedRun
-	Seeding        bool
-	NewEntryCount  int
+	// SameName is, by entry proposal, an entry that shares a name with it.
+	SameName      map[int64]*sameName
+	SeedRun       *store.SeedRun
+	Seeding       bool
+	NewEntryCount int
 
 	// Images are the proposed images, EntryImages those of the entry
 	// shown.

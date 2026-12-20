@@ -38,7 +38,7 @@ func foundSite(t *testing.T) string {
 		switch r.URL.Path {
 		case "/robots.txt":
 			_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
-		case "/church", "/review", "/known", "/newwork":
+		case "/church", "/review", "/known", "/newwork", "/newwork-again":
 			page("Church of the Light", "The chapel in Ibaraki by Tadao Ando, where daylight enters through a cross cut into the wall.")
 		case "/offtopic":
 			page("Shoes", "A shop selling shoes named after the light.")

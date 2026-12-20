@@ -261,6 +261,19 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	if err != nil {
 		return outcome{}, err
 	}
+	// A new work the model proposes may be known by one of its names
+	// already: as an entry, or as a new entry waiting for review.
+	var waitingFor *store.EntryProposal
+	if d.NewEntry != nil {
+		names := append([]string{d.NewEntry.Title}, d.NewEntry.Aliases...)
+		if entry := entryNamed(catalog, names); entry != nil {
+			d.EntryID, d.NewEntry = entry.ID, nil
+		} else if waitingFor, err = w.entryProposalNamed(ctx, names); err != nil {
+			return outcome{}, err
+		} else if waitingFor != nil {
+			d.NewEntry = nil
+		}
+	}
 	if discarded := discardedEntry(catalog, d.EntryID); discarded != nil {
 		// Nothing is proposed for a discarded entry: a found page is left
 		// out, and a submitted one waits for no entry.
@@ -271,7 +284,7 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 		d.EntryID = 0
 		d.Reason = strings.TrimSpace(d.Reason + " " + note)
 	}
-	if sub.FoundBy != "" && d.EntryID == 0 && d.NewEntry == nil {
+	if sub.FoundBy != "" && d.EntryID == 0 && d.NewEntry == nil && waitingFor == nil {
 		// A curator chose to submit a page; a search did not.
 		reason := d.Reason
 		if reason == "" {
@@ -308,6 +321,9 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	}
 	proposal.MadeBy = "model"
 	proposal.EntryID = d.EntryID
+	if waitingFor != nil {
+		proposal.EntryProposalID = waitingFor.ID
+	}
 	if d.Title != "" {
 		proposal.Title = d.Title
 	}
@@ -320,6 +336,47 @@ func (w *Worker) prepare(ctx context.Context, sub store.Submission) (outcome, er
 	proposal.Confidence = d.Confidence
 	proposal.Reason = d.Reason
 	return outcome{snapshot: snapshot, link: proposal}, nil
+}
+
+// entryNamed returns the catalog's entry known by one of the names.
+func entryNamed(catalog []store.Entry, names []string) *store.Entry {
+	keys := nameKeys(names)
+	for i := range catalog {
+		for _, name := range append([]string{catalog[i].Title}, catalog[i].Aliases...) {
+			if keys[store.NameKey(name)] {
+				return &catalog[i]
+			}
+		}
+	}
+	return nil
+}
+
+// entryProposalNamed returns the pending entry proposal known by one of
+// the names.
+func (w *Worker) entryProposalNamed(ctx context.Context, names []string) (*store.EntryProposal, error) {
+	pending, err := w.Store.PendingEntryProposals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys := nameKeys(names)
+	for i := range pending {
+		for _, name := range append([]string{pending[i].Title}, pending[i].Aliases...) {
+			if keys[store.NameKey(name)] {
+				return &pending[i], nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+func nameKeys(names []string) map[string]bool {
+	keys := map[string]bool{}
+	for _, name := range names {
+		if key := store.NameKey(name); key != "" {
+			keys[key] = true
+		}
+	}
+	return keys
 }
 
 // discardedEntry returns the catalog's entry with the id when a curator

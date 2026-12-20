@@ -32,6 +32,9 @@
                 {{with .FoundBy}}Found by {{.}}.{{end}}
                 Proposed on {{date .Created}}.
             </p>
+            {{with index $.SameName .ID}}
+            <p class="proposal-warning">An entry is called {{.Name}} already: <a href="/curate/entries/{{.Entry.ID}}">{{.Entry.Title}}</a>. Reject this proposal unless it is another work.</p>
+            {{end}}
             {{if .Confidence}}
             <p class="proposal-confidence confidence-{{.Confidence}}"><strong>Confidence: {{.Confidence}}.</strong> {{.Reason}}</p>
             {{end}}

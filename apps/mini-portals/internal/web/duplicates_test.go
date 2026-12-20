@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -92,4 +94,49 @@ func TestEntriesThatAreNotTheSameStayApart(t *testing.T) {
 	other := p.createEntry("Row House in Sumiyoshi", 1976)
 	page := p.get("/curate/entries/" + itoa(other)).body
 	assert.Contains(t, page, `<option value="`+itoa(first)+`">Museum of Wood (1994)</option>`)
+}
+
+func TestTwoPagesAboutOneNewWorkProposeItOnce(t *testing.T) {
+	site := foundSite(t)
+	brave := newBraveAPI(t, map[string][]string{"Tadao Ando": {site + "/newwork", site + "/newwork-again"}})
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`"},
+		"monitoring": {"queries": [{"query": "Tadao Ando"}]}`, &clock{now: testNow})
+	ctx := context.Background()
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
+	searchOnce(t, worker)
+	drainSubmissions(t, worker)
+
+	// The second page waits as a link for the work the first proposed.
+	entries, err := p.store.PendingEntryProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "Water Temple", entries[0].Title)
+	proposals, err := p.store.PendingProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, proposals, 1)
+	assert.Equal(t, site+"/newwork-again", proposals[0].URL)
+	assert.Zero(t, proposals[0].EntryID)
+	assert.Contains(t, p.get("/curate").body, "For the new entry Water Temple, which waits under New entries.")
+
+	// Approving the work gives the link its entry.
+	res := p.post("/curate/entry-proposals/"+strconv.FormatInt(entries[0].ID, 10)+"/approve", url.Values{
+		"title": {"Water Temple"}, "year": {"1991"}, "url": {site + "/newwork"}, "link_title": {"The temple"},
+	})
+	require.Equal(t, http.StatusSeeOther, res.status, res.body)
+	proposals, err = p.store.PendingProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, proposals, 1)
+	assert.NotZero(t, proposals[0].EntryID)
+	assert.NotContains(t, p.get("/curate").body, "For the new entry")
+}
+
+func TestAProposedEntryThatSharesAnEntrysNameIsFlagged(t *testing.T) {
+	p, worker := seeding(t)
+	p.createEntry("Akita Museum of Art", 2013)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/seed", nil).status)
+	seedOnce(t, worker)
+	page := p.get("/curate/new-entries").body
+	assert.Contains(t, page, "An entry is called Akita Museum of Art already:")
+	assert.Equal(t, 1, strings.Count(page, "already:"), "the church is new")
 }

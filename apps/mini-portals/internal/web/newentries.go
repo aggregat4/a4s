@@ -27,6 +27,7 @@ func (s *server) renderNewEntries(w http.ResponseWriter, r *http.Request, status
 	for _, p := range page.EntryProposals {
 		page.Types = appendType(page.Types, p.Type)
 	}
+	page.SameName = sameNames(page.EntryProposals, entries)
 	page.Seeding = s.Seeding
 	if s.Seeding {
 		run, ok, err := s.Store.LatestSeedRun(r.Context())
@@ -139,4 +140,33 @@ func (s *server) rejectEntryProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/curate/new-entries", http.StatusSeeOther)
+}
+
+// sameName is an entry that shares Name with a proposed entry.
+type sameName struct {
+	Entry store.Entry
+	Name  string
+}
+
+// sameNames finds, for each proposed entry, an entry in the catalog that
+// shares one of its names, so that approving it would add a duplicate.
+func sameNames(proposals []store.EntryProposal, entries []store.Entry) map[int64]*sameName {
+	byKey := map[string]*sameName{}
+	for _, e := range entries {
+		for _, name := range append([]string{e.Title}, e.Aliases...) {
+			if key := store.NameKey(name); key != "" && byKey[key] == nil {
+				byKey[key] = &sameName{Entry: e, Name: name}
+			}
+		}
+	}
+	found := map[int64]*sameName{}
+	for _, p := range proposals {
+		for _, name := range append([]string{p.Title}, p.Aliases...) {
+			if match := byKey[store.NameKey(name)]; match != nil {
+				found[p.ID] = match
+				break
+			}
+		}
+	}
+	return found
 }

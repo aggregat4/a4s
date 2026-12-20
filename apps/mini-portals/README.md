@@ -43,7 +43,12 @@ are neither an entry nor were proposed before, and says how many works it
 found, how many of them were new and how many known already.
 
 Works that Wikidata lacks come in through drafting: a submitted page that
-is on topic but fits no entry becomes a proposal for a new entry.
+is on topic but fits no entry becomes a proposal for a new entry. When the
+new work shares a name with an entry, the page is proposed as a link for
+that entry instead; when it shares one with a new entry waiting for review,
+the page waits as a link for it, and approving the new entry gives the link
+its entry. A proposed entry that shares a name with an entry says so on the
+New entries page.
 
 ## Submitting a page
 

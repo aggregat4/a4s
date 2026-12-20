@@ -333,4 +333,9 @@ var schema = []migrations.Migration{
 			CHECK (a < b)
 		);
 	`},
+	{SequenceId: 12, Sql: `
+		-- A link proposal for a work that is itself waiting as a proposed
+		-- entry; approving that entry gives the link its entry.
+		ALTER TABLE proposals ADD COLUMN entry_proposal_id INTEGER REFERENCES entry_proposals(id) ON DELETE SET NULL;
+	`},
 }
