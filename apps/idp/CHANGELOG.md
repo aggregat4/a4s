@@ -10,11 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.2.3] - 2026-12-20
+
 ### Security
 
-- Built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which fix excessive
-  CPU use on long, invalid hostnames (GO-2026-7051) and in HTTP/2 trailer
-  handling (GO-2026-7052).
+- Built with Go 1.27.5, which fixes excessive CPU use on long, invalid
+  hostnames (GO-2026-7051) and in HTTP/2 trailer handling (GO-2026-7052),
+  excessive memory use when parsing media types (GO-2026-7037), multipart
+  headers (GO-2026-7039) and JSON (GO-2026-7038), and wrongly shared HTTP/2
+  connections through HTTPS proxies (GO-2026-7049).
 
 ## [v2.2.2] - 2026-11-21
 
