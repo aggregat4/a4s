@@ -457,10 +457,10 @@ sudo bash ~/a4s-deploy/deploy/scripts/setup-mini-portal.sh ando 0.1.0 [curator]
 It makes the account and directories, installs the portal's file and theme,
 writes the env file with fresh secrets, the API keys left in
 `~/a4s-deploy/secrets/mini-portals-<portal>/` (`model.key`, `search.key`,
-removed once used) and the curator (an OpenID Provider user name; without
-one, the provider's only user), adds the portal's client to the OpenID
-Provider, unpacks and links the release, starts the unit, enables the Nginx
-site, adds the name to the `a4services` certificate, and installs the
-backup streamer, which lists the portal. Every step is skipped when it is
+removed once used) and the curator (the email an OpenID Provider user signs
+in with; without one, the provider's only verified user), adds the portal's
+client to the OpenID Provider, unpacks and links the release, starts the
+unit, enables the Nginx site, adds the name to the `a4services` certificate,
+and installs the backup streamer, which lists the portal. Every step is skipped when it is
 done already, so a failed run can be run again. Later releases go through
 the deployer.

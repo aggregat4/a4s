@@ -14,9 +14,9 @@
 #   API keys in ~/a4s-deploy/secrets/mini-portals-<portal>/model.key and
 #   search.key. They are written into the env file and the key files are
 #   removed.
-# The curator is an OpenID Provider user name; without one, the provider's
-# only user is taken. Every step is skipped when it is already done, so a
-# failed run can be run again.
+# The curator is the email an OpenID Provider user signs in with; without
+# one, the provider's only verified user is taken. Every step is skipped when
+# it is already done, so a failed run can be run again.
 set -euo pipefail
 
 log() { printf '[setup-mini-portal] %s\n' "$*"; }
@@ -88,7 +88,7 @@ if [ ! -f "$ENV_FILE" ]; then
   if [ -z "$CURATOR" ]; then
     dbs=("${IDP_DATA}"/*.sqlite)
     [ ${#dbs[@]} -eq 1 ] && [ -f "${dbs[0]}" ] || die "name the curator: the provider's database was not found"
-    users=$(sqlite3 "file:${dbs[0]}?mode=ro" 'SELECT username FROM users')
+    users=$(sqlite3 "file:${dbs[0]}?mode=ro" 'SELECT email FROM users WHERE is_verified = 1')
     [ "$(wc -l <<<"$users")" -eq 1 ] && [ -n "$users" ] || die "name the curator: the provider has several users"
     CURATOR=$users
   fi
