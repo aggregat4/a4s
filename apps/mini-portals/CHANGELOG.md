@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.1.0] - 2026-12-20
+
 ### Added
 
 - A public index of entries grouped by year, entry pages with a Markdown post
