@@ -25,6 +25,9 @@
     --portal-space-xl: 4rem;
 
     --portal-gallery-min: 14rem;
+    --portal-thumb-size: 4rem;
+    --portal-thumb-ratio: 1;
+    --portal-thumb-placeholder: transparent;
 
     --portal-size-1: calc(var(--portal-font-size) * var(--portal-scale) * var(--portal-scale) * var(--portal-scale));
     --portal-size-2: calc(var(--portal-font-size) * var(--portal-scale) * var(--portal-scale));
@@ -144,7 +147,46 @@
     }
 
     .entry-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         margin-block: var(--portal-space-xs);
+    }
+
+    /* Once any entry has a thumbnail, every title moves past a column of
+       them, so that the titles stay aligned. */
+    .site-main:has(.entry-thumb) {
+        /* A long title wraps beside its thumbnail; the type stays on the
+           title's line rather than falling under the thumbnail. */
+        .entry-item {
+            flex-wrap: nowrap;
+            margin-block: var(--portal-space-sm);
+        }
+
+        .entry-link {
+            display: grid;
+            grid-template-columns: var(--portal-thumb-size) auto;
+            align-items: center;
+            column-gap: var(--portal-space-md);
+
+            &:not(:has(.entry-thumb))::before {
+                content: "";
+                aspect-ratio: var(--portal-thumb-ratio);
+                background: var(--portal-thumb-placeholder);
+            }
+        }
+
+        .entry-name {
+            grid-column: 2;
+        }
+    }
+
+    .entry-thumb {
+        display: block;
+        width: var(--portal-thumb-size);
+        height: auto;
+        aspect-ratio: var(--portal-thumb-ratio);
+        object-fit: cover;
     }
 
     .entry-type,

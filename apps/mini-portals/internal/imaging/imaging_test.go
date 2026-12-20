@@ -35,10 +35,12 @@ func encodePNG(t *testing.T, img image.Image) []byte {
 func TestPhotographsBecomeJPEGsWithinTheLongestSide(t *testing.T) {
 	var b bytes.Buffer
 	require.NoError(t, jpeg.Encode(&b, picture(400, 200, false), nil))
-	both, err := Process(b.Bytes(), Limits{MaxBytes: 1 << 20, MaxPixels: 1_000_000, MaxSide: 100, SmallSide: 40})
+	both, err := Process(b.Bytes(), Limits{MaxBytes: 1 << 20, MaxPixels: 1_000_000, MaxSide: 100, SmallSide: 40, ThumbSide: 30})
 	require.NoError(t, err)
 	assert.Equal(t, 40, both.Small.Width)
 	assert.Equal(t, 20, both.Small.Height)
+	assert.Equal(t, 60, both.Thumb.Width, "a thumbnail's shorter side is at most ThumbSide")
+	assert.Equal(t, 30, both.Thumb.Height)
 	out := both.Full
 	assert.Equal(t, "image/jpeg", out.MediaType)
 	assert.Equal(t, 100, out.Width)
@@ -55,6 +57,7 @@ func TestOpaquePNGsBecomeJPEGsAndTransparentOnesStayPNGs(t *testing.T) {
 	assert.Equal(t, "image/jpeg", out.Full.MediaType)
 	assert.Equal(t, 60, out.Full.Width)
 	assert.Equal(t, 60, out.Small.Width, "small images are not enlarged")
+	assert.Equal(t, 60, out.Thumb.Width)
 
 	out, err = Process(encodePNG(t, picture(60, 40, true)), DefaultLimits)
 	require.NoError(t, err)

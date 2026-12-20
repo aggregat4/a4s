@@ -132,16 +132,17 @@ func (s *Store) insertImage(ctx context.Context, in NewImage, state string) (int
 	}
 	defer func() { _ = tx.Rollback() }()
 	now := s.timestamp()
-	full, small := in.Image.Full, in.Image.Small
+	full, small, thumb := in.Image.Full, in.Image.Small, in.Image.Thumb
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO images (entry_id, state, position, alt, credit, licence, licence_name, licence_url, source_url,
 			file_url, published, made_by, sha256, media_type, width, height, small_media_type, small_width,
-			small_height, created, updated, data, small_data)
+			small_height, thumb_media_type, thumb_width, thumb_height, created, updated, data, small_data, thumb_data)
 		VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM images WHERE entry_id = ?), ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.EntryID, state, in.EntryID, in.Alt, in.Credit, in.Licence, in.LicenceName, in.LicenceURL, in.SourceURL,
 		in.FileURL, in.Published, in.MadeBy, full.SHA256, full.MediaType, full.Width, full.Height, small.MediaType,
-		small.Width, small.Height, now, now, full.Data, small.Data)
+		small.Width, small.Height, thumb.MediaType, thumb.Width, thumb.Height, now, now, full.Data, small.Data,
+		thumb.Data)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return 0, ErrAlreadyKnown
@@ -232,11 +233,29 @@ type ImageFile struct {
 	Updated   time.Time
 }
 
-// ImageFile returns an image's bytes, small or in full.
-func (s *Store) ImageFile(ctx context.Context, id int64, small bool) (ImageFile, error) {
-	query := `SELECT media_type, sha256, published AND state = 'approved', updated, data FROM images WHERE id = ?`
-	if small {
+// ImageSize is one of the sizes an image is kept in.
+type ImageSize string
+
+const (
+	SizeFull  ImageSize = ""
+	SizeSmall ImageSize = "small"
+	SizeThumb ImageSize = "thumb"
+)
+
+// ImageFile returns an image's bytes in one size. An image stored before
+// thumbnails were made has none: ErrNotFound.
+func (s *Store) ImageFile(ctx context.Context, id int64, size ImageSize) (ImageFile, error) {
+	var query string
+	switch size {
+	case SizeFull:
+		query = `SELECT media_type, sha256, published AND state = 'approved', updated, data FROM images WHERE id = ?`
+	case SizeSmall:
 		query = `SELECT small_media_type, sha256, published AND state = 'approved', updated, small_data FROM images WHERE id = ?`
+	case SizeThumb:
+		query = `SELECT thumb_media_type, sha256, published AND state = 'approved', updated, thumb_data FROM images
+			WHERE id = ? AND thumb_width > 0`
+	default:
+		return ImageFile{}, ErrNotFound
 	}
 	var f ImageFile
 	var updated int64
@@ -520,4 +539,36 @@ func (s *Store) ImageImports(ctx context.Context, entryID int64, limit int) ([]I
 		imports = append(imports, imp)
 	}
 	return imports, rows.Err()
+}
+
+// Thumbnail is the thumbnail an entry is shown with in lists.
+type Thumbnail struct {
+	ImageID int64
+	Width   int
+	Height  int
+}
+
+// EntryThumbnails returns each entry's first published image that has a
+// thumbnail, by entry.
+func (s *Store) EntryThumbnails(ctx context.Context) (map[int64]*Thumbnail, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT entry_id, id, thumb_width, thumb_height FROM (
+			SELECT entry_id, id, thumb_width, thumb_height,
+				ROW_NUMBER() OVER (PARTITION BY entry_id ORDER BY position, id) AS n
+			FROM images WHERE state = 'approved' AND published AND thumb_width > 0)
+		WHERE n = 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	thumbs := map[int64]*Thumbnail{}
+	for rows.Next() {
+		var entryID int64
+		var t Thumbnail
+		if err := rows.Scan(&entryID, &t.ImageID, &t.Width, &t.Height); err != nil {
+			return nil, err
+		}
+		thumbs[entryID] = &t
+	}
+	return thumbs, rows.Err()
 }

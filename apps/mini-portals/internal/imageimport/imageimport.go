@@ -42,6 +42,7 @@ func Limits(settings config.Images) imaging.Limits {
 		MaxPixels: imaging.DefaultLimits.MaxPixels,
 		MaxSide:   settings.MaxSide,
 		SmallSide: settings.SmallSide,
+		ThumbSide: imaging.DefaultLimits.ThumbSide,
 	}
 }
 

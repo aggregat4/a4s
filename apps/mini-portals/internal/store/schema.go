@@ -285,4 +285,13 @@ var schema = []migrations.Migration{
 			skipped INTEGER NOT NULL
 		);
 	`},
+	{SequenceId: 7, Sql: `
+		-- A thumbnail of each image for lists such as the public index. Its
+		-- shorter side is at most 160 pixels. Images stored before have
+		-- none: they are not shown in lists until they are uploaded again.
+		ALTER TABLE images ADD COLUMN thumb_media_type TEXT NOT NULL DEFAULT '';
+		ALTER TABLE images ADD COLUMN thumb_width INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE images ADD COLUMN thumb_height INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE images ADD COLUMN thumb_data BLOB NOT NULL DEFAULT x'';
+	`},
 }

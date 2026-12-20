@@ -115,10 +115,14 @@ Every image has a description for those who cannot see it, a credit, and a
 licence status: open, used with permission, unknown or restricted. Only
 published images are shown to the public, with their credit; one is
 published when the curator ticks Published, which starts ticked for open
-and permitted images. Images are scaled to at most 2000 pixels and a
-640-pixel copy for galleries, and encoded afresh, which drops what else a
-file carries, such as where a photo was taken. Both sizes live in the
-database, so the database's backup holds them. The portal's file can change
+and permitted images. Images are scaled to at most 2000 pixels, with a
+640-pixel copy for galleries and a thumbnail for the index whose shorter
+side is 160 pixels, and encoded afresh, which drops what else a file
+carries, such as where a photo was taken. The index shows each entry with
+the thumbnail of its first published image; a theme sets its size, shape
+and the blank shown for entries without one (`--portal-thumb-size`,
+`--portal-thumb-ratio`, `--portal-thumb-placeholder`). Every size lives in
+the database, so the database's backup holds them. The portal's file can change
 the limits under `images` ([`internal/config`](internal/config/config.go)).
 
 ## Pages

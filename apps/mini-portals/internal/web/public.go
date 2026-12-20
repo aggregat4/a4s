@@ -19,6 +19,7 @@ const recentLimit = 50
 type publicPage struct {
 	Portal    portal
 	Groups    []yearGroup
+	Thumbs    map[int64]*store.Thumbnail
 	Entry     store.Entry
 	Resources []store.Resource
 	Images    []store.Image
@@ -48,7 +49,12 @@ func (s *server) showIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		groups[len(groups)-1].Entries = append(groups[len(groups)-1].Entries, e)
 	}
-	s.renderPublic(w, http.StatusOK, "index", publicPage{Groups: groups})
+	thumbs, err := s.Store.EntryThumbnails(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	s.renderPublic(w, http.StatusOK, "index", publicPage{Groups: groups, Thumbs: thumbs})
 }
 
 // showEntry shows an entry at /works/{id}/{slug}. Its id is what stays: an

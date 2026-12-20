@@ -130,6 +130,39 @@ func TestCuratorUploadsAnImageAndPublishesIt(t *testing.T) {
 	assert.Contains(t, res.body, "Describe the image")
 }
 
+func TestTheIndexShowsEachEntrysFirstPublishedImage(t *testing.T) {
+	p := newDevPortal(t)
+	church := p.createEntry("Church of the Light", 1989)
+	p.createEntry("Row House in Sumiyoshi", 1976)
+	published := url.Values{"alt": {"The cross of light"}, "licence": {"permission"}, "published": {"on"}}
+	require.Equal(t, http.StatusSeeOther, p.upload("/curate/entries/"+itoa(church)+"/images", photo(t, 900, 600, 10), published).status)
+	require.Equal(t, http.StatusSeeOther, p.upload("/curate/entries/"+itoa(church)+"/images", photo(t, 600, 900, 20), published).status)
+	images, err := p.store.EntryImages(context.Background(), church, false)
+	require.NoError(t, err)
+	require.Len(t, images, 2)
+	first := "/media/" + itoa(images[0].ID)
+
+	// The thumbnail's shorter side is 160 pixels; it adds nothing to the
+	// link's name, which is the entry's title.
+	index := p.get("/").body
+	assert.Contains(t, index, `<img class="entry-thumb" src="`+first+`/thumb" width="240" height="160" alt="" loading="lazy">`)
+	assert.NotContains(t, index, "/media/"+itoa(images[1].ID))
+	assert.Equal(t, 1, strings.Count(index, `class="entry-thumb"`), "the row house has no image")
+	thumb := p.get(first + "/thumb")
+	assert.Equal(t, http.StatusOK, thumb.status)
+	assert.Equal(t, "image/jpeg", thumb.header.Get("Content-Type"))
+	assert.NotEqual(t, p.get(first+"/small").header.Get("ETag"), thumb.header.Get("ETag"))
+	assert.Equal(t, http.StatusNotFound, p.get(first+"/large").status)
+
+	// Unpublished, the first image leaves the index to the next one.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/images/"+itoa(images[0].ID),
+		url.Values{"alt": {"The cross of light"}, "licence": {"permission"}}).status)
+	index = p.get("/").body
+	assert.NotContains(t, index, first)
+	assert.Contains(t, index, `src="/media/`+itoa(images[1].ID)+`/thumb" width="160" height="240"`)
+	assert.Equal(t, http.StatusNotFound, p.get(first+"/thumb").status)
+}
+
 func TestImagesAreMovedAndRemoved(t *testing.T) {
 	p := newDevPortal(t)
 	id := p.createEntry("Church of the Light", 1989)

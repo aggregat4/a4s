@@ -58,7 +58,8 @@ following.
 
 ## Public pages
 
-- `/` lists entries grouped by year.
+- `/` lists entries grouped by year, each with a thumbnail of its first
+  published image.
 - `/works/{id}/{slug}` shows an entry: its post, then its links and images.
   An outdated slug redirects to the current one.
 - `/recent` lists the latest approved changes, newest first, and `/feed.xml`

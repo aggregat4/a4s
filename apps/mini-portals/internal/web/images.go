@@ -37,12 +37,12 @@ func (s *server) serveImage(w http.ResponseWriter, r *http.Request, curator bool
 		s.notFound(w, r)
 		return
 	}
-	small := r.PathValue("size") == "small"
-	if size := r.PathValue("size"); size != "" && !small {
+	size := store.ImageSize(r.PathValue("size"))
+	if size == store.SizeFull && r.PathValue("size") != "" {
 		s.notFound(w, r)
 		return
 	}
-	file, err := s.Store.ImageFile(r.Context(), id, small)
+	file, err := s.Store.ImageFile(r.Context(), id, size)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !curator && !file.Published) {
 		s.notFound(w, r)
 		return
@@ -52,8 +52,8 @@ func (s *server) serveImage(w http.ResponseWriter, r *http.Request, curator bool
 		return
 	}
 	etag := `"` + file.SHA256
-	if small {
-		etag += "-small"
+	if size != store.SizeFull {
+		etag += "-" + string(size)
 	}
 	w.Header().Set("ETag", etag+`"`)
 	if curator {

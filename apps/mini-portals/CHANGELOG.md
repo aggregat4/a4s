@@ -52,7 +52,10 @@ Release notes for a tag are taken from the matching version section, so the
   curator publishes it.
 - Entry pages show their published images in a gallery, with each image's
   credit and licence, and new images appear in `/recent` and the feed.
-- Images are kept in the database in two sizes, encoded afresh, so that
+- The index shows each entry with a thumbnail of its first published image.
+  Entries without one keep a blank space, so that the titles line up, and an
+  index without any images looks as before.
+- Images are kept in the database in three sizes, encoded afresh, so that
   what a camera records besides the picture, such as where it was taken, is
   left out. The portal's file can bound how many images and bytes are taken
   from one address and how large each may be.

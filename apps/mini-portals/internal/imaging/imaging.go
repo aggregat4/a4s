@@ -33,15 +33,19 @@ type Limits struct {
 	MaxSide int
 	// SmallSide is the longest side of the small copy shown in galleries.
 	SmallSide int
+	// ThumbSide is the shorter side of the thumbnail shown in lists, which
+	// may crop it to any shape.
+	ThumbSide int
 }
 
 // DefaultLimits suit photographs of buildings.
-var DefaultLimits = Limits{MaxBytes: 20 << 20, MaxPixels: 60_000_000, MaxSide: 2000, SmallSide: 640}
+var DefaultLimits = Limits{MaxBytes: 20 << 20, MaxPixels: 60_000_000, MaxSide: 2000, SmallSide: 640, ThumbSide: 160}
 
-// Processed is an image in the two sizes the portal serves.
+// Processed is an image in the three sizes the portal serves.
 type Processed struct {
 	Full  Image
 	Small Image
+	Thumb Image
 }
 
 // Image is an image ready to be stored and served.
@@ -56,7 +60,7 @@ type Image struct {
 // ErrNotAnImage is returned for bytes that are no image the portal takes.
 var ErrNotAnImage = errors.New("this is not a JPEG, PNG, GIF or WebP image")
 
-// Process checks data, and scales and encodes it afresh in both sizes.
+// Process checks data, and scales and encodes it afresh in every size.
 func Process(data []byte, limits Limits) (Processed, error) {
 	picture, err := decodeChecked(data, limits)
 	if err != nil {
@@ -70,7 +74,11 @@ func Process(data []byte, limits Limits) (Processed, error) {
 	if err != nil {
 		return Processed{}, err
 	}
-	return Processed{Full: full, Small: small}, nil
+	thumb, err := encode(scaleShorter(picture, limits.ThumbSide))
+	if err != nil {
+		return Processed{}, err
+	}
+	return Processed{Full: full, Small: small, Thumb: thumb}, nil
 }
 
 // decodeChecked decodes data once it is known to be an image within the
@@ -141,17 +149,25 @@ func encode(picture image.Image) (Image, error) {
 
 // scale shrinks a picture so that its longest side is at most maxSide.
 func scale(picture image.Image, maxSide int) image.Image {
-	bounds := picture.Bounds()
-	w, h := bounds.Dx(), bounds.Dy()
-	if w <= maxSide && h <= maxSide {
+	w, h := picture.Bounds().Dx(), picture.Bounds().Dy()
+	return shrink(picture, maxSide, max(w, h))
+}
+
+// scaleShorter shrinks a picture so that its shorter side is at most side.
+func scaleShorter(picture image.Image, side int) image.Image {
+	w, h := picture.Bounds().Dx(), picture.Bounds().Dy()
+	return shrink(picture, side, min(w, h))
+}
+
+// shrink scales a picture by side / from, when that makes it smaller.
+func shrink(picture image.Image, side, from int) image.Image {
+	if from <= side {
 		return picture
 	}
+	bounds := picture.Bounds()
 	// Rounded to the nearest pixel: 900 × 600 at 640 is 640 × 427.
-	if w >= h {
-		h, w = max(1, (2*h*maxSide+w)/(2*w)), maxSide
-	} else {
-		w, h = max(1, (2*w*maxSide+h)/(2*h)), maxSide
-	}
+	w := max(1, (2*bounds.Dx()*side+from)/(2*from))
+	h := max(1, (2*bounds.Dy()*side+from)/(2*from))
 	scaled := image.NewRGBA(image.Rect(0, 0, w, h))
 	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), picture, bounds, xdraw.Src, nil)
 	return scaled
