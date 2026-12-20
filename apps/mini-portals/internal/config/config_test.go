@@ -10,7 +10,7 @@ import (
 )
 
 func TestTheExamplePortalsLoad(t *testing.T) {
-	for _, name := range []string{"portal.json", "portal-mistral.example.json"} {
+	for _, name := range []string{"portal.json", "portal-dev.json"} {
 		path := filepath.Join("..", "..", "..", "..", "deploy", "config", "mini-portals-ando", name)
 		p, err := Load(path)
 		require.NoError(t, err, name)

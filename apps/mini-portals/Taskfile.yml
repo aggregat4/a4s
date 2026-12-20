@@ -17,4 +17,4 @@ tasks:
       PORT: '8090'
       MINIPORTALS_AUTH_MODE: dev
       MINIPORTALS_DB_PATH: data/dev.db
-      MINIPORTALS_CONFIG: ../../deploy/config/mini-portals-ando/portal.json
+      MINIPORTALS_CONFIG: ../../deploy/config/mini-portals-ando/portal-dev.json

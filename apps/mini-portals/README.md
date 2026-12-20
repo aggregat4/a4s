@@ -67,10 +67,12 @@ budget is not made, and its submission waits for a retry. A call cut short
 by a restart counts at what it reserved. The inbox shows what this month
 has cost.
 
-To draft with DeepSeek V4.1 Flash on Mistral's EU endpoint, copy
-[`portal-mistral.example.json`](../../deploy/config/mini-portals-ando/portal-mistral.example.json),
-check its model name and prices against Mistral's current price list, and
-set `MINIPORTALS_MODEL_API_KEY` to a key from <https://console.mistral.ai>.
+The Ando portal's [`portal.json`](../../deploy/config/mini-portals-ando/portal.json)
+drafts with DeepSeek V4.1 Flash on Mistral's EU endpoint and searches with
+Brave; [`portal-dev.json`](../../deploy/config/mini-portals-ando/portal-dev.json)
+is the same portal without them, for running it without keys. Check the
+model name and prices against Mistral's current price list, and set
+`MINIPORTALS_MODEL_API_KEY` to a key from <https://console.mistral.ai>.
 Set a spending limit on the key there as well: the portal's budget relies on
 the prices in its file.
 

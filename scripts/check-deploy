@@ -13,7 +13,7 @@ for (const filename of process.argv.slice(1)) {
   "$repo_root/deploy/config/openidprovider/openidprovider.json.example" \
   "$repo_root/deploy/config/rssgrid/rssgrid.json" \
   "$repo_root/deploy/config/mini-portals-ando/portal.json" \
-  "$repo_root/deploy/config/mini-portals-ando/portal-mistral.example.json"
+  "$repo_root/deploy/config/mini-portals-ando/portal-dev.json"
 
 for script in "$repo_root"/deploy/scripts/*.sh; do
   [[ -e $script ]] || continue

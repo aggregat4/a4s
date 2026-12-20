@@ -445,12 +445,22 @@ record, `certbot ... -d comments.aggregat4.net` for the `a4services`
 certificate, the unit and configuration from this directory, and the Nginx site
 symlink.
 
-Mini Portals is prepared but not deployed: the Ando portal needs an
-`ando.aggregat4.net` record, the name added to the `a4services`
-certificate, the account, directories, configuration, unit and Nginx site
-above, and the `mini-portals-ando` client in the OpenID Provider. The
-deployer switches an existing `current` link, so the first release is
-unpacked and linked by hand as described under "Release and rollback".
-Once it runs, add `mini-portals-ando` (state `data`, `*.db`) to
-`scripts/backup-stream.sh`, which stops when a listed service has no
-database.
+A Mini Portal is installed the first time with
+[`scripts/setup-mini-portal.sh`](scripts/setup-mini-portal.sh), run from the
+host copy of this directory once its name has a DNS record and its release
+archive is in `~/a4s-deploy/releases`:
+
+```bash
+sudo bash ~/a4s-deploy/deploy/scripts/setup-mini-portal.sh ando 0.1.0 [curator]
+```
+
+It makes the account and directories, installs the portal's file and theme,
+writes the env file with fresh secrets, the API keys left in
+`~/a4s-deploy/secrets/mini-portals-<portal>/` (`model.key`, `search.key`,
+removed once used) and the curator (an OpenID Provider user name; without
+one, the provider's only user), adds the portal's client to the OpenID
+Provider, unpacks and links the release, starts the unit, enables the Nginx
+site, adds the name to the `a4services` certificate, and installs the
+backup streamer, which lists the portal. Every step is skipped when it is
+done already, so a failed run can be run again. Later releases go through
+the deployer.

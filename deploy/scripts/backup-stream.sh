@@ -14,7 +14,8 @@
 # its own `notes backup`, which adds a Markdown export of every user's notes
 # (notes-backups.md). The archive holds one folder per service:
 #
-#   bookmarks/  openidprovider/  rssgrid/  tasklists/  notes/ (notes.db, export/)
+#   bookmarks/  openidprovider/  rssgrid/  tasklists/  mini-portals-ando/
+#   notes/ (notes.db, export/)
 #
 # Nothing is written to standard output until every backup has succeeded; a
 # failure exits non-zero with the reason on standard error.
@@ -24,9 +25,10 @@ SERVICES_ROOT=/opt/a4services
 
 # Where each service keeps its database. Keep in sync with
 # deploy/scripts/deploy-service.sh.
-SERVICES=(bookmarks openidprovider rssgrid tasklists)
-declare -A DATA_DIR=([bookmarks]=db [openidprovider]=data [rssgrid]=data [tasklists]=data)
-declare -A DB_GLOB=([bookmarks]='*.sqlite' [openidprovider]='*.sqlite' [rssgrid]='*.db' [tasklists]='*.db')
+SERVICES=(bookmarks openidprovider rssgrid tasklists mini-portals-ando)
+declare -A DATA_DIR=([bookmarks]=db [openidprovider]=data [rssgrid]=data [tasklists]=data [mini-portals-ando]=data)
+declare -A DB_GLOB=([bookmarks]='*.sqlite' [openidprovider]='*.sqlite' [rssgrid]='*.db' [tasklists]='*.db'
+  [mini-portals-ando]='*.db')
 
 log() { printf '[a4-backup-stream] %s\n' "$*" >&2; }
 die() { printf '[a4-backup-stream] ERROR: %s\n' "$*" >&2; exit 1; }
