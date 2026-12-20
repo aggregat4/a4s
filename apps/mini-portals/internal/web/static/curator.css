@@ -383,3 +383,15 @@ details[open] > summary {
     border-inline-start: 3px solid var(--color-accent);
     font-size: var(--font-size-sm);
 }
+
+.verification {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+    margin-block-end: var(--space-md);
+
+    p {
+        margin: 0;
+    }
+}

@@ -7,6 +7,7 @@
     {{with .Counts}}
     <dl class="counts">
         <div><dt>Entries</dt><dd>{{.Entries}}</dd></div>
+        <div><dt>Verified</dt><dd>{{.Verified}} of {{.Entries}}</dd></div>
         <div><dt>Links</dt><dd>{{.Links}}</dd></div>
         <div><dt>Published images</dt><dd>{{.Images}}</dd></div>
         <div><dt>Waiting for review</dt><dd>{{.Waiting}}</dd></div>
@@ -27,6 +28,18 @@
     <p class="empty">Every entry has a link.</p>
     {{end}}
 </section>
+
+{{if .Unverified}}
+<section aria-labelledby="unverified-heading">
+    <h2 id="unverified-heading">Unverified entries ({{len .Unverified}})</h2>
+    <p class="submit-help">Entries from seeding and drafting that no curator has confirmed yet, oldest first. Confirm one on its page once its facts are checked.</p>
+    <ul class="health-list">
+        {{range .Unverified}}
+        <li><a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}</li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
 
 {{if .Duplicates}}
 <section aria-labelledby="duplicates-heading">

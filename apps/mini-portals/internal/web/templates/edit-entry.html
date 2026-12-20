@@ -13,6 +13,15 @@
 </section>
 {{else}}
 <p><a href="{{entryPath .Entry.ID .Entry.Slug}}">View the public page</a></p>
+<form class="verification" method="post" action="/curate/entries/{{.Entry.ID}}/{{if .Entry.Verified.IsZero}}verify{{else}}unverify{{end}}">
+    {{if .Entry.Verified.IsZero}}
+    <p><strong>Unverified.</strong> Confirm the entry once its title, year and type are checked against its sources.</p>
+    <button class="primary" type="submit">Confirm entry</button>
+    {{else}}
+    <p>Verified on {{date .Entry.Verified}}.</p>
+    <button type="submit">Mark unverified</button>
+    {{end}}
+</form>
 {{end}}
 
 <form class="card stack" method="post" action="/curate/entries/{{.Entry.ID}}">

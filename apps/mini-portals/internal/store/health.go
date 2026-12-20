@@ -8,9 +8,10 @@ import (
 
 // Counts are the catalog's sizes, for the health page.
 type Counts struct {
-	Entries int
-	Links   int
-	Images  int // published images
+	Entries  int
+	Verified int
+	Links    int
+	Images   int // published images
 	// Waiting counts the proposed links, entries and images a curator has
 	// yet to review.
 	Waiting int
@@ -21,13 +22,14 @@ func (s *Store) CatalogCounts(ctx context.Context) (Counts, error) {
 	var c Counts
 	err := s.db.QueryRowContext(ctx, `
 		SELECT (SELECT COUNT(*) FROM entries WHERE discarded IS NULL),
+		       (SELECT COUNT(*) FROM entries WHERE discarded IS NULL AND verified IS NOT NULL),
 		       (SELECT COUNT(*) FROM resources r JOIN entries e ON e.id = r.entry_id WHERE e.discarded IS NULL),
 		       (SELECT COUNT(*) FROM images i JOIN entries e ON e.id = i.entry_id
 		        WHERE i.state = 'approved' AND i.published AND e.discarded IS NULL),
 		       (SELECT COUNT(*) FROM proposals WHERE state = 'pending')
 		     + (SELECT COUNT(*) FROM entry_proposals WHERE state = 'pending')
 		     + (SELECT COUNT(*) FROM images WHERE state = 'proposed')`).
-		Scan(&c.Entries, &c.Links, &c.Images, &c.Waiting)
+		Scan(&c.Entries, &c.Verified, &c.Links, &c.Images, &c.Waiting)
 	return c, err
 }
 
@@ -37,6 +39,27 @@ func (s *Store) EntriesWithoutLinks(ctx context.Context) ([]Entry, error) {
 	return s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries
 		WHERE discarded IS NULL AND NOT EXISTS (SELECT 1 FROM resources r WHERE r.entry_id = entries.id)
 		ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
+}
+
+// UnverifiedEntries returns the catalog's entries no curator has confirmed
+// yet, oldest first.
+func (s *Store) UnverifiedEntries(ctx context.Context) ([]Entry, error) {
+	return s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries
+		WHERE discarded IS NULL AND verified IS NULL ORDER BY created, id`)
+}
+
+// VerifyEntry records that a curator confirmed the entry, or takes that
+// back.
+func (s *Store) VerifyEntry(ctx context.Context, id int64, verified bool) error {
+	var at any
+	if verified {
+		at = s.timestamp()
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE entries SET verified = ? WHERE id = ? AND discarded IS NULL`, at, id)
+	if err != nil {
+		return err
+	}
+	return requireOneRow(res)
 }
 
 // DiscardEntry hides an entry, with its links and images, and keeps it so

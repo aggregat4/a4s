@@ -72,8 +72,10 @@ type Entry struct {
 	DiscardReason string
 	// MergedInto is the entry a discarded entry was merged into; 0 if none.
 	MergedInto int64
-	Created    time.Time
-	Updated    time.Time
+	// Verified is when a curator confirmed the entry; zero while it is not.
+	Verified time.Time
+	Created  time.Time
+	Updated  time.Time
 }
 
 // EntryInput is what a curator sets on an entry.
@@ -90,13 +92,16 @@ type EntryInput struct {
 }
 
 const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, COALESCE(wikidata, ''), COALESCE(discarded, 0),
-	discard_reason, COALESCE(merged_into, 0), created, updated`
+	discard_reason, COALESCE(merged_into, 0), COALESCE(verified, 0), created, updated`
 
 func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
-	var discarded, created, updated int64
+	var discarded, verified, created, updated int64
 	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &e.Wikidata, &discarded, &e.DiscardReason,
-		&e.MergedInto, &created, &updated)
+		&e.MergedInto, &verified, &created, &updated)
+	if verified != 0 {
+		e.Verified = time.Unix(verified, 0).UTC()
+	}
 	if discarded != 0 {
 		e.Discarded = time.Unix(discarded, 0).UTC()
 	}
@@ -185,18 +190,25 @@ func (s *Store) CreateEntry(ctx context.Context, in EntryInput) (int64, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	id, err := s.createEntry(ctx, tx, in)
+	id, err := s.createEntry(ctx, tx, in, true)
 	if err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
 }
 
-func (s *Store) createEntry(ctx context.Context, tx *sql.Tx, in EntryInput) (int64, error) {
+// createEntry adds an entry, verified when a curator wrote it rather than
+// approved a proposal for it.
+func (s *Store) createEntry(ctx context.Context, tx *sql.Tx, in EntryInput, verified bool) (int64, error) {
 	now := s.timestamp()
+	var verifiedAt any
+	if verified {
+		verifiedAt = now
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO entries (slug, title, type, year, post, wikidata, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, nullableText(in.Wikidata), now, now)
+		`INSERT INTO entries (slug, title, type, year, post, wikidata, verified, created, updated)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.Slug, in.Title, in.Type, nullableYear(in.Year), in.Post, nullableText(in.Wikidata), verifiedAt, now, now)
 	if err != nil {
 		if in.Wikidata != "" && strings.Contains(err.Error(), "UNIQUE") {
 			return 0, ErrAlreadyKnown

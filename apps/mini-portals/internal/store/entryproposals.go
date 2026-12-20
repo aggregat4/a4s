@@ -154,7 +154,7 @@ func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryI
 		return 0, err
 	}
 	entry.Wikidata = wikidata
-	entryID, err := s.createEntry(ctx, tx, entry)
+	entryID, err := s.createEntry(ctx, tx, entry, false)
 	if err != nil {
 		return 0, err
 	}

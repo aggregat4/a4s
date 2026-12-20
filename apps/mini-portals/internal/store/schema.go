@@ -338,4 +338,8 @@ var schema = []migrations.Migration{
 		-- entry; approving that entry gives the link its entry.
 		ALTER TABLE proposals ADD COLUMN entry_proposal_id INTEGER REFERENCES entry_proposals(id) ON DELETE SET NULL;
 	`},
+	{SequenceId: 13, Sql: `
+		-- When a curator confirmed an entry is right; NULL while it is not.
+		ALTER TABLE entries ADD COLUMN verified INTEGER;
+	`},
 }

@@ -71,6 +71,7 @@ type curatorPage struct {
 	// is what a curator typed to discard an entry.
 	Counts        store.Counts
 	Unlinked      []store.Entry
+	Unverified    []store.Entry
 	Discarded     []store.Entry
 	DiscardReason string
 	DeadLinks     []store.DeadLink

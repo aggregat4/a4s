@@ -20,6 +20,10 @@ func (s *server) showHealth(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if page.Unverified, err = s.Store.UnverifiedEntries(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
 	if page.Duplicates, err = s.Store.Duplicates(r.Context()); err != nil {
 		s.internalError(w, err)
 		return
@@ -65,6 +69,30 @@ func (s *server) restoreEntry(w http.ResponseWriter, r *http.Request) {
 		err = formError("A merged entry is part of " + s.mergedInto(r, id) + " now and cannot be restored.")
 	}
 	s.afterEntryChange(w, r, id, err, "The entry is not discarded.", "")
+}
+
+// verifyEntry records that a curator confirmed the entry.
+func (s *server) verifyEntry(w http.ResponseWriter, r *http.Request) { s.setVerified(w, r, true) }
+
+// unverifyEntry takes that back.
+func (s *server) unverifyEntry(w http.ResponseWriter, r *http.Request) { s.setVerified(w, r, false) }
+
+func (s *server) setVerified(w http.ResponseWriter, r *http.Request, verified bool) {
+	id, ok := pathID(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	err := s.Store.VerifyEntry(r.Context(), id, verified)
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 }
 
 // mergedInto names the entry an entry was merged into.

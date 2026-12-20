@@ -113,6 +113,10 @@ Release notes for a tag are taken from the matching version section, so the
   and a page about a waiting one is proposed as a link for it, given its
   entry when the new entry is approved. A proposed entry that shares a name
   with an entry is flagged on the New entries page.
+- Verification, for curators only: an entry from seeding or drafting starts
+  unverified until a curator confirms it on its page; one a curator adds by
+  hand is verified. The Health page counts verified entries and lists the
+  unverified ones, oldest first.
 
 ### Security
 
