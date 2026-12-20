@@ -115,7 +115,7 @@ func (r *Researcher) Research(ctx context.Context, run store.Research) (store.Re
 
 // read reads an entry's links again, at most MaxPages, falling back on
 // the page a link was drafted from when it cannot be read now.
-func (r *Researcher) read(ctx context.Context, entryID int64) ([]store.ResearchRead, error) {
+func (r *Researcher) read(ctx context.Context, entryID int64) ([]store.PageRead, error) {
 	links, err := r.store.LinkPages(ctx, entryID)
 	if err != nil {
 		return nil, err
@@ -123,25 +123,14 @@ func (r *Researcher) read(ctx context.Context, entryID int64) ([]store.ResearchR
 	if len(links) > MaxPages {
 		links = links[:MaxPages]
 	}
-	var reads []store.ResearchRead
+	var reads []store.PageRead
 	for _, link := range links {
 		page, err := r.fetcher.Fetch(ctx, link.URL)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		switch {
-		case err == nil:
-			reads = append(reads, store.ResearchRead{
-				Snapshot: store.Snapshot{
-					URL: link.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
-					Title: page.Title, Text: page.Text, SHA256: page.SHA256,
-				},
-				Changed: link.Drafted != nil && link.Drafted.SHA256 != page.SHA256,
-			})
-		case link.Drafted != nil:
-			drafted := *link.Drafted
-			drafted.URL = link.URL
-			reads = append(reads, store.ResearchRead{Snapshot: drafted, SnapshotID: link.DraftedID})
+		if read, ok := readOrKept(link, page, err); ok {
+			reads = append(reads, read)
 		}
 	}
 	if len(reads) == 0 {
@@ -150,7 +139,37 @@ func (r *Researcher) read(ctx context.Context, entryID int64) ([]store.ResearchR
 	return reads, nil
 }
 
-func (r *Researcher) prompt(entry store.Entry, reads []store.ResearchRead) string {
+// readOrKept is a link's page as just read, or, when it could not be
+// read, as read before or as its annotation was drafted from. It returns
+// false when there is none.
+func readOrKept(link store.LinkPage, page fetch.Page, err error) (store.PageRead, bool) {
+	if err == nil {
+		return store.PageRead{
+			Snapshot: store.Snapshot{
+				URL: link.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
+				Title: page.Title, Text: page.Text, SHA256: page.SHA256,
+			},
+			// What a reader sees is the page's text; its bytes change
+			// with every advertisement.
+			Changed: link.Drafted != nil && link.Drafted.Text != page.Text,
+		}, true
+	}
+	kept, id := link.Read, link.ReadID
+	if kept == nil {
+		kept, id = link.Drafted, link.DraftedID
+	}
+	if kept == nil {
+		return store.PageRead{}, false
+	}
+	snapshot := *kept
+	snapshot.URL = link.URL
+	return store.PageRead{
+		Snapshot: snapshot, SnapshotID: id,
+		Changed: link.Drafted != nil && link.Drafted.Text != snapshot.Text,
+	}, true
+}
+
+func (r *Researcher) prompt(entry store.Entry, reads []store.PageRead) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Entry: %s\n", entry.Title)
 	if len(entry.Aliases) > 0 {

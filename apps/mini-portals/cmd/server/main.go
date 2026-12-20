@@ -145,6 +145,7 @@ func run() error {
 		cfg.Researching = true
 		cfg.ResearchCost = worker.Researcher.MaxCost()
 		cfg.PostCost = worker.Researcher.MaxPostCost()
+		cfg.AnnotationCost = worker.Researcher.MaxAnnotationCost()
 		cfg.CurationBudget = int64(math.Round(portal.Budget.Curation * 1e6))
 	}
 	var searcher search.Searcher

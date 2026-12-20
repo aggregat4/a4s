@@ -64,19 +64,17 @@ func (r *Researcher) DraftPost(ctx context.Context, d store.PostDraft) (store.Po
 			break
 		}
 	}
-	var pages []store.Snapshot
+	var reads []store.PageRead
 	if precis != nil {
-		if pages, err = r.store.ResearchSnapshots(ctx, precis.ID); err != nil {
-			return store.PostDraftDone{}, err
-		}
+		reads, err = r.store.ResearchSnapshots(ctx, precis.ID)
 	} else {
-		reads, err := r.read(ctx, entry.ID)
-		if err != nil {
-			return store.PostDraftDone{}, err
-		}
-		for _, read := range reads {
-			pages = append(pages, read.Snapshot)
-		}
+		reads, err = r.read(ctx, entry.ID)
+	}
+	if err != nil {
+		return store.PostDraftDone{}, err
+	}
+	if len(reads) == 0 {
+		return store.PostDraftDone{}, ErrNothingToRead
 	}
 
 	var b strings.Builder
@@ -92,9 +90,10 @@ func (r *Researcher) DraftPost(ctx context.Context, d store.PostDraft) (store.Po
 		precisText = truncate(precis.Precis, maxPrecisInPrompt)
 	}
 	fmt.Fprintf(&b, "\nPrécis (its [n] are the page numbers below):\n%s\n", precisText)
-	share := r.drafter.ResearchChars() / len(pages)
+	share := r.drafter.ResearchChars() / len(reads)
 	allowed := map[string]bool{}
-	for i, page := range pages {
+	for i, read := range reads {
+		page := read.Snapshot
 		allowed[page.URL] = true
 		allowed[page.FinalURL] = true
 		fmt.Fprintf(&b, "\nPage %d\nURL: %s\nTitle: %s\nText:\n%s\n", i+1, page.URL, page.Title, truncate(page.Text, share))
@@ -114,7 +113,7 @@ func (r *Researcher) DraftPost(ctx context.Context, d store.PostDraft) (store.Po
 	if post == "" {
 		return store.PostDraftDone{}, errors.New("the model wrote no post")
 	}
-	done := store.PostDraftDone{BasePost: entry.Post, Post: post, Model: r.drafter.Model(), PromptVersion: PostPromptVersion}
+	done := store.PostDraftDone{Pages: reads, BasePost: entry.Post, Post: post, Model: r.drafter.Model(), PromptVersion: PostPromptVersion}
 	if precis != nil {
 		done.ResearchID = precis.ID
 	}

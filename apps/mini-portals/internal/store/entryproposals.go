@@ -160,7 +160,11 @@ func (s *Store) ApproveEntryProposal(ctx context.Context, id int64, entry EntryI
 	}
 	now := s.timestamp()
 	if link.URL != "" {
-		if _, err := s.addLink(ctx, tx, entryID, link); err != nil {
+		var snapshotID int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(snapshot_id, 0) FROM entry_proposals WHERE id = ?`, id).Scan(&snapshotID); err != nil {
+			return 0, err
+		}
+		if _, err := s.addLink(ctx, tx, entryID, link, snapshotID); err != nil {
 			return 0, err
 		}
 		if err := markReviewed(ctx, tx, link.URL, now); err != nil {

@@ -6,6 +6,7 @@
     --curator-preview-height: 20rem;
     --curator-diff-deleted: color-mix(in srgb, var(--color-danger) 14%, transparent);
     --curator-diff-inserted: color-mix(in srgb, light-dark(#2b8a3e, #69db7c) 20%, transparent);
+    --curator-changed-mark: var(--color-accent);
 }
 
 .curator-header {
@@ -467,6 +468,26 @@ details[open] > summary {
         text-decoration: none;
         background: var(--curator-diff-inserted);
     }
+}
+
+.page-changed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border-inline-start: 3px solid var(--curator-changed-mark);
+    font-size: var(--font-size-sm);
+
+    p {
+        margin: 0;
+        flex: 1 1 20rem;
+    }
+}
+
+.redraft {
+    padding-block-start: var(--space-sm);
+    border-block-start: 1px solid var(--color-border);
 }
 
 .post-preview {

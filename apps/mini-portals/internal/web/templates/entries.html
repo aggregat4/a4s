@@ -19,7 +19,10 @@
     </tbody>
 </table>
 {{if .Researching}}
-    <div class="actions"><button type="submit">Draft posts for the chosen entries…</button></div>
+    <div class="actions">
+        <button type="submit">Draft posts for the chosen entries…</button>
+        <button type="submit" formaction="/curate/annotation-drafts">Redraft the annotations of the chosen entries…</button>
+    </div>
 </form>
 {{end}}
 {{else}}

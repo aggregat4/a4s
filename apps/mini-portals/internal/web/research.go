@@ -58,7 +58,7 @@ func (s *server) researchEntry(w http.ResponseWriter, r *http.Request) {
 func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
 	s.selection(w, r, selection{
 		Action: "/curate/research", Verb: "Research", Start: "Start research", Back: "/curate/health#unverified-heading",
-		Each: s.ResearchCost,
+		Each: s.ResearchCost, Unit: "entry",
 		Queue: func(r *http.Request, entry store.Entry, _ string) error {
 			if _, err := s.Store.QueueResearch(r.Context(), entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
 				return err
@@ -78,7 +78,7 @@ func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
 func (s *server) draftPosts(w http.ResponseWriter, r *http.Request) {
 	s.selection(w, r, selection{
 		Action: "/curate/post-drafts", Verb: "Draft posts for", Start: "Draft posts", Back: "/curate/entries",
-		Each: s.PostCost, Instruction: true,
+		Each: s.PostCost, Unit: "entry", Instruction: true,
 		Queue: func(r *http.Request, entry store.Entry, instruction string) error {
 			if _, err := s.Store.QueuePostDraft(r.Context(), entry.ID, instruction); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
 				return err
@@ -94,11 +94,17 @@ type selection struct {
 	Verb   string // what is done, before "3 entries"
 	Start  string // the button that starts it
 	Back   string // where the curator goes after
-	// Each is the most the work on one entry can cost.
-	Each int64
+	// Each is the most the work on one Unit can cost: on an entry, or,
+	// with Units, on each of the units Units counts in an entry, such as
+	// its links.
+	Each  int64
+	Unit  string
+	Units func(r *http.Request, entry store.Entry) (int, error)
 	// Instruction says the work takes a curator's instruction.
 	Instruction bool
-	Queue       func(r *http.Request, entry store.Entry, instruction string) error
+	// Changed says the work is only on what changed; it is posted on.
+	Changed bool
+	Queue   func(r *http.Request, entry store.Entry, instruction string) error
 }
 
 // selection shows what work on the chosen entries can cost, and starts it
@@ -135,7 +141,19 @@ func (s *server) selection(w http.ResponseWriter, r *http.Request, work selectio
 			page.Selected = append(page.Selected, entry)
 		}
 	}
-	if len(page.Selected) == 0 {
+	units := len(page.Selected)
+	if work.Units != nil {
+		units = 0
+		for _, entry := range page.Selected {
+			n, err := work.Units(r, entry)
+			if err != nil {
+				s.internalError(w, err)
+				return
+			}
+			units += n
+		}
+	}
+	if units == 0 {
 		http.Redirect(w, r, work.Back, http.StatusSeeOther)
 		return
 	}
@@ -145,7 +163,7 @@ func (s *server) selection(w http.ResponseWriter, r *http.Request, work selectio
 			s.internalError(w, err)
 			return
 		}
-		cost := work.Each * int64(len(page.Selected))
+		cost := work.Each * int64(units)
 		page.SelectionCost = draft.FormatMoney(cost, s.Currency)
 		page.EachCost = draft.FormatMoney(work.Each, s.Currency)
 		page.CurationSpent = draft.FormatMoney(spent, s.Currency)
@@ -343,6 +361,7 @@ func (s *server) fillResearch(r *http.Request, page *curatorPage) error {
 	page.CurationBudget = draft.FormatMoney(s.CurationBudget, s.Currency)
 	page.ResearchCost = draft.FormatMoney(s.ResearchCost, s.Currency)
 	page.PostCost = draft.FormatMoney(s.PostCost, s.Currency)
+	page.AnnotationCost = draft.FormatMoney(s.AnnotationCost, s.Currency)
 	d, ok, err := s.Store.OpenPostDraft(r.Context(), page.Entry.ID)
 	if err != nil {
 		return err

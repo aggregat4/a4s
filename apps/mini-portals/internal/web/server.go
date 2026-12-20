@@ -73,11 +73,13 @@ type Config struct {
 	Finding          bool
 	MonitoringBudget int64
 	// Researching tells whether curators can research entries, each at
-	// most ResearchCost; CurationBudget (in millionths) is what research
-	// and drafting posts may spend.
+	// most ResearchCost, and have posts and annotations drafted, at most
+	// PostCost and AnnotationCost each; CurationBudget (in millionths) is
+	// what that work may spend.
 	Researching    bool
 	ResearchCost   int64
 	PostCost       int64
+	AnnotationCost int64
 	CurationBudget int64
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
@@ -219,6 +221,12 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/post-drafts/{id}/approve", s.curator(s.approvePostDraft))
 	mux.HandleFunc("POST /curate/post-drafts/{id}/reject", s.curator(s.rejectPostDraft))
 	mux.HandleFunc("POST /curate/research/{id}/apply", s.curator(s.applyCorrections))
+	mux.HandleFunc("POST /curate/links/{id}/redraft", s.curator(s.redraftAnnotation))
+	mux.HandleFunc("POST /curate/links/{id}/keep", s.curator(s.keepAnnotation))
+	mux.HandleFunc("POST /curate/entries/{id}/keep-post", s.curator(s.keepPost))
+	mux.HandleFunc("POST /curate/annotation-drafts", s.curator(s.redraftAnnotations))
+	mux.HandleFunc("POST /curate/annotation-drafts/{id}/approve", s.curator(s.approveAnnotationDraft))
+	mux.HandleFunc("POST /curate/annotation-drafts/{id}/reject", s.curator(s.rejectAnnotationDraft))
 	mux.HandleFunc("POST /curate/entries/{id}/unverify", s.curator(s.unverifyEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/distinct", s.curator(s.markDistinct))
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))

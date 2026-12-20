@@ -82,6 +82,15 @@ type curatorPage struct {
 	PostDiff     []textdiff.Part
 	PostOutdated bool
 	PostCost     string
+	// PostSourcesChanged are the entry's links whose pages changed since
+	// its post was drafted from them.
+	PostSourcesChanged []store.ChangedLink
+
+	// LinkReviews says, by link, whether its page changed since its
+	// annotation was drafted, and holds its redraft not yet reviewed.
+	// AnnotationCost is the most one redraft can cost.
+	LinkReviews    map[int64]*linkReview
+	AnnotationCost string
 
 	// Selection is paid work on Selected, the entries a curator chose,
 	// which SelectionCost bounds, EachCost an entry; OverBudget says it is
@@ -106,6 +115,10 @@ type curatorPage struct {
 	DiscardReason string
 	DeadLinks     []store.DeadLink
 	Duplicates    []store.Duplicate
+	// Changed are the entries whose links' pages changed since what was
+	// drafted from them, and Waiting those with drafts ready for review.
+	Changed []changedEntry
+	Waiting []store.WaitingDrafts
 
 	Submissions []store.Submission
 	SubmitURL   string
@@ -460,6 +473,10 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		}
 	}
 	if err := s.fillResearch(r, &page); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if err := s.fillRedrafts(r, &page); err != nil {
 		s.internalError(w, err)
 		return
 	}

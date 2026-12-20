@@ -7,6 +7,9 @@
 // afternoon is not given up on. A site that refuses robots (401, 403 or
 // 429) and one whose robots.txt keeps robots out are not failures: the
 // page may well be there for readers.
+//
+// A link whose annotation or post was drafted from its page is read again
+// when it answers, so that the curator learns when the page changed.
 package linkcheck
 
 import (
@@ -59,7 +62,22 @@ func (c *Checker) CheckNext(ctx context.Context) (bool, error) {
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
-	return true, c.store.RecordLinkCheck(ctx, link.ID, link.URL, check)
+	if err := c.store.RecordLinkCheck(ctx, link.ID, link.URL, check); err != nil {
+		return true, err
+	}
+	if check.State != store.LinkOK || !link.DraftedFrom {
+		return true, nil
+	}
+	// A page that cannot be read as text now, such as one that is a
+	// file, keeps the page as read before.
+	page, err := c.fetcher.Fetch(ctx, link.URL)
+	if err != nil {
+		return true, ctx.Err()
+	}
+	return true, c.store.RecordPageRead(ctx, link.ID, link.URL, store.Snapshot{
+		URL: link.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
+		Title: page.Title, Text: page.Text, SHA256: page.SHA256,
+	})
 }
 
 // check asks for the link and judges the answer against the link's past.

@@ -43,6 +43,18 @@ func (s *server) showHealth(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	changed, err := s.Store.ChangedLinks(r.Context(), 0)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	page.Changed = byEntry(changed)
+	if s.Researching {
+		if page.Waiting, err = s.Store.DraftsToReview(r.Context()); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
 	s.renderCurator(w, r, http.StatusOK, "health", page)
 }
 

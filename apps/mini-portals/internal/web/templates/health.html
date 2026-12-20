@@ -56,6 +56,43 @@
 </section>
 {{end}}
 
+{{if .Changed}}
+<section aria-labelledby="changed-heading">
+    <h2 id="changed-heading">Pages changed ({{len .Changed}})</h2>
+    <p class="submit-help">Entries with links whose pages changed since their annotation or the entry's post was drafted from them, as found when the links were checked or read again. Review them on the entry's page{{if .Researching}}, or redraft the chosen ones here; the redrafts wait on their pages{{end}}.</p>
+    {{if .Researching}}<form class="stack" method="post" action="/curate/annotation-drafts">
+    <input type="hidden" name="changed" value="yes">{{end}}
+    <ul class="discarded-list research-choice">
+        {{range .Changed}}
+        <li>
+            {{if $.Researching}}<input type="checkbox" name="entry" value="{{.ID}}" id="changed-{{.ID}}" aria-label="Choose {{.Title}}">{{end}}
+            <a href="/curate/entries/{{.ID}}">{{.Title}}</a>
+            <span class="muted">· {{range $i, $l := .Links}}{{if $i}}; {{end}}{{linkTitle $l.Title $l.URL}}, for its {{if and $l.Annotation $l.Post}}annotation and the post{{else if $l.Annotation}}annotation{{else}}post{{end}}{{end}}</span>
+        </li>
+        {{end}}
+    </ul>
+    {{if .Researching}}
+    <div class="actions">
+        <button type="submit">Redraft the changed annotations…</button>
+        <button type="submit" formaction="/curate/post-drafts">Draft the chosen entries' posts…</button>
+    </div>
+    </form>
+    {{end}}
+</section>
+{{end}}
+
+{{if .Waiting}}
+<section aria-labelledby="waiting-heading">
+    <h2 id="waiting-heading">Drafts to review ({{len .Waiting}})</h2>
+    <p class="submit-help">Drafted posts and redrafted annotations, each shown on its entry's page against what it would replace.</p>
+    <ul class="health-list">
+        {{range .Waiting}}
+        <li><a href="/curate/entries/{{.EntryID}}{{if .Post}}#post-draft{{else}}#links{{end}}">{{.Title}}</a> <span class="muted">· {{if .Post}}the post{{if .Annotations}} and {{end}}{{end}}{{with .Annotations}}{{.}} {{if eq . 1}}annotation{{else}}annotations{{end}}{{end}}</span></li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
+
 {{if .Duplicates}}
 <section aria-labelledby="duplicates-heading">
     <h2 id="duplicates-heading">Possible duplicates ({{len .Duplicates}})</h2>

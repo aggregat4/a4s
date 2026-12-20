@@ -59,9 +59,10 @@ type ResearchSource struct {
 	Changed bool
 }
 
-// ResearchRead is a page research read: a snapshot it took now, or, with
-// SnapshotID set, one kept from before when the page could not be read.
-type ResearchRead struct {
+// PageRead is a page read for curation: a snapshot taken now, or, with
+// SnapshotID set, one kept from before, as when the page could not be read
+// now.
+type PageRead struct {
 	Snapshot   Snapshot
 	SnapshotID int64
 	Changed    bool
@@ -74,18 +75,24 @@ type ResearchResult struct {
 	Corrections   []Correction
 	Model         string
 	PromptVersion string
-	Reads         []ResearchRead
+	Reads         []PageRead
 }
 
-// LinkPage is a published link of an entry with the page its link was
-// drafted from, if one was kept.
+// LinkPage is a published link of an entry with the page its annotation
+// was drafted from, if one was kept.
 type LinkPage struct {
-	URL   string
-	Title string
+	ResourceID int64
+	URL        string
+	Title      string
+	Annotation string
 	// Drafted is the kept page, with DraftedID its id; nil when none was
 	// kept, as for a link a curator added by hand.
 	Drafted   *Snapshot
 	DraftedID int64
+	// Read is the page as last read, with ReadID its id; nil when it was
+	// never read.
+	Read   *Snapshot
+	ReadID int64
 }
 
 const researchColumns = `id, entry_id, state, error, precis, status, corrections, model, prompt_version,
@@ -190,12 +197,14 @@ func (s *Store) FinishResearch(ctx context.Context, id int64, result ResearchRes
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var entryID int64
+	if err := tx.QueryRowContext(ctx, `SELECT entry_id FROM research WHERE id = ?`, id).Scan(&entryID); err != nil {
+		return err
+	}
 	for i, read := range result.Reads {
-		snapshotID := read.SnapshotID
-		if snapshotID == 0 {
-			if snapshotID, err = insertSnapshot(ctx, tx, read.Snapshot); err != nil {
-				return err
-			}
+		snapshotID, err := keepRead(ctx, tx, entryID, read)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO research_sources (research_id, position, snapshot_id, changed) VALUES (?, ?, ?, ?)`,
@@ -297,40 +306,61 @@ func (s *Store) researchSources(ctx context.Context, id int64) ([]ResearchSource
 	return sources, rows.Err()
 }
 
-// ResearchSnapshots returns the text of the pages a précis was written
-// from, in the order it cites them.
-func (s *Store) ResearchSnapshots(ctx context.Context, id int64) ([]Snapshot, error) {
+// ResearchSnapshots returns the pages a précis was written from, in the
+// order it cites them.
+func (s *Store) ResearchSnapshots(ctx context.Context, id int64) ([]PageRead, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT sn.url, sn.final_url, sn.fetched, sn.content_type, sn.title, sn.text, sn.sha256
+		SELECT sn.id, `+snapshotColumns+`
 		FROM research_sources rs JOIN snapshots sn ON sn.id = rs.snapshot_id
 		WHERE rs.research_id = ? ORDER BY rs.position`, id)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var all []Snapshot
+	var all []PageRead
 	for rows.Next() {
-		var sn Snapshot
+		var read PageRead
 		var fetched int64
-		if err := rows.Scan(&sn.URL, &sn.FinalURL, &fetched, &sn.ContentType, &sn.Title, &sn.Text, &sn.SHA256); err != nil {
+		sn := &read.Snapshot
+		if err := rows.Scan(&read.SnapshotID, &sn.URL, &sn.FinalURL, &fetched, &sn.ContentType, &sn.Title, &sn.Text,
+			&sn.SHA256); err != nil {
 			return nil, err
 		}
 		sn.Fetched = time.Unix(fetched, 0).UTC()
-		all = append(all, sn)
+		all = append(all, read)
 	}
 	return all, rows.Err()
 }
 
 // LinkPages returns an entry's published links with the page each was
-// drafted from, if it was kept.
+// drafted from and the page as last read, where they were kept.
 func (s *Store) LinkPages(ctx context.Context, entryID int64) ([]LinkPage, error) {
+	return s.linkPages(ctx, `r.entry_id = ?`, entryID)
+}
+
+// LinkPageOf returns one link with its pages.
+func (s *Store) LinkPageOf(ctx context.Context, resourceID int64) (LinkPage, error) {
+	links, err := s.linkPages(ctx, `r.id = ?`, resourceID)
+	if err != nil {
+		return LinkPage{}, err
+	}
+	if len(links) == 0 {
+		return LinkPage{}, ErrNotFound
+	}
+	return links[0], nil
+}
+
+func (s *Store) linkPages(ctx context.Context, where string, arg int64) ([]LinkPage, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT r.url, r.title, COALESCE(sn.id, 0), COALESCE(sn.url, ''), COALESCE(sn.final_url, ''),
-		       COALESCE(sn.fetched, 0), COALESCE(sn.content_type, ''), COALESCE(sn.title, ''),
-		       COALESCE(sn.text, ''), COALESCE(sn.sha256, '')
+		SELECT r.id, r.url, r.title, r.annotation,
+		       COALESCE(d.id, 0), COALESCE(d.url, ''), COALESCE(d.final_url, ''), COALESCE(d.fetched, 0),
+		       COALESCE(d.content_type, ''), COALESCE(d.title, ''), COALESCE(d.text, ''), COALESCE(d.sha256, ''),
+		       COALESCE(n.id, 0), COALESCE(n.url, ''), COALESCE(n.final_url, ''), COALESCE(n.fetched, 0),
+		       COALESCE(n.content_type, ''), COALESCE(n.title, ''), COALESCE(n.text, ''), COALESCE(n.sha256, '')
 		FROM resources r
-		LEFT JOIN snapshots sn ON sn.id = (SELECT MAX(p.snapshot_id) FROM proposals p WHERE p.resource_id = r.id)
-		WHERE r.entry_id = ? ORDER BY r.position, r.id`, entryID)
+		LEFT JOIN snapshots d ON d.id = r.annotation_snapshot_id
+		LEFT JOIN snapshots n ON n.id = r.read_snapshot_id
+		WHERE `+where+` ORDER BY r.position, r.id`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -338,15 +368,20 @@ func (s *Store) LinkPages(ctx context.Context, entryID int64) ([]LinkPage, error
 	var links []LinkPage
 	for rows.Next() {
 		var l LinkPage
-		var sn Snapshot
-		var fetched int64
-		if err := rows.Scan(&l.URL, &l.Title, &l.DraftedID, &sn.URL, &sn.FinalURL, &fetched, &sn.ContentType,
-			&sn.Title, &sn.Text, &sn.SHA256); err != nil {
+		var d, n Snapshot
+		var dFetched, nFetched int64
+		if err := rows.Scan(&l.ResourceID, &l.URL, &l.Title, &l.Annotation,
+			&l.DraftedID, &d.URL, &d.FinalURL, &dFetched, &d.ContentType, &d.Title, &d.Text, &d.SHA256,
+			&l.ReadID, &n.URL, &n.FinalURL, &nFetched, &n.ContentType, &n.Title, &n.Text, &n.SHA256); err != nil {
 			return nil, err
 		}
 		if l.DraftedID != 0 {
-			sn.Fetched = time.Unix(fetched, 0).UTC()
-			l.Drafted = &sn
+			d.Fetched = time.Unix(dFetched, 0).UTC()
+			l.Drafted = &d
+		}
+		if l.ReadID != 0 {
+			n.Fetched = time.Unix(nFetched, 0).UTC()
+			l.Read = &n
 		}
 		links = append(links, l)
 	}

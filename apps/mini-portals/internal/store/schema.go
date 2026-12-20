@@ -393,4 +393,45 @@ var schema = []migrations.Migration{
 		);
 		CREATE INDEX post_drafts_entry_idx ON post_drafts(entry_id, id);
 	`},
+	{SequenceId: 16, Sql: `
+		-- The pages behind what the portal wrote about a link: the page
+		-- its annotation was drafted from, the page the entry's post was
+		-- drafted from, and the page as the portal last read it, checking
+		-- the link or researching. A page read since that differs from
+		-- the one drafted from has changed.
+		ALTER TABLE resources ADD COLUMN annotation_snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL;
+		ALTER TABLE resources ADD COLUMN post_snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL;
+		ALTER TABLE resources ADD COLUMN read_snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL;
+		UPDATE resources SET annotation_snapshot_id = COALESCE(
+			(SELECT MAX(p.snapshot_id) FROM proposals p WHERE p.resource_id = resources.id),
+			(SELECT MAX(ep.snapshot_id) FROM entry_proposals ep
+			 WHERE ep.entry_id = resources.entry_id AND ep.url = resources.url AND ep.state = 'approved'));
+		UPDATE resources SET read_snapshot_id = annotation_snapshot_id;
+
+		-- A model's redraft of a link's annotation, proposed against the
+		-- annotation it had then (base_annotation), from the page as read
+		-- then (snapshot_id).
+		CREATE TABLE annotation_drafts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'ready', 'failed', 'approved', 'rejected')),
+			snapshot_id INTEGER REFERENCES snapshots(id) ON DELETE SET NULL,
+			base_annotation TEXT NOT NULL DEFAULT '',
+			annotation TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			prompt_version TEXT NOT NULL DEFAULT '',
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX annotation_drafts_resource_idx ON annotation_drafts(resource_id, id);
+		CREATE INDEX annotation_drafts_state_idx ON annotation_drafts(state, id);
+
+		-- The pages a post was drafted from.
+		CREATE TABLE post_draft_sources (
+			post_draft_id INTEGER NOT NULL REFERENCES post_drafts(id) ON DELETE CASCADE,
+			snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+			PRIMARY KEY (post_draft_id, snapshot_id)
+		);
+	`},
 }

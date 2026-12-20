@@ -126,6 +126,13 @@ func judgingModelAPI(t *testing.T) string {
 				},
 			}
 		}
+		if strings.Contains(request.Messages[0].Content, "Redraft the annotation") {
+			annotation := "How daylight enters the chapel."
+			if strings.Contains(page, "renovated") {
+				annotation = "How daylight enters the chapel, renovated in 2026."
+			}
+			answer = map[string]any{"annotation": annotation}
+		}
 		if strings.Contains(request.Messages[0].Content, "You write the post") {
 			// It cites the first page it was given, and a page it made up.
 			first := regexp.MustCompile(`\nURL: (\S+)`).FindStringSubmatch(page)[1]
@@ -205,7 +212,8 @@ func searching(t *testing.T, settings string, now *clock) (*testPortal, *submit.
 	p := newPortal(t, db, Config{DevUser: "curator", Drafting: true, Currency: "USD",
 		MonthlyBudget: 1_000_000, Monitoring: portal.Monitoring, Finding: portal.Finding != nil,
 		MonitoringBudget: int64(portal.Budget.Monitoring * 1e6),
-		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), PostCost: worker.Researcher.MaxPostCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
+		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), PostCost: worker.Researcher.MaxPostCost(),
+		AnnotationCost: worker.Researcher.MaxAnnotationCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
 	return p, worker
 }
 

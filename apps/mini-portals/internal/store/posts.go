@@ -33,8 +33,10 @@ type PostDraft struct {
 // Busy tells whether the draft waits or is under way.
 func (d PostDraft) Busy() bool { return d.State == "queued" || d.State == "working" }
 
-// PostDraftDone is what drafting a post made.
+// PostDraftDone is what drafting a post made, and the pages it was made
+// from.
 type PostDraftDone struct {
+	Pages         []PageRead
 	BasePost      string
 	Post          string
 	ResearchID    int64
@@ -129,6 +131,20 @@ func (s *Store) FinishPostDraft(ctx context.Context, id int64, done PostDraftDon
 	if err := requireOneRow(res); err != nil {
 		return err
 	}
+	var entryID int64
+	if err := tx.QueryRowContext(ctx, `SELECT entry_id FROM post_drafts WHERE id = ?`, id).Scan(&entryID); err != nil {
+		return err
+	}
+	for _, page := range done.Pages {
+		snapshotID, err := keepRead(ctx, tx, entryID, page)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO post_draft_sources (post_draft_id, snapshot_id) VALUES (?, ?)`, id, snapshotID); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -195,6 +211,16 @@ func (s *Store) ApprovePostDraft(ctx context.Context, id int64) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE post_drafts SET state = 'approved', updated = ? WHERE id = ?`, now, id); err != nil {
+		return err
+	}
+	// The post is drafted from these pages now: each link's is the page
+	// read at its address, and links it was not drafted from have none.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE resources SET post_snapshot_id = (
+			SELECT MAX(sn.id) FROM post_draft_sources ps JOIN snapshots sn ON sn.id = ps.snapshot_id
+			WHERE ps.post_draft_id = ?1
+			  AND (sn.url = resources.url OR sn.id IN (resources.read_snapshot_id, resources.annotation_snapshot_id)))
+		WHERE entry_id = ?2`, id, d.EntryID); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -322,7 +322,7 @@ func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, purpo
 	switch purpose {
 	case store.PurposeFoundDraft:
 		limits = append(limits, store.Limit{Purposes: store.MonitoringPurposes, Amount: d.monitoring})
-	case store.PurposeResearch, store.PurposePost:
+	case store.PurposeResearch, store.PurposePost, store.PurposeAnnotation:
 		limits = append(limits, store.Limit{Purposes: store.CurationPurposes, Amount: d.curation})
 	}
 	reservation, err := d.budget.Reserve(ctx, purpose, maxCost, limits, d.model.Name+" "+about)
@@ -389,6 +389,32 @@ func (d *Drafter) Ask(ctx context.Context, system, user, purpose, about string) 
 	}
 	content, err := d.complete(ctx, request, purpose, about)
 	return stripFence(content), err
+}
+
+// AskBrief sends one short request about one page, such as redrafting an
+// annotation, within the curation limit, and returns the model's JSON
+// answer. Its answer is bounded as drafting's is.
+func (d *Drafter) AskBrief(ctx context.Context, system, user, purpose, about string) (string, error) {
+	request := chatRequest{
+		Model:          d.model.Name,
+		Messages:       []message{{Role: "system", Content: system}, {Role: "user", Content: user}},
+		MaxTokens:      d.model.MaxOutputTokens,
+		Temperature:    0.2,
+		ResponseFormat: &responseFormat{Type: "json_object"},
+	}
+	content, err := d.complete(ctx, request, purpose, about)
+	return stripFence(content), err
+}
+
+// SourceChars is how much of one page a request may send.
+func (d *Drafter) SourceChars() int { return d.model.MaxSourceChars }
+
+// MaxBriefCost is the most one try of a short request can cost: a request
+// of at most prompt characters besides the page's text, and the longest
+// answer, estimated as MaxAskCost is.
+func (d *Drafter) MaxBriefCost(prompt int) int64 {
+	return cost(int64(prompt+d.model.MaxSourceChars), d.model.InputPrice) +
+		cost(int64(d.model.MaxOutputTokens), d.model.OutputPrice)
 }
 
 // Model is the name of the model the drafter asks.

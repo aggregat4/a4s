@@ -12,8 +12,9 @@
     <label>Instruction <input type="text" name="instruction" value="{{.Instruction}}" aria-describedby="instruction-hint"></label>
     <p class="hint" id="instruction-hint">For every draft, such as "shorter" or "add a paragraph on the materials". Without one, each post is extended.</p>
     {{end}}
-    <p>This costs at most <strong>{{.SelectionCost}}</strong>, {{.EachCost}} an entry, and usually far less. Curation has spent {{.CurationSpent}} of {{.CurationBudget}} this month.</p>
+    <p>This costs at most <strong>{{.SelectionCost}}</strong>, {{.EachCost}} {{if eq .Selection.Unit "entry"}}an entry{{else}}a {{.Selection.Unit}}{{end}}, and usually far less. Curation has spent {{.CurationSpent}} of {{.CurationBudget}} this month.</p>
     {{if .OverBudget}}<p class="error">That is more than curation may still spend this month: work that would go over it fails, and can be run again next month or once the limit is raised.</p>{{end}}
+    {{if .Selection.Changed}}<input type="hidden" name="changed" value="yes">{{end}}
     <input type="hidden" name="confirm" value="yes">
     <div class="actions">
         <button class="primary" type="submit">{{.Selection.Start}}</button>

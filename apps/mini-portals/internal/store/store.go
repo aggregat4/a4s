@@ -328,6 +328,9 @@ type Resource struct {
 	Annotation string
 	LinkCheck
 	Checked time.Time // zero before the first check
+	// DraftedFrom says the link's annotation or its entry's post was
+	// drafted from its page as it was then.
+	DraftedFrom bool
 }
 
 // Dead tells whether the link died: it failed twice in a row.
@@ -343,13 +346,13 @@ func (r Resource) Href() string {
 }
 
 const resourceColumns = `id, entry_id, url, title, annotation, COALESCE(checked, 0), check_state, check_note, failures,
-	COALESCE(dead_since, 0), archive_url`
+	COALESCE(dead_since, 0), archive_url, (annotation_snapshot_id IS NOT NULL OR post_snapshot_id IS NOT NULL)`
 
 func scanResource(row interface{ Scan(...any) error }) (Resource, error) {
 	var r Resource
 	var checked, deadSince int64
 	err := row.Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation, &checked, &r.State, &r.Note, &r.Failures,
-		&deadSince, &r.ArchiveURL)
+		&deadSince, &r.ArchiveURL, &r.DraftedFrom)
 	if checked != 0 {
 		r.Checked = time.Unix(checked, 0).UTC()
 	}
@@ -374,14 +377,16 @@ func (s *Store) AddLink(ctx context.Context, entryID int64, in LinkInput) (int64
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	id, err := s.addLink(ctx, tx, entryID, in)
+	id, err := s.addLink(ctx, tx, entryID, in, 0)
 	if err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
 }
 
-func (s *Store) addLink(ctx context.Context, tx *sql.Tx, entryID int64, in LinkInput) (int64, error) {
+// addLink publishes a link on an entry. snapshotID is the page its
+// annotation was drafted from, 0 for one a curator wrote.
+func (s *Store) addLink(ctx context.Context, tx *sql.Tx, entryID int64, in LinkInput, snapshotID int64) (int64, error) {
 	var entryTitle string
 	err := tx.QueryRowContext(ctx, `SELECT title FROM entries WHERE id = ?`, entryID).Scan(&entryTitle)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -392,9 +397,10 @@ func (s *Store) addLink(ctx context.Context, tx *sql.Tx, entryID int64, in LinkI
 	}
 	now := s.timestamp()
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO resources (entry_id, kind, url, title, annotation, position, created, updated)
-		VALUES (?, 'link', ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM resources WHERE entry_id = ?), ?, ?)`,
-		entryID, in.URL, in.Title, in.Annotation, entryID, now, now)
+		INSERT INTO resources (entry_id, kind, url, title, annotation, position, created, updated,
+			annotation_snapshot_id, read_snapshot_id)
+		VALUES (?, 'link', ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM resources WHERE entry_id = ?), ?, ?, ?, ?)`,
+		entryID, in.URL, in.Title, in.Annotation, entryID, now, now, nullableID(snapshotID), nullableID(snapshotID))
 	if err != nil {
 		return 0, err
 	}
@@ -447,18 +453,21 @@ func (s *Store) Resource(ctx context.Context, id int64) (Resource, error) {
 
 // UpdateLink changes a link.
 func (s *Store) UpdateLink(ctx context.Context, id int64, in LinkInput) error {
-	// A new address is checked afresh.
+	// A new address is checked afresh, and was not drafted from or read.
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE resources SET title = ?, annotation = ?, updated = ?,
-			checked = CASE WHEN url = ? THEN checked END,
-			check_state = CASE WHEN url = ? THEN check_state ELSE '' END,
-			check_note = CASE WHEN url = ? THEN check_note ELSE '' END,
-			failures = CASE WHEN url = ? THEN failures ELSE 0 END,
-			dead_since = CASE WHEN url = ? THEN dead_since END,
-			archive_url = CASE WHEN url = ? THEN archive_url ELSE '' END,
-			url = ?
-		WHERE id = ?`,
-		in.Title, in.Annotation, s.timestamp(), in.URL, in.URL, in.URL, in.URL, in.URL, in.URL, in.URL, id)
+		UPDATE resources SET title = ?1, annotation = ?2, updated = ?3,
+			annotation_snapshot_id = CASE WHEN url = ?4 THEN annotation_snapshot_id END,
+			post_snapshot_id = CASE WHEN url = ?4 THEN post_snapshot_id END,
+			read_snapshot_id = CASE WHEN url = ?4 THEN read_snapshot_id END,
+			checked = CASE WHEN url = ?4 THEN checked END,
+			check_state = CASE WHEN url = ?4 THEN check_state ELSE '' END,
+			check_note = CASE WHEN url = ?4 THEN check_note ELSE '' END,
+			failures = CASE WHEN url = ?4 THEN failures ELSE 0 END,
+			dead_since = CASE WHEN url = ?4 THEN dead_since END,
+			archive_url = CASE WHEN url = ?4 THEN archive_url ELSE '' END,
+			url = ?4
+		WHERE id = ?5`,
+		in.Title, in.Annotation, s.timestamp(), in.URL, id)
 	if err != nil {
 		return err
 	}
@@ -627,7 +636,11 @@ func (s *Store) ApproveProposal(ctx context.Context, id, entryID int64, link Lin
 	if err != nil {
 		return 0, err
 	}
-	resourceID, err := s.addLink(ctx, tx, entryID, link)
+	var snapshotID int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(snapshot_id, 0) FROM proposals WHERE id = ?`, id).Scan(&snapshotID); err != nil {
+		return 0, err
+	}
+	resourceID, err := s.addLink(ctx, tx, entryID, link, snapshotID)
 	if err != nil {
 		return 0, err
 	}

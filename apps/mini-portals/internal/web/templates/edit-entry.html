@@ -44,8 +44,11 @@
 
 <section id="links" aria-labelledby="links-heading">
     <h2 id="links-heading">Links</h2>
+    {{if .Researching}}<p class="submit-help" id="redraft-hint">Redrafting reads a link's page again and has the model redraft its annotation, shown against the annotation; nothing changes until it is approved. Each redraft costs at most {{.AnnotationCost}}, from the curation budget.</p>{{end}}
     {{range .Resources}}
-    <form class="card stack{{if .Dead}} link-dead{{end}}" method="post" action="/curate/links/{{.ID}}" aria-label="Link to {{linkTitle .Title .URL}}">
+    {{$review := index $.LinkReviews .ID}}
+    <article class="card stack{{if .Dead}} link-dead{{end}}" id="link-{{.ID}}" aria-label="Link to {{linkTitle .Title .URL}}">
+    <form class="stack" method="post" action="/curate/links/{{.ID}}">
         <label>Link <input type="url" name="url" value="{{.URL}}" required></label>
         <p class="link-check">{{template "link-check" .}}</p>
         <label>Title <input type="text" name="title" value="{{.Title}}"></label>
@@ -57,6 +60,39 @@
             <button class="danger" type="submit" formaction="/curate/links/{{.ID}}/delete" formnovalidate>Remove</button>
         </div>
     </form>
+    {{if and $review $review.Changed}}
+    <div class="page-changed">
+        <p>The page changed since this annotation was drafted from it.</p>
+        <form method="post" action="/curate/links/{{.ID}}/keep"><button type="submit">The annotation still holds</button></form>
+    </div>
+    {{end}}
+    {{if $.Researching}}
+    <div class="redraft stack">
+        {{with $review}}{{with .Draft}}
+        {{if .Busy}}<p role="status">{{if eq .State "queued"}}Waiting to redraft the annotation.{{else}}Redrafting the annotation now.{{end}}</p>
+        {{else if eq .State "failed"}}
+        <p class="error">Redrafting failed on {{date .Updated}}: {{.Error}}</p>
+        <form method="post" action="/curate/annotation-drafts/{{.ID}}/reject"><button type="submit">Dismiss</button></form>
+        {{else}}
+        <p class="research-meta">Redrafted on {{date .Updated}} by {{.Model}} ({{.PromptVersion}}).</p>
+        {{if $review.Outdated}}<p class="error">The annotation changed since this redraft was made. Redraft it again, or reject the redraft.</p>{{end}}
+        <div class="post-diff" aria-label="Changes to the annotation">
+            {{- range $review.Diff -}}
+            {{- if .IsDeleted}}<del>{{.Text}}</del>{{else if .IsInserted}}<ins>{{.Text}}</ins>{{else}}{{.Text}}{{end -}}
+            {{- end -}}
+        </div>
+        <div class="actions">
+            <form method="post" action="/curate/annotation-drafts/{{.ID}}/approve"><button class="primary" type="submit"{{if $review.Outdated}} disabled{{end}}>Approve the redraft</button></form>
+            <form method="post" action="/curate/annotation-drafts/{{.ID}}/reject"><button type="submit">Reject</button></form>
+        </div>
+        {{end}}
+        {{end}}{{end}}
+        <form method="post" action="/curate/links/{{.ID}}/redraft">
+            <button type="submit" aria-describedby="redraft-hint">Redraft the annotation</button>
+        </form>
+    </div>
+    {{end}}
+    </article>
     {{else}}
     <p class="empty">No links yet.</p>
     {{end}}
@@ -123,6 +159,12 @@
 <section id="post-draft" class="card stack" aria-labelledby="post-draft-heading">
     <h2 id="post-draft-heading">Draft the post</h2>
     <p class="submit-help">Has the model draft the post, or extend it, from the latest précis and the entry's pages, each claim linking the page it comes from. The draft is shown against the post; nothing changes until it is approved. Each draft costs at most {{.PostCost}}, from the curation budget.</p>
+    {{if .PostSourcesChanged}}
+    <div class="page-changed">
+        <p>Pages changed since the post was drafted from them: {{range $i, $l := .PostSourcesChanged}}{{if $i}}, {{end}}<a href="#link-{{$l.ResourceID}}">{{linkTitle $l.Title $l.URL}}</a>{{end}}. Research the entry again before drafting, so that the draft reads them as they are now.</p>
+        <form method="post" action="/curate/entries/{{.Entry.ID}}/keep-post"><button type="submit">The post still holds</button></form>
+    </div>
+    {{end}}
     {{with .PostDraft}}
     {{if .Busy}}<p role="status">{{if eq .State "queued"}}Waiting to draft.{{else}}Drafting now.{{end}}</p>
     {{else if eq .State "failed"}}

@@ -5,7 +5,7 @@ own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
 meant to become; phases 1 (the manual curation loop), 2 (submitting a URL),
 3 (seeding the catalog), 4 (monitoring and finding sources), 5 (images)
-and most of 6 (corpus health and redrafting) are built.
+and 6 (corpus health and redrafting) are built.
 
 ## Running it
 
@@ -164,6 +164,13 @@ curator to correct or remove. A site that answers 401, 403 or 429 to
 robots, and a page robots.txt keeps robots from, is not counted as dead.
 Correcting a link's address checks it afresh. Checking costs nothing.
 
+A link whose annotation, or its entry's post, was drafted from its page is
+read again when it answers a check, and research and drafting read pages
+too. When a page's text differs from the text the annotation or post was
+drafted from, the Health page and the entry's page flag it. The curator
+redrafts what changed or records that it still holds. A page read again
+whose text did not change is not kept again.
+
 Entries that share a name, as a title or another name, are listed as
 possible duplicates; names are compared without case, punctuation or
 full-width forms. Merging one entry into another moves its links and images
@@ -208,10 +215,26 @@ is approved. A draft made before the post was edited cannot replace it.
 Posts are drafted for several entries at once from the Entries page,
 after seeing what that can cost.
 
-Research and drafting posts are paid for within `budget.curation`, half
-the monthly budget unless set; their sections show the most each can cost
-and what curation has spent this month. The model's `research_chars` (40,000) bound
-the page text sent, and `research_output_tokens` (2,500) the answer.
+## Redrafting annotations
+
+With a model, each link on an entry's page can have its annotation
+redrafted: the link's page is read again (or, when it cannot be, taken as
+last read) and the model rewrites the annotation for the page as it reads
+now, keeping the wording the page still supports. The redraft is shown as
+a diff against the annotation and changes nothing until it is approved; a
+redraft made before the annotation was edited cannot replace it. The
+Entries page redrafts the annotations of all links of the chosen entries,
+and the Health page those of the changed links of the chosen entries, each
+after seeing what that can cost. The Health page lists the entries with
+post drafts or redrafts waiting for review.
+
+Research, drafting posts and redrafting annotations are paid for within
+`budget.curation`, half the monthly budget unless set; their sections show
+the most each can cost and what curation has spent this month. For
+research and posts, the model's `research_chars` (40,000) bound the page
+text sent, and `research_output_tokens` (2,500) the answer; a redraft sends
+at most `max_source_chars` of its page and is answered within
+`max_output_tokens`, as drafting is.
 
 ## Pages
 
