@@ -53,6 +53,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
@@ -110,6 +111,8 @@ func run() error {
 		Wake: wake,
 	}
 	worker.Images = imageimport.New(db, worker.Fetcher, portal.Images)
+	worker.Links = linkcheck.New(db, worker.Fetcher, portal.Links)
+	worker.LinksPerRun = portal.Links.PerRun
 	cfg := web.Config{
 		Store:       db,
 		Version:     version,

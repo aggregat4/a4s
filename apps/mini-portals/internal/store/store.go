@@ -304,13 +304,45 @@ func (s *Store) queryEntries(ctx context.Context, query string, args ...any) ([]
 	return entries, rows.Err()
 }
 
-// Resource is a link published on an entry.
+// Resource is a link published on an entry, with what its last check
+// found.
 type Resource struct {
 	ID         int64
 	EntryID    int64
 	URL        string
 	Title      string
 	Annotation string
+	LinkCheck
+	Checked time.Time // zero before the first check
+}
+
+// Dead tells whether the link died: it failed twice in a row.
+func (r Resource) Dead() bool { return r.State == LinkDead }
+
+// Href is where the public site sends a reader: the archived copy of a
+// dead link when there is one, and the link otherwise.
+func (r Resource) Href() string {
+	if r.Dead() && r.ArchiveURL != "" {
+		return r.ArchiveURL
+	}
+	return r.URL
+}
+
+const resourceColumns = `id, entry_id, url, title, annotation, COALESCE(checked, 0), check_state, check_note, failures,
+	COALESCE(dead_since, 0), archive_url`
+
+func scanResource(row interface{ Scan(...any) error }) (Resource, error) {
+	var r Resource
+	var checked, deadSince int64
+	err := row.Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation, &checked, &r.State, &r.Note, &r.Failures,
+		&deadSince, &r.ArchiveURL)
+	if checked != 0 {
+		r.Checked = time.Unix(checked, 0).UTC()
+	}
+	if deadSince != 0 {
+		r.DeadSince = time.Unix(deadSince, 0).UTC()
+	}
+	return r, err
 }
 
 // LinkInput is what a curator sets on a link.
@@ -370,16 +402,19 @@ func (s *Store) addLink(ctx context.Context, tx *sql.Tx, entryID int64, in LinkI
 
 // Resources returns an entry's resources in their order.
 func (s *Store) Resources(ctx context.Context, entryID int64) ([]Resource, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, entry_id, url, title, annotation FROM resources WHERE entry_id = ? ORDER BY position, id`, entryID)
+	return s.resources(ctx, `SELECT `+resourceColumns+` FROM resources WHERE entry_id = ? ORDER BY position, id`, entryID)
+}
+
+func (s *Store) resources(ctx context.Context, query string, args ...any) ([]Resource, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var resources []Resource
 	for rows.Next() {
-		var r Resource
-		if err := rows.Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation); err != nil {
+		r, err := scanResource(rows)
+		if err != nil {
 			return nil, err
 		}
 		resources = append(resources, r)
@@ -389,10 +424,7 @@ func (s *Store) Resources(ctx context.Context, entryID int64) ([]Resource, error
 
 // Resource returns one resource.
 func (s *Store) Resource(ctx context.Context, id int64) (Resource, error) {
-	var r Resource
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, entry_id, url, title, annotation FROM resources WHERE id = ?`, id).
-		Scan(&r.ID, &r.EntryID, &r.URL, &r.Title, &r.Annotation)
+	r, err := scanResource(s.db.QueryRowContext(ctx, `SELECT `+resourceColumns+` FROM resources WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Resource{}, ErrNotFound
 	}
@@ -401,9 +433,18 @@ func (s *Store) Resource(ctx context.Context, id int64) (Resource, error) {
 
 // UpdateLink changes a link.
 func (s *Store) UpdateLink(ctx context.Context, id int64, in LinkInput) error {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE resources SET url = ?, title = ?, annotation = ?, updated = ? WHERE id = ?`,
-		in.URL, in.Title, in.Annotation, s.timestamp(), id)
+	// A new address is checked afresh.
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE resources SET title = ?, annotation = ?, updated = ?,
+			checked = CASE WHEN url = ? THEN checked END,
+			check_state = CASE WHEN url = ? THEN check_state ELSE '' END,
+			check_note = CASE WHEN url = ? THEN check_note ELSE '' END,
+			failures = CASE WHEN url = ? THEN failures ELSE 0 END,
+			dead_since = CASE WHEN url = ? THEN dead_since END,
+			archive_url = CASE WHEN url = ? THEN archive_url ELSE '' END,
+			url = ?
+		WHERE id = ?`,
+		in.Title, in.Annotation, s.timestamp(), in.URL, in.URL, in.URL, in.URL, in.URL, in.URL, in.URL, id)
 	if err != nil {
 		return err
 	}

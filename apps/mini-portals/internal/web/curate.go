@@ -71,6 +71,7 @@ type curatorPage struct {
 	Unlinked      []store.Entry
 	Discarded     []store.Entry
 	DiscardReason string
+	DeadLinks     []store.DeadLink
 
 	Submissions []store.Submission
 	SubmitURL   string

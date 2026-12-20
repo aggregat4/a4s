@@ -203,6 +203,36 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) (Page, error) {
 	return page, nil
 }
 
+// Status is how an address answered a check.
+type Status struct {
+	Code     int
+	Text     string // such as "404 Not Found"
+	FinalURL string // where redirects led
+}
+
+// Check asks for the address, as a link checker does, without reading what
+// it serves. It follows redirects and robots.txt, and fails with
+// ErrDisallowed when robots.txt keeps robots out.
+func (f *Fetcher) Check(ctx context.Context, rawURL string) (Status, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Status{}, fmt.Errorf("%q is not a web address", rawURL)
+	}
+	allowed, err := f.allowed(ctx, u)
+	if err != nil {
+		return Status{}, err
+	}
+	if !allowed {
+		return Status{}, ErrDisallowed
+	}
+	res, err := f.get(ctx, u.String(), "text/html,application/xhtml+xml,*/*;q=0.8")
+	if err != nil {
+		return Status{}, err
+	}
+	_ = res.Body.Close()
+	return Status{Code: res.StatusCode, Text: res.Status, FinalURL: res.Request.URL.String()}, nil
+}
+
 // ErrTooLarge is returned when a file is larger than the limit. Nothing of
 // it is kept.
 var ErrTooLarge = errors.New("the file is larger than the portal takes")

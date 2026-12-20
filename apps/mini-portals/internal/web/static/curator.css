@@ -337,3 +337,18 @@ details[open] > summary {
         font-size: var(--font-size-sm);
     }
 }
+
+.link-check {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+}
+
+.link-dead {
+    border-color: var(--color-danger);
+
+    .link-check {
+        color: var(--color-danger);
+    }
+}

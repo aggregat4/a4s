@@ -1,8 +1,8 @@
 // Package submit works in the background: it turns submitted URLs into
 // proposals, reading each page and, when the portal has a model, having it
 // drafted, it seeds the catalog when a curator asks, it looks for
-// images at the addresses curators give, and it searches for pages: on a
-// schedule, and for an entry when a curator asks.
+// images at the addresses curators give, it searches for pages: on a
+// schedule, and for an entry when a curator asks, and it checks links.
 package submit
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
@@ -36,6 +37,10 @@ type Worker struct {
 	Monitor *monitor.Monitor
 	// MonitorEvery is how often monitoring runs; zero never schedules it.
 	MonitorEvery time.Duration
+	// Links checks published links, at most LinksPerRun each time the
+	// worker looks; nil checks none.
+	Links       *linkcheck.Checker
+	LinksPerRun int
 	// Wake, when sent to, makes a waiting worker look at once.
 	Wake chan struct{}
 }
@@ -91,6 +96,17 @@ func (w *Worker) Run(ctx context.Context) error {
 				break
 			}
 		}
+		// Links come last: drafting what a curator waits for comes first.
+		for range w.linksPerRun() {
+			worked, err := w.Links.CheckNext(ctx)
+			if err != nil {
+				log.Printf("link checks: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return nil
@@ -98,6 +114,14 @@ func (w *Worker) Run(ctx context.Context) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// linksPerRun is how many links to check each time the worker looks.
+func (w *Worker) linksPerRun() int {
+	if w.Links == nil {
+		return 0
+	}
+	return w.LinksPerRun
 }
 
 // ProcessNext turns the oldest queued submission into a proposal, or

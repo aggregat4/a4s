@@ -36,8 +36,9 @@
 <section id="links" aria-labelledby="links-heading">
     <h2 id="links-heading">Links</h2>
     {{range .Resources}}
-    <form class="card stack" method="post" action="/curate/links/{{.ID}}" aria-label="Link to {{linkTitle .Title .URL}}">
+    <form class="card stack{{if .Dead}} link-dead{{end}}" method="post" action="/curate/links/{{.ID}}" aria-label="Link to {{linkTitle .Title .URL}}">
         <label>Link <input type="url" name="url" value="{{.URL}}" required></label>
+        <p class="link-check">{{template "link-check" .}}</p>
         <label>Title <input type="text" name="title" value="{{.Title}}"></label>
         <label>Annotation <textarea name="annotation" rows="3">{{.Annotation}}</textarea></label>
         <div class="actions">

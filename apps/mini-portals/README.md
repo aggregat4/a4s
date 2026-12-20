@@ -143,6 +143,16 @@ Wikidata item, and drafting still sees it, so that a page about it is not
 proposed for it or as a new entry. The Health page lists discarded entries,
 and restoring one puts it back as it was.
 
+Published links are checked in the background, one site request at a
+time, every 30 days (`links.every_days`), at most 20 at a time
+(`links.per_run`). A link that fails, answering 404 or 500 or not at all,
+is checked again a day later; failing twice in a row makes it dead. A dead
+link sends readers to its copy on the Wayback Machine when there is one,
+says that the page is gone, and is listed on the Health page for the
+curator to correct or remove. A site that answers 401, 403 or 429 to
+robots, and a page robots.txt keeps robots from, is not counted as dead.
+Correcting a link's address checks it afresh. Checking costs nothing.
+
 ## Pages
 
 - `/`: the entries, grouped by year

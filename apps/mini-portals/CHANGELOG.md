@@ -95,6 +95,13 @@ Release notes for a tag are taken from the matching version section, so the
   about it is left out when a search found it, and waits for no entry when
   a curator submitted it. The Health page lists discarded entries, and an
   entry's page restores it.
+- Link checking: every published link is checked in the background, every
+  30 days unless the portal's file sets `links.every_days`. A link that
+  fails is checked again a day later and is dead when it fails twice in a
+  row; the public site then sends readers to its archived copy on the
+  Wayback Machine, when there is one, and the Health page lists it. Sites
+  that refuse robots, and pages robots.txt keeps robots from, are not
+  counted as dead. An entry's page shows what each link's last check found.
 
 ### Security
 

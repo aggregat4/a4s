@@ -28,6 +28,21 @@
     {{end}}
 </section>
 
+{{if .DeadLinks}}
+<section aria-labelledby="dead-heading">
+    <h2 id="dead-heading">Dead links ({{len .DeadLinks}})</h2>
+    <p class="submit-help">Each failed two checks a day apart. The public site sends readers to the archived copy where there is one. Correct or remove a link on its entry's page.</p>
+    <ul class="discarded-list">
+        {{range .DeadLinks}}
+        <li>
+            <a href="/curate/entries/{{.EntryID}}#links">{{.EntryTitle}}</a>: {{linkTitle .Title .URL}}
+            <span class="muted">{{template "link-check" .Resource}}</span>
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
+
 {{if .Discarded}}
 <section aria-labelledby="discarded-heading">
     <h2 id="discarded-heading">Discarded entries ({{len .Discarded}})</h2>

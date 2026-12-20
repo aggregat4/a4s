@@ -80,3 +80,9 @@
     {{end}}
 </select>
 {{end}}
+
+{{define "link-check"}}
+{{- if eq .State ""}}Not checked yet.
+{{- else if .Dead}}Gone since {{date .DeadSince}}: {{.Note}} {{if .ArchiveURL}}<a href="{{.ArchiveURL}}">Archived copy</a>{{else}}No archived copy was found.{{end}}
+{{- else}}Checked on {{date .Checked}}: {{.Note}}{{end -}}
+{{end}}

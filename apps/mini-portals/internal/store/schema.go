@@ -305,4 +305,18 @@ var schema = []migrations.Migration{
 		ALTER TABLE entries ADD COLUMN discarded INTEGER;
 		ALTER TABLE entries ADD COLUMN discard_reason TEXT NOT NULL DEFAULT '';
 	`},
+	{SequenceId: 10, Sql: `
+		-- What the last check of a link found. check_state is '' before the
+		-- first check, then 'ok', 'failing' (failed once, checked again a
+		-- day later), 'dead' (failed twice in a row), 'refused' (the site
+		-- would not answer a robot) or 'unchecked' (robots.txt keeps robots
+		-- out). archive_url is an archived copy, looked for when it died.
+		ALTER TABLE resources ADD COLUMN checked INTEGER;
+		ALTER TABLE resources ADD COLUMN check_state TEXT NOT NULL DEFAULT '';
+		ALTER TABLE resources ADD COLUMN check_note TEXT NOT NULL DEFAULT '';
+		ALTER TABLE resources ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE resources ADD COLUMN dead_since INTEGER;
+		ALTER TABLE resources ADD COLUMN archive_url TEXT NOT NULL DEFAULT '';
+		CREATE INDEX resources_checked_idx ON resources(checked);
+	`},
 }

@@ -56,6 +56,12 @@ func TestSearchDefaults(t *testing.T) {
 	assert.Nil(t, p.Search)
 }
 
+func TestLinksAreCheckedMonthlyUnlessSet(t *testing.T) {
+	p, err := Parse([]byte(`{"title": "Ando"}`))
+	require.NoError(t, err)
+	assert.Equal(t, Links{EveryDays: 30, PerRun: 20, Archive: "https://archive.org/wayback/available"}, p.Links)
+}
+
 func TestMistakesAreRefused(t *testing.T) {
 	for name, file := range map[string]string{
 		"no title":                   `{}`,
@@ -72,6 +78,7 @@ func TestMistakesAreRefused(t *testing.T) {
 		"unknown freshness":          `{"title": "Ando", "monitoring": {"freshness": "pq", "feeds": [{"url": "https://example.org/f"}]}}`,
 		"finding unsearched":         `{"title": "Ando", "finding": {}}`,
 		"monitoring over the budget": `{"title": "Ando", "budget": {"monthly": 1, "monitoring": 2}}`,
+		"links checked never":        `{"title": "Ando", "links": {"every_days": -1}}`,
 		"too many retries":           `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1, "attempts": 9}}`,
 	} {
 		_, err := Parse([]byte(file))

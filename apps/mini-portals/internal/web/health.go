@@ -20,6 +20,10 @@ func (s *server) showHealth(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if page.DeadLinks, err = s.Store.DeadLinks(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
 	if page.Discarded, err = s.Store.DiscardedEntries(r.Context()); err != nil {
 		s.internalError(w, err)
 		return

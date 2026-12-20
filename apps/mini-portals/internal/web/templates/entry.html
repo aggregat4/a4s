@@ -20,8 +20,9 @@
         <ul class="resource-list">
             {{range .Resources}}
             <li class="resource">
-                <a class="resource-link" href="{{.URL}}">{{linkTitle .Title .URL}}</a>
+                <a class="resource-link" href="{{.Href}}">{{linkTitle .Title .URL}}</a>
                 <span class="resource-host">{{host .URL}}</span>
+                {{if .Dead}}<span class="resource-archived">{{if .ArchiveURL}}Archived copy; the page is gone.{{else}}The page seems to be gone.{{end}}</span>{{end}}
                 {{with .Annotation}}<p class="resource-annotation">{{.}}</p>{{end}}
             </li>
             {{end}}

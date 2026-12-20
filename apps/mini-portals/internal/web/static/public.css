@@ -192,6 +192,7 @@
     .entry-type,
     .entry-year,
     .resource-host,
+    .resource-archived,
     .change-date {
         color: var(--portal-color-muted);
         font-family: var(--portal-font-heading);
@@ -234,6 +235,11 @@
 
     .resource-host {
         margin-inline-start: var(--portal-space-sm);
+    }
+
+    .resource-archived {
+        display: block;
+        font-style: italic;
     }
 
     .resource-annotation,

@@ -44,6 +44,21 @@ type Portal struct {
 	Search     *Search     `json:"search"`
 	Monitoring *Monitoring `json:"monitoring"`
 	Finding    *Finding    `json:"finding"`
+	// Links says how published links are checked.
+	Links Links `json:"links"`
+}
+
+// Links says how often published links are checked, and where an archived
+// copy of a dead one is looked for. Checking costs nothing.
+type Links struct {
+	// EveryDays is how often each link is checked; 30 unless set. A link
+	// that failed is checked again a day later, and is dead when it fails
+	// twice in a row.
+	EveryDays int `json:"every_days"`
+	// PerRun bounds the links checked at a time; 20 unless set.
+	PerRun int `json:"per_run"`
+	// Archive is the Wayback Machine's availability API.
+	Archive string `json:"archive"`
 }
 
 // Images bounds the images taken from one address, and each image.
@@ -249,6 +264,19 @@ func Parse(data []byte) (Portal, error) {
 	}
 	if err := p.checkSearch(); err != nil {
 		return Portal{}, err
+	}
+	links := &p.Links
+	if links.EveryDays == 0 {
+		links.EveryDays = 30
+	}
+	if links.PerRun == 0 {
+		links.PerRun = 20
+	}
+	if links.EveryDays < 0 || links.PerRun < 0 {
+		return Portal{}, errors.New("links settings must not be negative")
+	}
+	if links.Archive == "" {
+		links.Archive = "https://archive.org/wayback/available"
 	}
 	if p.Seed != nil {
 		w := &p.Seed.Wikidata
