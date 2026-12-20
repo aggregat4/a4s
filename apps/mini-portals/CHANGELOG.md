@@ -102,6 +102,8 @@ Release notes for a tag are taken from the matching version section, so the
   Wayback Machine, when there is one, and the Health page lists it. Sites
   that refuse robots, and pages robots.txt keeps robots from, are not
   counted as dead. An entry's page shows what each link's last check found.
+  Work a curator asks for, such as research, stops a batch of checks and
+  goes first.
 - Merging duplicates: the Health page pairs entries that share a name, in
   any spelling or width, and merges one into the other or records that
   they are not the same; an entry's page merges it into any other. The

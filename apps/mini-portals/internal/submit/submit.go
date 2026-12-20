@@ -129,8 +129,13 @@ func (w *Worker) Run(ctx context.Context) error {
 				break
 			}
 		}
-		// Links come last: drafting what a curator waits for comes first.
+		// Links come last: drafting what a curator waits for comes first,
+		// and work a curator asks for meanwhile stops the checks.
+		woken := false
 		for range w.linksPerRun() {
+			if woken = w.woken(); woken {
+				break
+			}
 			worked, err := w.Links.CheckNext(ctx)
 			if err != nil {
 				log.Printf("link checks: %v", err)
@@ -140,12 +145,25 @@ func (w *Worker) Run(ctx context.Context) error {
 				break
 			}
 		}
+		if woken && ctx.Err() == nil {
+			continue
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-w.Wake:
 		case <-ticker.C:
 		}
+	}
+}
+
+// woken tells whether work was queued since the worker last looked.
+func (w *Worker) woken() bool {
+	select {
+	case <-w.Wake:
+		return true
+	default:
+		return false
 	}
 }
 

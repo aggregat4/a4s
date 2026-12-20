@@ -163,6 +163,8 @@ says that the page is gone, and is listed on the Health page for the
 curator to correct or remove. A site that answers 401, 403 or 429 to
 robots, and a page robots.txt keeps robots from, is not counted as dead.
 Correcting a link's address checks it afresh. Checking costs nothing.
+Work a curator asks for, such as research or a redraft, stops a batch of
+checks and goes first.
 
 A link whose annotation, or its entry's post, was drafted from its page is
 read again when it answers a check, and research and drafting read pages
