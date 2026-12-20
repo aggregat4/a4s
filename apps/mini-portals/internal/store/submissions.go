@@ -178,13 +178,29 @@ func (s *Store) RetrySubmission(ctx context.Context, id int64) error {
 	return requireOneRow(res)
 }
 
-// DismissSubmission removes a failed submission.
+// DismissSubmission removes a failed submission. A page the portal found
+// is remembered, so that searches leave it out from then on.
 func (s *Store) DismissSubmission(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM submissions WHERE id = ? AND state = 'failed'`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return requireOneRow(res)
+	defer func() { _ = tx.Rollback() }()
+	var url, foundBy string
+	err = tx.QueryRowContext(ctx, `DELETE FROM submissions WHERE id = ? AND state = 'failed' RETURNING url, found_by`, id).
+		Scan(&url, &foundBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if foundBy != "" {
+		if err := skipPage(ctx, tx, url, s.timestamp()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // OpenSubmissions returns the submissions not yet turned into proposals,

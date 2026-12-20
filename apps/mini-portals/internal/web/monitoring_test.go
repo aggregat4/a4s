@@ -42,6 +42,8 @@ func foundSite(t *testing.T) string {
 			page("Church of the Light", "The chapel in Ibaraki by Tadao Ando, where daylight enters through a cross cut into the wall.")
 		case "/offtopic":
 			page("Shoes", "A shop selling shoes named after the light.")
+		case "/refused":
+			http.Error(w, "Forbidden", http.StatusForbidden)
 		case "/feed.xml":
 			w.Header().Set("Content-Type", "application/rss+xml")
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Architecture Weekly</title>
@@ -276,6 +278,9 @@ func TestFindSourcesSearchesForAnEntrysNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, worked)
 	assert.Contains(t, p.get("/curate/entries/"+itoa(church)).body, "of which 0 were new")
+
+	// A curator may still submit the page drafting judged off topic.
+	assert.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/offtopic"}}).status)
 }
 
 func TestMonitoringSearchesAndReadsFeedsOnSchedule(t *testing.T) {
@@ -358,6 +363,34 @@ func TestEverySearchAndFeedGetsATurn(t *testing.T) {
 		queued = append(queued, strings.TrimPrefix(sub.URL, site))
 	}
 	assert.Equal(t, []string{"/church", "/newwork", "/review"}, queued)
+}
+
+func TestADismissedFoundPageIsNotFoundAgain(t *testing.T) {
+	site := foundSite(t)
+	brave := newBraveAPI(t, map[string][]string{"Tadao Ando": {site + "/refused"}})
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`"},
+		"monitoring": {"queries": [{"query": "Tadao Ando"}]}`, &clock{now: testNow})
+	ctx := context.Background()
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
+	searchOnce(t, worker)
+	drainSubmissions(t, worker)
+	subs, err := p.store.OpenSubmissions(ctx)
+	require.NoError(t, err)
+	require.Len(t, subs, 1)
+	assert.Equal(t, "failed", subs[0].State)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/submissions/"+itoa(subs[0].ID)+"/dismiss", nil).status)
+
+	// The next run finds the page again but leaves it out.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
+	searchOnce(t, worker)
+	subs, err = p.store.OpenSubmissions(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, subs)
+	assert.Contains(t, p.get("/curate/monitoring").body, "1 search found 1 page, of which 0 were new")
+
+	// A curator may still submit it.
+	assert.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/refused"}}).status)
 }
 
 func TestFeedsAreReadWhenSearchingFails(t *testing.T) {

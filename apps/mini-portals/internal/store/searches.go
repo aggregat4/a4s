@@ -182,6 +182,12 @@ func (s *Store) QueueFound(ctx context.Context, runID int64, found []Found, max 
 		if err != nil {
 			return 0, err
 		}
+		if !known {
+			err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM skipped_pages WHERE url = ?)`, f.URL).Scan(&known)
+			if err != nil {
+				return 0, err
+			}
+		}
 		if known {
 			continue
 		}
@@ -196,8 +202,8 @@ func (s *Store) QueueFound(ctx context.Context, runID int64, found []Found, max 
 }
 
 // DropSubmission ends a found page that drafting judged off topic: it
-// leaves the inbox alone, is counted on its search, and its address is
-// reviewed, so that no search queues it again.
+// leaves the inbox alone, is counted on its search, and is skipped, so
+// that no search queues it again while a curator may still submit it.
 func (s *Store) DropSubmission(ctx context.Context, id int64, reason string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -215,7 +221,7 @@ func (s *Store) DropSubmission(ctx context.Context, id int64, reason string) err
 	if err != nil {
 		return err
 	}
-	if err := markReviewed(ctx, tx, url, s.timestamp()); err != nil {
+	if err := skipPage(ctx, tx, url, s.timestamp()); err != nil {
 		return err
 	}
 	if runID != 0 {
@@ -224,4 +230,10 @@ func (s *Store) DropSubmission(ctx context.Context, id int64, reason string) err
 		}
 	}
 	return tx.Commit()
+}
+
+// skipPage records a found page that searches leave out.
+func skipPage(ctx context.Context, tx *sql.Tx, url string, now int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO skipped_pages (url, skipped) VALUES (?, ?) ON CONFLICT (url) DO NOTHING`, url, now)
+	return err
 }

@@ -276,4 +276,13 @@ var schema = []migrations.Migration{
 		ALTER TABLE proposals ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
 		ALTER TABLE entry_proposals ADD COLUMN found_by TEXT NOT NULL DEFAULT '';
 	`},
+	{SequenceId: 6, Sql: `
+		-- Found pages that searches leave out: those drafting judged to be
+		-- about no work, and those a curator dismissed after they could not
+		-- be read. A curator may still submit them.
+		CREATE TABLE skipped_pages (
+			url TEXT PRIMARY KEY,
+			skipped INTEGER NOT NULL
+		);
+	`},
 }

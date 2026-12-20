@@ -84,7 +84,9 @@ already linked, waiting or reviewed are left out. The rest, up to `max_new`
 a run, are read and drafted like submitted pages, taken in turns from each
 search and feed so that one cannot fill the run; the inbox says how each
 was found. A found page that drafting judges to be about no work is not
-proposed, and it is not read again.
+proposed, and searches leave it out from then on, as they do a found page
+that could not be read and that a curator dismissed. A curator may still
+submit either.
 
 Searches and the drafting of found pages are paid within
 `budget.monitoring`, half the monthly budget unless set, so that monitoring

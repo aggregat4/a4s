@@ -178,6 +178,9 @@ func TestFailedSubmissionsCanBeRetriedOrDismissed(t *testing.T) {
 	inbox = p.get("/curate")
 	assert.NotContains(t, inbox.body, "robots.txt")
 	assert.Equal(t, http.StatusBadRequest, p.post("/curate/submissions/"+id+"/dismiss", nil).status)
+
+	// A page the curator submitted can be submitted again once dismissed.
+	assert.Equal(t, http.StatusSeeOther, p.post("/curate/submissions", url.Values{"url": {site + "/private/notes"}}).status)
 }
 
 func TestSubmissionsWaitWhenTheBudgetIsSpent(t *testing.T) {
