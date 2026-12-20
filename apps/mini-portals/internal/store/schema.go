@@ -434,4 +434,10 @@ var schema = []migrations.Migration{
 			PRIMARY KEY (post_draft_id, snapshot_id)
 		);
 	`},
+	{SequenceId: 17, Sql: `
+		-- When research read each page. A page read again with the same
+		-- text is not kept again, so its snapshot may be older.
+		ALTER TABLE research_sources ADD COLUMN read INTEGER;
+		UPDATE research_sources SET read = (SELECT fetched FROM snapshots WHERE id = research_sources.snapshot_id);
+	`},
 }

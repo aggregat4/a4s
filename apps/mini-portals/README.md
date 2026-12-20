@@ -169,7 +169,8 @@ read again when it answers a check, and research and drafting read pages
 too. When a page's text differs from the text the annotation or post was
 drafted from, the Health page and the entry's page flag it. The curator
 redrafts what changed or records that it still holds. A page read again
-whose text did not change is not kept again.
+whose text, title and address did not change is not kept again, by link
+checks, research or drafting.
 
 Entries that share a name, as a title or another name, are listed as
 possible duplicates; names are compared without case, punctuation or

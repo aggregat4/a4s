@@ -12,11 +12,24 @@ import (
 const snapshotColumns = `sn.url, sn.final_url, sn.fetched, sn.content_type, sn.title, sn.text, sn.sha256`
 
 // keepRead keeps a page read now, and records it as its link's page as
-// last read; a page kept from before is kept already. It returns the
-// page's snapshot id. The link is the entry's link at the page's URL.
+// last read; a page kept from before is kept already. A page whose text,
+// title and address are those of the link's page as last read is that
+// page, and not kept again. It returns the page's snapshot id. The link is
+// the entry's link at the page's URL.
 func keepRead(ctx context.Context, tx *sql.Tx, entryID int64, read PageRead) (int64, error) {
 	if read.SnapshotID != 0 {
 		return read.SnapshotID, nil
+	}
+	var same int64
+	err := tx.QueryRowContext(ctx, `
+		SELECT sn.id FROM resources r JOIN snapshots sn ON sn.id = r.read_snapshot_id
+		WHERE r.entry_id = ? AND r.url = ? AND sn.text = ? AND sn.title = ? AND sn.final_url = ?`,
+		entryID, read.Snapshot.URL, read.Snapshot.Text, read.Snapshot.Title, read.Snapshot.FinalURL).Scan(&same)
+	switch {
+	case err == nil:
+		return same, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return 0, err
 	}
 	id, err := insertSnapshot(ctx, tx, read.Snapshot)
 	if err != nil {

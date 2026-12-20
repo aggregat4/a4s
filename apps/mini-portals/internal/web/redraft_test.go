@@ -119,7 +119,8 @@ func TestAnAnnotationWhosePageChangedIsFlaggedAndRedrafted(t *testing.T) {
 	drafts, err = p.store.OpenAnnotationDrafts(context.Background(), church)
 	require.NoError(t, err)
 	require.Contains(t, drafts, links[0].ID)
-	require.Equal(t, http.StatusSeeOther, p.post("/curate/annotation-drafts/"+itoa(drafts[links[0].ID].ID)+"/approve", nil).status)
+	approved := drafts[links[0].ID]
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/annotation-drafts/"+itoa(approved.ID)+"/approve", nil).status)
 	assert.Contains(t, p.follow("/works/"+itoa(church)).body, "How daylight enters the chapel, renovated in 2026.")
 	// The annotation is drafted from the page as it is now.
 	health = p.get("/curate/health").body
@@ -130,6 +131,9 @@ func TestAnAnnotationWhosePageChangedIsFlaggedAndRedrafted(t *testing.T) {
 	// A redraft made before the annotation was edited cannot replace it.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/links/"+link+"/redraft", nil).status)
 	redraftOnce(t, worker)
+	drafts, err = p.store.OpenAnnotationDrafts(context.Background(), church)
+	require.NoError(t, err)
+	assert.Equal(t, approved.SnapshotID, drafts[links[0].ID].SnapshotID, "a page read again unchanged is not kept again")
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/links/"+link, url.Values{
 		"url": {site + "/church"}, "title": {"Chapel"}, "annotation": {"Edited by hand."}}).status)
 	assert.Contains(t, p.get(entryPage).body, "The annotation changed since this redraft was made.")

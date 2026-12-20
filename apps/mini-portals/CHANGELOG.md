@@ -133,7 +133,8 @@ Release notes for a tag are taken from the matching version section, so the
 - Pages that changed: checking a link reads its page again when its
   annotation or its entry's post was drafted from it, and the Health page
   and the entry's page flag links whose page changed since. The curator
-  redrafts what changed, or records that it still holds.
+  redrafts what changed, or records that it still holds. A page read again
+  unchanged is not stored again.
 - Redrafting annotations: the model redrafts a link's annotation from its
   page as it reads now, shown as a diff against the annotation and changing
   nothing until approved, for one link or, after seeing the cost, for the

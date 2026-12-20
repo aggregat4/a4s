@@ -54,7 +54,7 @@ type ResearchSource struct {
 	SnapshotID int64
 	URL        string
 	Title      string
-	Fetched    time.Time
+	Fetched    time.Time // when research read it
 	// Changed says the page differs from when its link was drafted.
 	Changed bool
 }
@@ -207,8 +207,8 @@ func (s *Store) FinishResearch(ctx context.Context, id int64, result ResearchRes
 			return err
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO research_sources (research_id, position, snapshot_id, changed) VALUES (?, ?, ?, ?)`,
-			id, i+1, snapshotID, read.Changed); err != nil {
+			`INSERT INTO research_sources (research_id, position, snapshot_id, changed, read) VALUES (?, ?, ?, ?, ?)`,
+			id, i+1, snapshotID, read.Changed, read.Snapshot.Fetched.UTC().Unix()); err != nil {
 			return err
 		}
 	}
@@ -286,7 +286,7 @@ func (s *Store) ResearchByID(ctx context.Context, id int64) (Research, error) {
 
 func (s *Store) researchSources(ctx context.Context, id int64) ([]ResearchSource, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT rs.position, rs.snapshot_id, sn.final_url, sn.title, sn.fetched, rs.changed
+		SELECT rs.position, rs.snapshot_id, sn.final_url, sn.title, COALESCE(rs.read, sn.fetched), rs.changed
 		FROM research_sources rs JOIN snapshots sn ON sn.id = rs.snapshot_id
 		WHERE rs.research_id = ? ORDER BY rs.position`, id)
 	if err != nil {
