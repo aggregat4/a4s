@@ -19,7 +19,8 @@
   "search": {
     "provider": "brave",
     "price_per_query": 0.005,
-    "results": 10
+    "results": 10,
+    "skip_sites": ["youtube.com", "youtu.be"]
   },
   "monitoring": {
     "every_hours": 24,
