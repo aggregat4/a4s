@@ -125,6 +125,11 @@ Release notes for a tag are taken from the matching version section, so the
   for within a new curation limit of the monthly budget.
 - Researching a selection of unverified entries from the Health page, which
   shows the most it can cost before it starts.
+- Drafting posts: the model drafts or extends an entry's post from its
+  précis and pages, optionally following an instruction, with each claim
+  linking its page. The draft is shown as a diff against the post and
+  changes nothing until approved. Posts can be drafted for a selection of
+  entries from the Entries page, after seeing the cost.
 
 ### Security
 

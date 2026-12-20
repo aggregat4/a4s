@@ -2,13 +2,15 @@
 {{define "main"}}
 <h1>Entries</h1>
 {{if .Entries}}
+{{if .Researching}}<form class="stack" method="post" action="/curate/post-drafts">{{end}}
 <table class="entry-table">
     <thead>
-        <tr><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Year</th></tr>
+        <tr>{{if .Researching}}<th scope="col"><span class="visually-hidden">Choose</span></th>{{end}}<th scope="col">Title</th><th scope="col">Type</th><th scope="col">Year</th></tr>
     </thead>
     <tbody>
         {{range .Entries}}
         <tr>
+            {{if $.Researching}}<td><input type="checkbox" name="entry" value="{{.ID}}" aria-label="Choose {{.Title}}"></td>{{end}}
             <td><a href="/curate/entries/{{.ID}}">{{.Title}}</a></td>
             <td>{{.Type}}</td>
             <td>{{with .Year}}{{.}}{{end}}</td>
@@ -16,6 +18,10 @@
         {{end}}
     </tbody>
 </table>
+{{if .Researching}}
+    <div class="actions"><button type="submit">Draft posts for the chosen entries…</button></div>
+</form>
+{{end}}
 {{else}}
 <p class="empty">No entries yet.</p>
 {{end}}

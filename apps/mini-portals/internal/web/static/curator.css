@@ -4,6 +4,8 @@
     --curator-width: 52rem;
     --curator-field-padding: var(--space-xs) var(--space-sm);
     --curator-preview-height: 20rem;
+    --curator-diff-deleted: color-mix(in srgb, var(--color-danger) 14%, transparent);
+    --curator-diff-inserted: color-mix(in srgb, light-dark(#2b8a3e, #69db7c) 20%, transparent);
 }
 
 .curator-header {
@@ -439,4 +441,34 @@ details[open] > summary {
     li {
         break-inside: avoid;
     }
+}
+
+.visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.post-diff {
+    white-space: pre-wrap;
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-sm);
+
+    del {
+        background: var(--curator-diff-deleted);
+    }
+
+    ins {
+        text-decoration: none;
+        background: var(--curator-diff-inserted);
+    }
+}
+
+.post-preview {
+    padding-inline: var(--space-md);
 }

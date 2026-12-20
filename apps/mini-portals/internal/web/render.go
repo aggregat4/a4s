@@ -29,7 +29,7 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring", "health", "research", "research-selection"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring", "health", "research", "selection"}
 )
 
 func parsePages() (*pages, error) {

@@ -100,6 +100,16 @@ func (w *Worker) Run(ctx context.Context) error {
 			}
 		}
 		for {
+			worked, err := w.DraftPostNext(ctx)
+			if err != nil {
+				log.Printf("post drafts: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
+		}
+		for {
 			worked, err := w.ProcessNext(ctx)
 			if err != nil {
 				log.Printf("submissions: %v", err)
@@ -209,6 +219,30 @@ func (w *Worker) ResearchNext(ctx context.Context) (bool, error) {
 		return true, w.Store.FailResearch(ctx, run.ID, reason)
 	}
 	return true, w.Store.FinishResearch(ctx, run.ID, result)
+}
+
+// DraftPostNext works the oldest queued post draft: the model drafts the
+// entry's post for review. It returns false when none was queued.
+func (w *Worker) DraftPostNext(ctx context.Context) (bool, error) {
+	if w.Researcher == nil {
+		return false, nil
+	}
+	d, ok, err := w.Store.ClaimPostDraft(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	done, err := w.Researcher.DraftPost(ctx, d)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		reason := failure(err)
+		if errors.Is(err, store.ErrOverBudget) {
+			reason = "Drafting would go over this month's budget for curation."
+		}
+		return true, w.Store.FailPostDraft(ctx, d.ID, reason)
+	}
+	return true, w.Store.FinishPostDraft(ctx, d.ID, done)
 }
 
 // SeedNext works the oldest queued seed run: it asks Wikidata for the

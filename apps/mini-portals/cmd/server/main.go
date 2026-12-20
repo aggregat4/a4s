@@ -144,6 +144,7 @@ func run() error {
 		worker.Researcher = research.New(db, worker.Fetcher, worker.Drafter, portal.Scope)
 		cfg.Researching = true
 		cfg.ResearchCost = worker.Researcher.MaxCost()
+		cfg.PostCost = worker.Researcher.MaxPostCost()
 		cfg.CurationBudget = int64(math.Round(portal.Budget.Curation * 1e6))
 	}
 	var searcher search.Searcher

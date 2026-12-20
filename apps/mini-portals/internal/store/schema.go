@@ -372,4 +372,25 @@ var schema = []migrations.Migration{
 			PRIMARY KEY (research_id, position)
 		);
 	`},
+	{SequenceId: 15, Sql: `
+		-- A model's draft of an entry's post, proposed against the post
+		-- it had then (base_post): approving it replaces the post, unless
+		-- the post changed since. instruction is what the curator asked
+		-- for, such as "shorter"; research_id the précis it drew on.
+		CREATE TABLE post_drafts (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'ready', 'failed', 'approved', 'rejected')),
+			instruction TEXT NOT NULL DEFAULT '',
+			research_id INTEGER REFERENCES research(id) ON DELETE SET NULL,
+			base_post TEXT NOT NULL DEFAULT '',
+			post TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			prompt_version TEXT NOT NULL DEFAULT '',
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX post_drafts_entry_idx ON post_drafts(entry_id, id);
+	`},
 }

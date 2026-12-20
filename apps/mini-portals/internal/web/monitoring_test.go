@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -125,6 +126,15 @@ func judgingModelAPI(t *testing.T) string {
 				},
 			}
 		}
+		if strings.Contains(request.Messages[0].Content, "You write the post") {
+			// It cites the first page it was given, and a page it made up.
+			first := regexp.MustCompile(`\nURL: (\S+)`).FindStringSubmatch(page)[1]
+			post := "The chapel in Ibaraki was [completed in 1989](" + first + ").\n\nDaylight enters through [a cross](https://made-up.example/page)."
+			if strings.Contains(page, "Instruction: shorter") {
+				post = "A chapel [of 1989](" + first + ")."
+			}
+			answer = map[string]any{"post": post}
+		}
 		if strings.Contains(page, "/newwork") {
 			answer = map[string]any{"entry_id": nil, "confidence": "medium", "title": "Water Temple",
 				"annotation": "The temple under a lotus pond.", "excerpt": "", "reason": "No entry fits.",
@@ -195,7 +205,7 @@ func searching(t *testing.T, settings string, now *clock) (*testPortal, *submit.
 	p := newPortal(t, db, Config{DevUser: "curator", Drafting: true, Currency: "USD",
 		MonthlyBudget: 1_000_000, Monitoring: portal.Monitoring, Finding: portal.Finding != nil,
 		MonitoringBudget: int64(portal.Budget.Monitoring * 1e6),
-		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
+		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), PostCost: worker.Researcher.MaxPostCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
 	return p, worker
 }
 

@@ -4,8 +4,8 @@ A small, hand-curated index of links on one topic. Each portal runs as its
 own instance with its own database, curators and theme. The first portal
 covers the work of Tadao Ando. See [`spec.md`](spec.md) for what the app is
 meant to become; phases 1 (the manual curation loop), 2 (submitting a URL),
-3 (seeding the catalog), 4 (monitoring and finding sources) and 5 (images)
-are built.
+3 (seeding the catalog), 4 (monitoring and finding sources), 5 (images)
+and most of 6 (corpus health and redrafting) are built.
 
 ## Running it
 
@@ -196,9 +196,21 @@ choosing them shows what their research can cost at most, and what
 curation has spent this month, before it starts. The list says which
 entries were researched, and when.
 
-Research is paid for within `budget.curation`, half the monthly budget
-unless set; the section shows the most one research can cost and what
-curation has spent this month. The model's `research_chars` (40,000) bound
+## Drafting posts
+
+With a model, the model drafts an entry's Markdown post, or extends the
+one it has, from the latest précis and the pages it was read from (or,
+without a précis, the entry's links read again), optionally following an
+instruction such as "shorter". Claims link to the pages they come from;
+a link to any other address is dropped. The draft is shown as a word by
+word diff against the post, with a preview, and nothing changes until it
+is approved. A draft made before the post was edited cannot replace it.
+Posts are drafted for several entries at once from the Entries page,
+after seeing what that can cost.
+
+Research and drafting posts are paid for within `budget.curation`, half
+the monthly budget unless set; their sections show the most each can cost
+and what curation has spent this month. The model's `research_chars` (40,000) bound
 the page text sent, and `research_output_tokens` (2,500) the answer.
 
 ## Pages

@@ -119,6 +119,41 @@
 </section>
 {{end}}
 
+{{if and .Researching (not .Entry.IsDiscarded)}}
+<section id="post-draft" class="card stack" aria-labelledby="post-draft-heading">
+    <h2 id="post-draft-heading">Draft the post</h2>
+    <p class="submit-help">Has the model draft the post, or extend it, from the latest précis and the entry's pages, each claim linking the page it comes from. The draft is shown against the post; nothing changes until it is approved. Each draft costs at most {{.PostCost}}, from the curation budget.</p>
+    {{with .PostDraft}}
+    {{if .Busy}}<p role="status">{{if eq .State "queued"}}Waiting to draft.{{else}}Drafting now.{{end}}</p>
+    {{else if eq .State "failed"}}
+    <p class="error">Drafting failed on {{date .Updated}}: {{.Error}}</p>
+    <form method="post" action="/curate/post-drafts/{{.ID}}/reject"><button type="submit">Dismiss</button></form>
+    {{else}}
+    <p class="research-meta">Drafted on {{date .Updated}} by {{.Model}} ({{.PromptVersion}}){{with .Instruction}}, asked to: “{{.}}”{{end}}{{if .ResearchID}}, from the <a href="/curate/research/{{.ResearchID}}">précis</a>{{end}}.</p>
+    {{if $.PostOutdated}}<p class="error">The post changed since this draft was made. Draft it again, or reject the draft.</p>{{end}}
+    <div class="post-diff" aria-label="Changes to the post">
+        {{- range $.PostDiff -}}
+        {{- if .IsDeleted}}<del>{{.Text}}</del>{{else if .IsInserted}}<ins>{{.Text}}</ins>{{else}}{{.Text}}{{end -}}
+        {{- end -}}
+    </div>
+    <details>
+        <summary>Preview</summary>
+        <div class="post-preview">{{markdown .Post}}</div>
+    </details>
+    <div class="actions">
+        <form method="post" action="/curate/post-drafts/{{.ID}}/approve"><button class="primary" type="submit"{{if $.PostOutdated}} disabled{{end}}>Approve the draft</button></form>
+        <form method="post" action="/curate/post-drafts/{{.ID}}/reject"><button type="submit">Reject</button></form>
+    </div>
+    {{end}}
+    {{end}}
+    <form class="stack" method="post" action="/curate/entries/{{.Entry.ID}}/post-drafts">
+        <label>Instruction <input type="text" name="instruction" aria-describedby="post-instruction-hint"></label>
+        <p class="hint" id="post-instruction-hint">Optional, such as "shorter" or "add a paragraph on the materials". Without one, the post is extended.</p>
+        <div class="actions"><button{{if not .PostDraft}} class="primary"{{end}} type="submit">Draft the post</button></div>
+    </form>
+</section>
+{{end}}
+
 {{if and .Finding (not .Entry.IsDiscarded)}}
 <section id="sources" class="card stack" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Find sources</h2>

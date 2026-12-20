@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/textdiff"
 )
 
 // researchEntry queues research on an entry and, when the portal can,
@@ -51,9 +53,57 @@ func (s *server) researchEntry(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/curate/entries/"+r.PathValue("id")+"#research", http.StatusSeeOther)
 }
 
-// researchSelection researches the entries a curator chose. It first shows
-// what that can cost, and starts once the curator confirms.
+// researchSelection researches the entries a curator chose, after showing
+// what that can cost.
 func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
+	s.selection(w, r, selection{
+		Action: "/curate/research", Verb: "Research", Start: "Start research", Back: "/curate/health#unverified-heading",
+		Each: s.ResearchCost,
+		Queue: func(r *http.Request, entry store.Entry, _ string) error {
+			if _, err := s.Store.QueueResearch(r.Context(), entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+				return err
+			}
+			if s.Finding {
+				if _, err := s.Store.QueueSearchRun(r.Context(), store.SearchFind, entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+}
+
+// draftPosts drafts the posts of the entries a curator chose, after
+// showing what that can cost.
+func (s *server) draftPosts(w http.ResponseWriter, r *http.Request) {
+	s.selection(w, r, selection{
+		Action: "/curate/post-drafts", Verb: "Draft posts for", Start: "Draft posts", Back: "/curate/entries",
+		Each: s.PostCost, Instruction: true,
+		Queue: func(r *http.Request, entry store.Entry, instruction string) error {
+			if _, err := s.Store.QueuePostDraft(r.Context(), entry.ID, instruction); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+				return err
+			}
+			return nil
+		},
+	})
+}
+
+// selection is paid work on entries a curator chose.
+type selection struct {
+	Action string // where the choice is posted
+	Verb   string // what is done, before "3 entries"
+	Start  string // the button that starts it
+	Back   string // where the curator goes after
+	// Each is the most the work on one entry can cost.
+	Each int64
+	// Instruction says the work takes a curator's instruction.
+	Instruction bool
+	Queue       func(r *http.Request, entry store.Entry, instruction string) error
+}
+
+// selection shows what work on the chosen entries can cost, and starts it
+// once the curator confirms.
+func (s *server) selection(w http.ResponseWriter, r *http.Request, work selection) {
 	if !s.Researching {
 		s.notFound(w, r)
 		return
@@ -62,7 +112,12 @@ func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The form could not be read.", http.StatusBadRequest)
 		return
 	}
-	var page curatorPage
+	instruction, err := text(r, "instruction", maxInstruction, "The instruction")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	page := curatorPage{Selection: &work, Instruction: instruction}
 	for _, raw := range r.PostForm["entry"] {
 		id, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
@@ -81,7 +136,7 @@ func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(page.Selected) == 0 {
-		http.Redirect(w, r, "/curate/health#unverified-heading", http.StatusSeeOther)
+		http.Redirect(w, r, work.Back, http.StatusSeeOther)
 		return
 	}
 	if r.PostFormValue("confirm") != "yes" {
@@ -90,30 +145,97 @@ func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, err)
 			return
 		}
-		cost := s.ResearchCost * int64(len(page.Selected))
-		page.Researching = true
+		cost := work.Each * int64(len(page.Selected))
 		page.SelectionCost = draft.FormatMoney(cost, s.Currency)
-		page.ResearchCost = draft.FormatMoney(s.ResearchCost, s.Currency)
+		page.EachCost = draft.FormatMoney(work.Each, s.Currency)
 		page.CurationSpent = draft.FormatMoney(spent, s.Currency)
 		page.CurationBudget = draft.FormatMoney(s.CurationBudget, s.Currency)
 		page.OverBudget = spent+cost > s.CurationBudget
-		s.renderCurator(w, r, http.StatusOK, "research-selection", page)
+		s.renderCurator(w, r, http.StatusOK, "selection", page)
 		return
 	}
 	for _, entry := range page.Selected {
-		if _, err := s.Store.QueueResearch(r.Context(), entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+		if err := work.Queue(r, entry, instruction); err != nil {
 			s.internalError(w, err)
 			return
 		}
-		if s.Finding {
-			if _, err := s.Store.QueueSearchRun(r.Context(), store.SearchFind, entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
-				s.internalError(w, err)
-				return
-			}
-		}
 	}
 	s.wakeWorker()
-	http.Redirect(w, r, "/curate/health#unverified-heading", http.StatusSeeOther)
+	http.Redirect(w, r, work.Back, http.StatusSeeOther)
+}
+
+// maxInstruction bounds what a curator asks of a post draft.
+const maxInstruction = 500
+
+// draftPost has the model draft an entry's post.
+func (s *server) draftPost(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok || !s.Researching {
+		s.notFound(w, r)
+		return
+	}
+	instruction, err := text(r, "instruction", maxInstruction, "The instruction")
+	if err == nil {
+		_, err = s.Store.QueuePostDraft(r.Context(), id, instruction)
+	}
+	var mistake formError
+	switch {
+	case errors.As(err, &mistake):
+		s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: string(mistake)})
+		return
+	case errors.Is(err, store.ErrNotFound):
+		s.notFound(w, r)
+		return
+	case errors.Is(err, store.ErrAlreadyKnown):
+		s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: "The post is being drafted already."})
+		return
+	case err != nil:
+		s.internalError(w, err)
+		return
+	}
+	s.wakeWorker()
+	http.Redirect(w, r, "/curate/entries/"+r.PathValue("id")+"#post-draft", http.StatusSeeOther)
+}
+
+// approvePostDraft makes a draft its entry's post.
+func (s *server) approvePostDraft(w http.ResponseWriter, r *http.Request) {
+	s.reviewPostDraft(w, r, s.Store.ApprovePostDraft)
+}
+
+// rejectPostDraft sets a draft aside.
+func (s *server) rejectPostDraft(w http.ResponseWriter, r *http.Request) {
+	s.reviewPostDraft(w, r, s.Store.RejectPostDraft)
+}
+
+func (s *server) reviewPostDraft(w http.ResponseWriter, r *http.Request, review func(context.Context, int64) error) {
+	id, ok := pathID(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	d, err := s.Store.PostDraftByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	err = review(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrPostChanged):
+		s.renderEditEntry(w, r, d.EntryID, http.StatusConflict, curatorPage{
+			Error: "The post changed since this draft was made. Draft it again, or reject the draft."})
+		return
+	case errors.Is(err, store.ErrNotPending):
+		s.renderEditEntry(w, r, d.EntryID, http.StatusBadRequest, curatorPage{Error: "The draft was reviewed already."})
+		return
+	case err != nil:
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(d.EntryID, 10)+"#post-draft", http.StatusSeeOther)
 }
 
 // applyCorrections applies the corrections a curator chose from research
@@ -220,6 +342,18 @@ func (s *server) fillResearch(r *http.Request, page *curatorPage) error {
 	page.CurationSpent = draft.FormatMoney(spent, s.Currency)
 	page.CurationBudget = draft.FormatMoney(s.CurationBudget, s.Currency)
 	page.ResearchCost = draft.FormatMoney(s.ResearchCost, s.Currency)
+	page.PostCost = draft.FormatMoney(s.PostCost, s.Currency)
+	d, ok, err := s.Store.OpenPostDraft(r.Context(), page.Entry.ID)
+	if err != nil {
+		return err
+	}
+	if ok {
+		page.PostDraft = &d
+		if d.State == "ready" {
+			page.PostDiff = textdiff.Diff(d.BasePost, d.Post)
+			page.PostOutdated = d.BasePost != page.Entry.Post
+		}
+	}
 	return nil
 }
 

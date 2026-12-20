@@ -92,34 +92,9 @@ func (r *Researcher) Research(ctx context.Context, run store.Research) (store.Re
 	if entry.IsDiscarded() {
 		return store.ResearchResult{}, errors.New("the entry was discarded")
 	}
-	links, err := r.store.LinkPages(ctx, entry.ID)
+	reads, err := r.read(ctx, entry.ID)
 	if err != nil {
 		return store.ResearchResult{}, err
-	}
-	if len(links) > MaxPages {
-		links = links[:MaxPages]
-	}
-	var reads []store.ResearchRead
-	for _, link := range links {
-		page, err := r.fetcher.Fetch(ctx, link.URL)
-		if ctx.Err() != nil {
-			return store.ResearchResult{}, ctx.Err()
-		}
-		switch {
-		case err == nil:
-			reads = append(reads, store.ResearchRead{
-				Snapshot: store.Snapshot{
-					URL: page.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
-					Title: page.Title, Text: page.Text, SHA256: page.SHA256,
-				},
-				Changed: link.Drafted != nil && link.Drafted.SHA256 != page.SHA256,
-			})
-		case link.Drafted != nil:
-			reads = append(reads, store.ResearchRead{Snapshot: *link.Drafted, SnapshotID: link.DraftedID})
-		}
-	}
-	if len(reads) == 0 {
-		return store.ResearchResult{}, ErrNothingToRead
 	}
 
 	content, err := r.drafter.Ask(ctx, fmt.Sprintf(systemPrompt, r.scope), r.prompt(entry, reads),
@@ -136,6 +111,43 @@ func (r *Researcher) Research(ctx context.Context, run store.Research) (store.Re
 	result.PromptVersion = PromptVersion
 	result.Reads = reads
 	return result, nil
+}
+
+// read reads an entry's links again, at most MaxPages, falling back on
+// the page a link was drafted from when it cannot be read now.
+func (r *Researcher) read(ctx context.Context, entryID int64) ([]store.ResearchRead, error) {
+	links, err := r.store.LinkPages(ctx, entryID)
+	if err != nil {
+		return nil, err
+	}
+	if len(links) > MaxPages {
+		links = links[:MaxPages]
+	}
+	var reads []store.ResearchRead
+	for _, link := range links {
+		page, err := r.fetcher.Fetch(ctx, link.URL)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		switch {
+		case err == nil:
+			reads = append(reads, store.ResearchRead{
+				Snapshot: store.Snapshot{
+					URL: link.URL, FinalURL: page.FinalURL, Fetched: page.Fetched, ContentType: page.ContentType,
+					Title: page.Title, Text: page.Text, SHA256: page.SHA256,
+				},
+				Changed: link.Drafted != nil && link.Drafted.SHA256 != page.SHA256,
+			})
+		case link.Drafted != nil:
+			drafted := *link.Drafted
+			drafted.URL = link.URL
+			reads = append(reads, store.ResearchRead{Snapshot: drafted, SnapshotID: link.DraftedID})
+		}
+	}
+	if len(reads) == 0 {
+		return nil, ErrNothingToRead
+	}
+	return reads, nil
 }
 
 func (r *Researcher) prompt(entry store.Entry, reads []store.ResearchRead) string {

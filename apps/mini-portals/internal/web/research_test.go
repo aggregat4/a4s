@@ -155,3 +155,97 @@ func TestResearchOnASelectionShowsItsCostFirst(t *testing.T) {
 	researchOnce(t, p, worker)
 	assert.Contains(t, p.get("/curate/health").body, "researched 19 December 2026")
 }
+
+func draftPostOnce(t *testing.T, worker interface {
+	DraftPostNext(context.Context) (bool, error)
+}) {
+	t.Helper()
+	worked, err := worker.DraftPostNext(context.Background())
+	require.NoError(t, err)
+	require.True(t, worked)
+}
+
+func TestTheModelDraftsAPostThatACuratorReviewsAsADiff(t *testing.T) {
+	site := foundSite(t)
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005}`, &clock{now: testNow})
+	church := p.createEntry("Church of the Light", 1989)
+	entryPage := "/curate/entries/" + itoa(church)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage, url.Values{"title": {"Church of the Light"}, "year": {"1989"}, "post": {"A chapel."}}).status)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage+"/links", url.Values{"url": {site + "/church"}, "title": {"Chapel"}}).status)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage+"/research", nil).status)
+	researchOnce(t, p, worker)
+
+	page := p.get(entryPage).body
+	assert.Contains(t, page, "Each draft costs at most USD 0.0")
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage+"/post-drafts", nil).status)
+	assert.Contains(t, p.get(entryPage).body, "Waiting to draft.")
+	again := p.post(entryPage+"/post-drafts", nil)
+	assert.Equal(t, http.StatusBadRequest, again.status)
+	assert.Contains(t, again.body, "The post is being drafted already.")
+	draftPostOnce(t, worker)
+
+	// The draft is shown against the post, with links only to its pages.
+	page = p.get(entryPage).body
+	all, err := p.store.EntryResearch(context.Background(), church)
+	require.NoError(t, err)
+	assert.Contains(t, page, `from the <a href="/curate/research/`+itoa(all[0].ID)+`">précis</a>`)
+	assert.Contains(t, page, `<del>A</del><ins>The</ins> <del>chapel.</del><ins>chapel in Ibaraki was [completed in 1989](`+site+`/church).`)
+	assert.Contains(t, page, `<a href="`+site+`/church" rel="nofollow">completed in 1989</a>`)
+	assert.NotContains(t, page, "made-up.example", "a made-up source is no source")
+	entry, err := p.store.Entry(context.Background(), church)
+	require.NoError(t, err)
+	assert.Equal(t, "A chapel.", entry.Post, "nothing changes until it is approved")
+
+	d, ok, err := p.store.OpenPostDraft(context.Background(), church)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/post-drafts/"+itoa(d.ID)+"/approve", nil).status)
+	assert.Contains(t, p.follow("/works/"+itoa(church)).body, `<a href="`+site+`/church" rel="nofollow">completed in 1989</a>`)
+	assert.NotContains(t, p.get(entryPage).body, "Approve the draft")
+
+	// A draft made before the post changed cannot replace it.
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage+"/post-drafts", url.Values{"instruction": {"shorter"}}).status)
+	draftPostOnce(t, worker)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage, url.Values{"title": {"Church of the Light"}, "year": {"1989"}, "post": {"Edited by hand."}}).status)
+	page = p.get(entryPage).body
+	assert.Contains(t, page, "asked to: “shorter”")
+	assert.Contains(t, page, "The post changed since this draft was made.")
+	d, ok, err = p.store.OpenPostDraft(context.Background(), church)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusConflict, p.post("/curate/post-drafts/"+itoa(d.ID)+"/approve", nil).status)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/post-drafts/"+itoa(d.ID)+"/reject", nil).status)
+	entry, err = p.store.Entry(context.Background(), church)
+	require.NoError(t, err)
+	assert.Equal(t, "Edited by hand.", entry.Post)
+	assert.NotContains(t, p.get(entryPage).body, "asked to:")
+}
+
+func TestPostsAreDraftedForASelectionAfterSeeingTheCost(t *testing.T) {
+	site := foundSite(t)
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005}`, &clock{now: testNow})
+	church := p.createEntry("Church of the Light", 1989)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/entries/"+itoa(church)+"/links", url.Values{"url": {site + "/church"}, "title": {"Chapel"}}).status)
+	assert.Contains(t, p.get("/curate/entries").body, `<input type="checkbox" name="entry" value="`+itoa(church)+`"`)
+
+	plan := p.post("/curate/post-drafts", url.Values{"entry": {itoa(church)}})
+	require.Equal(t, http.StatusOK, plan.status)
+	assert.Contains(t, plan.body, "Draft posts for 1 entry")
+	assert.Contains(t, plan.body, `name="instruction"`)
+	_, ok, err := p.store.OpenPostDraft(context.Background(), church)
+	require.NoError(t, err)
+	assert.False(t, ok, "nothing is drafted before the curator confirms")
+
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/post-drafts", url.Values{
+		"entry": {itoa(church)}, "instruction": {"shorter"}, "confirm": {"yes"}}).status)
+	// Without research, the post is drafted from the links, read again.
+	draftPostOnce(t, worker)
+	d, ok, err := p.store.OpenPostDraft(context.Background(), church)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "ready", d.State)
+	assert.Equal(t, "A chapel [of 1989]("+site+"/church).", d.Post)
+	assert.Zero(t, d.ResearchID)
+}

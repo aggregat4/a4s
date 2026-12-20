@@ -77,6 +77,7 @@ type Config struct {
 	// and drafting posts may spend.
 	Researching    bool
 	ResearchCost   int64
+	PostCost       int64
 	CurationBudget int64
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
@@ -213,6 +214,10 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/entries/{id}/research", s.curator(s.researchEntry))
 	mux.HandleFunc("GET /curate/research/{id}", s.curator(s.showResearch))
 	mux.HandleFunc("POST /curate/research", s.curator(s.researchSelection))
+	mux.HandleFunc("POST /curate/entries/{id}/post-drafts", s.curator(s.draftPost))
+	mux.HandleFunc("POST /curate/post-drafts", s.curator(s.draftPosts))
+	mux.HandleFunc("POST /curate/post-drafts/{id}/approve", s.curator(s.approvePostDraft))
+	mux.HandleFunc("POST /curate/post-drafts/{id}/reject", s.curator(s.rejectPostDraft))
 	mux.HandleFunc("POST /curate/research/{id}/apply", s.curator(s.applyCorrections))
 	mux.HandleFunc("POST /curate/entries/{id}/unverify", s.curator(s.unverifyEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/distinct", s.curator(s.markDistinct))

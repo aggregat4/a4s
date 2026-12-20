@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/textdiff"
 )
 
 // Longest values a form may set, in characters.
@@ -72,12 +73,26 @@ type curatorPage struct {
 	Research       []store.Research
 	LatestResearch map[int64]*store.Research
 	Researching    bool
-	// Selected are the entries a curator chose to research, which
-	// SelectionCost bounds; OverBudget says it is more than curation has
-	// left this month.
-	Selected       []store.Entry
-	SelectionCost  string
-	OverBudget     bool
+
+	// PostDraft is the entry's draft of its post not yet reviewed, if any,
+	// and PostDiff how it differs from the post it was drafted against;
+	// PostOutdated says the post changed since. PostCost is the most one
+	// draft can cost.
+	PostDraft    *store.PostDraft
+	PostDiff     []textdiff.Part
+	PostOutdated bool
+	PostCost     string
+
+	// Selection is paid work on Selected, the entries a curator chose,
+	// which SelectionCost bounds, EachCost an entry; OverBudget says it is
+	// more than curation has left this month.
+	Selection     *selection
+	Selected      []store.Entry
+	Instruction   string
+	SelectionCost string
+	EachCost      string
+	OverBudget    bool
+
 	ResearchCost   string
 	CurationSpent  string
 	CurationBudget string
@@ -358,6 +373,7 @@ func (s *server) renderEntries(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	page.Types = types(page.Entries)
+	page.Researching = s.Researching
 	s.renderCurator(w, r, status, "entries", page)
 }
 
