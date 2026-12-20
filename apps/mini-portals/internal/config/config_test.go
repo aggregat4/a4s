@@ -28,6 +28,9 @@ func TestDefaults(t *testing.T) {
 	assert.Equal(t, "USD", p.Budget.Currency)
 	assert.Equal(t, 800, p.Model.MaxOutputTokens)
 	assert.Equal(t, 3, p.Model.Attempts)
+	assert.Equal(t, 40000, p.Model.ResearchChars)
+	assert.Equal(t, 2500, p.Model.ResearchOutputTokens)
+	assert.Equal(t, 1.0, p.Budget.Curation, "half the monthly budget")
 	assert.Equal(t, 15, p.Fetch.TimeoutSeconds)
 	assert.Empty(t, p.Fetch.UserAgent, "the server sets it from the portal's address")
 	assert.Equal(t, 6, p.Images.PerSource)
@@ -78,8 +81,11 @@ func TestMistakesAreRefused(t *testing.T) {
 		"unknown freshness":          `{"title": "Ando", "monitoring": {"freshness": "pq", "feeds": [{"url": "https://example.org/f"}]}}`,
 		"finding unsearched":         `{"title": "Ando", "finding": {}}`,
 		"monitoring over the budget": `{"title": "Ando", "budget": {"monthly": 1, "monitoring": 2}}`,
-		"links checked never":        `{"title": "Ando", "links": {"every_days": -1}}`,
-		"too many retries":           `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1, "attempts": 9}}`,
+		"curation over the budget":   `{"title": "Ando", "budget": {"monthly": 1, "curation": 2}}`,
+		"negative research limit": `{"title": "Ando", "budget": {"monthly": 1},
+			"model": {"base_url": "https://m.example", "name": "m", "input_price": 1, "output_price": 1, "research_chars": -1}}`,
+		"links checked never": `{"title": "Ando", "links": {"every_days": -1}}`,
+		"too many retries":    `{"title": "Ando", "budget": {"monthly": 1}, "model": {"base_url": "https://x", "name": "m", "input_price": 1, "output_price": 1, "attempts": 9}}`,
 	} {
 		_, err := Parse([]byte(file))
 		assert.Error(t, err, name)

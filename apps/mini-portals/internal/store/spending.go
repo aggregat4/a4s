@@ -20,10 +20,16 @@ const (
 	PurposeDraft      = "draft"
 	PurposeSearch     = "search"
 	PurposeFoundDraft = "found-draft"
+	PurposeResearch   = "research"
+	PurposePost       = "post"
 )
 
 // MonitoringPurposes are the purposes the monitoring limit covers.
 var MonitoringPurposes = []string{PurposeSearch, PurposeFoundDraft}
+
+// CurationPurposes are the purposes the curation limit covers: work a
+// curator asks for on an entry.
+var CurationPurposes = []string{PurposeResearch, PurposePost}
 
 // Limit bounds what this month's calls of some purposes may cost; no
 // purposes means all of them.

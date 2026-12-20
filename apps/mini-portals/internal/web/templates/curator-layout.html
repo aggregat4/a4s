@@ -81,6 +81,18 @@
 </select>
 {{end}}
 
+{{/* A précis, given a done store.Research. */}}
+{{define "precis"}}
+<p class="research-meta">Researched on {{date .Updated}} by {{.Model}} ({{.PromptVersion}}). The work was {{workStatus .Status}}.</p>
+<div class="precis">{{precis .}}</div>
+<h3>Pages read</h3>
+<ol class="research-sources">
+    {{range .Sources}}
+    <li id="source-{{$.ID}}-{{.Position}}"><a href="{{.URL}}">{{linkTitle .Title .URL}}</a> <span class="muted">read on {{date .Fetched}}{{if .Changed}}; changed since its link was drafted{{end}}</span></li>
+    {{end}}
+</ol>
+{{end}}
+
 {{define "link-check"}}
 {{- if eq .State ""}}Not checked yet.
 {{- else if .Dead}}Gone since {{date .DeadSince}}: {{.Note}} {{if .ArchiveURL}}<a href="{{.ArchiveURL}}">Archived copy</a>{{else}}No archived copy was found.{{end}}

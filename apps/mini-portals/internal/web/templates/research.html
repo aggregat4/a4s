@@ -1,0 +1,23 @@
+{{define "title"}}Research on {{.Entry.Title}}{{end}}
+{{define "main"}}
+<p><a href="/curate/entries/{{.Entry.ID}}#research">{{.Entry.Title}}</a></p>
+<h1>Research on {{.Entry.Title}}</h1>
+{{range .Research}}
+<article class="card stack">
+    {{if .Done}}
+    {{template "precis" .}}
+    {{with .Corrections}}
+    <h3>Suggested corrections</h3>
+    <ul>
+        {{range .}}<li>{{.Field}}: {{.Value}}. {{.Reason}}</li>{{end}}
+    </ul>
+    {{end}}
+    {{if not .Applied.IsZero}}<p>Corrections applied on {{date .Applied}}.</p>{{end}}
+    {{else if .Busy}}
+    <p role="status">Waiting to research.</p>
+    {{else}}
+    <p class="error">Research failed on {{date .Updated}}: {{.Error}}</p>
+    {{end}}
+</article>
+{{end}}
+{{end}}

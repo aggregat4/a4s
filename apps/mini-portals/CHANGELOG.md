@@ -117,6 +117,12 @@ Release notes for a tag are taken from the matching version section, so the
   unverified until a curator confirms it on its page; one a curator adds by
   hand is verified. The Health page counts verified entries and lists the
   unverified ones, oldest first.
+- Researching an entry: the model reads the entry's links again and writes
+  a précis of what they agree on, where they disagree with the entry and
+  what it lacks, each claim citing its page, and suggests corrections to the
+  title, year or type, which a curator applies or not. Every précis is kept
+  with the pages it was read from. Research also finds sources, and is paid
+  for within a new curation limit of the monthly budget.
 
 ### Security
 

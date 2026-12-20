@@ -55,6 +55,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/research"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
@@ -140,6 +141,10 @@ func run() error {
 		cfg.Drafting = true
 		cfg.MonthlyBudget = int64(math.Round(portal.Budget.Monthly * 1e6))
 		log.Printf("drafting with %s, at most %s a month", portal.Model.Name, draft.FormatMoney(cfg.MonthlyBudget, cfg.Currency))
+		worker.Researcher = research.New(db, worker.Fetcher, worker.Drafter, portal.Scope)
+		cfg.Researching = true
+		cfg.ResearchCost = worker.Researcher.MaxCost()
+		cfg.CurationBudget = int64(math.Round(portal.Budget.Curation * 1e6))
 	}
 	var searcher search.Searcher
 	if portal.Search != nil {

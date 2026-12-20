@@ -19,6 +19,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/research"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
@@ -35,6 +36,8 @@ type Worker struct {
 	Images *imageimport.Importer
 	// Monitor works search runs; nil leaves them queued.
 	Monitor *monitor.Monitor
+	// Researcher researches entries; nil leaves research queued.
+	Researcher *research.Researcher
 	// MonitorEvery is how often monitoring runs; zero never schedules it.
 	MonitorEvery time.Duration
 	// Links checks published links, at most LinksPerRun each time the
@@ -80,6 +83,16 @@ func (w *Worker) Run(ctx context.Context) error {
 			worked, err := w.SearchNext(ctx)
 			if err != nil {
 				log.Printf("searches: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
+		}
+		for {
+			worked, err := w.ResearchNext(ctx)
+			if err != nil {
+				log.Printf("research: %v", err)
 				break
 			}
 			if !worked {
@@ -171,6 +184,31 @@ func (w *Worker) SearchNext(ctx context.Context) (bool, error) {
 		return true, w.Store.FailSearchRun(ctx, run.ID, failure(err))
 	}
 	return true, w.Store.FinishSearchRun(ctx, run.ID, result.Searches, result.Found, result.Queued, result.Note())
+}
+
+// ResearchNext works the oldest queued research: it reads the entry's
+// links and keeps the précis a model writes of them. It returns false
+// when none was queued.
+func (w *Worker) ResearchNext(ctx context.Context) (bool, error) {
+	if w.Researcher == nil {
+		return false, nil
+	}
+	run, ok, err := w.Store.ClaimResearch(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	result, err := w.Researcher.Research(ctx, run)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		reason := failure(err)
+		if errors.Is(err, store.ErrOverBudget) {
+			reason = "Researching would go over this month's budget for curation."
+		}
+		return true, w.Store.FailResearch(ctx, run.ID, reason)
+	}
+	return true, w.Store.FinishResearch(ctx, run.ID, result)
 }
 
 // SeedNext works the oldest queued seed run: it asks Wikidata for the

@@ -243,6 +243,10 @@ func (s *Store) RequeueInterrupted(ctx context.Context) error {
 		`UPDATE image_imports SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
 		return err
 	}
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE research SET state = 'queued', updated = ? WHERE state = 'working'`, now); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `UPDATE search_runs SET state = 'queued', updated = ? WHERE state = 'working'`, now)
 	return err
 }

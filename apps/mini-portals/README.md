@@ -173,6 +173,29 @@ pending work. The merged entry is kept as discarded, so nothing proposes it
 again, and its address redirects. "Not the same" keeps a pair apart for
 good.
 
+## Researching an entry
+
+With a model, an entry's page has a Research section. Research reads the
+entry's links again, at most eight, falling back on the page a link was
+drafted from when it cannot be read now, and has the model write a précis:
+what the pages agree on and how they tie the work to the portal's topic,
+where they disagree with the entry, and what it lacks, each claim citing
+the page it comes from. A précis says when no page connects the work to
+the topic, since the entry may then be wrong. With finding sources set up,
+research also searches for more pages, as "Find sources" does.
+
+From the précis the curator confirms the entry, applies the corrections to
+its title, year or type the pages support, each shown against what the
+entry has, or discards it. Nothing changes until a correction is applied.
+Every précis is kept with the pages it was read from, which say when they
+changed since their link was drafted; earlier ones are listed under the
+latest.
+
+Research is paid for within `budget.curation`, half the monthly budget
+unless set; the section shows the most one research can cost and what
+curation has spent this month. The model's `research_chars` (40,000) bound
+the page text sent, and `research_output_tokens` (2,500) the answer.
+
 ## Pages
 
 - `/`: the entries, grouped by year

@@ -342,4 +342,34 @@ var schema = []migrations.Migration{
 		-- When a curator confirmed an entry is right; NULL while it is not.
 		ALTER TABLE entries ADD COLUMN verified INTEGER;
 	`},
+	{SequenceId: 14, Sql: `
+		-- Research on an entry: a model's précis of what its pages say,
+		-- kept with the pages it was written from. corrections is JSON:
+		-- the changes to the entry's fields the pages suggest.
+		CREATE TABLE research (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			error TEXT NOT NULL DEFAULT '',
+			precis TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT '',
+			corrections TEXT NOT NULL DEFAULT '[]',
+			model TEXT NOT NULL DEFAULT '',
+			prompt_version TEXT NOT NULL DEFAULT '',
+			applied INTEGER,
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		CREATE INDEX research_entry_idx ON research(entry_id, id);
+
+		-- The pages a précis was written from, numbered as it cites them.
+		-- changed says the page differs from when its link was drafted.
+		CREATE TABLE research_sources (
+			research_id INTEGER NOT NULL REFERENCES research(id) ON DELETE CASCADE,
+			position INTEGER NOT NULL,
+			snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+			changed INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (research_id, position)
+		);
+	`},
 }

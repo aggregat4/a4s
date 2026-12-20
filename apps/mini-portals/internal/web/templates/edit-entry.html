@@ -72,6 +72,53 @@
     </form>
 </section>
 
+{{if and .Researching (not .Entry.IsDiscarded)}}
+<section id="research" class="card stack" aria-labelledby="research-heading">
+    <h2 id="research-heading">Research</h2>
+    <p class="submit-help">Reads this entry's links again and has the model write a précis: what the pages agree on, where they disagree with the entry, and what it lacks, each claim citing its page.{{if .Finding}} It also finds sources.{{end}} Each research costs at most {{.ResearchCost}}, from the curation budget: {{.CurationSpent}} of {{.CurationBudget}} spent this month.</p>
+    {{range $i, $r := .Research}}{{if eq $i 0}}
+    {{if $r.Busy}}<p role="status">{{if eq $r.State "queued"}}Waiting to research.{{else}}Researching now.{{end}}</p>
+    {{else if eq $r.State "failed"}}<p class="error">Research failed on {{date $r.Updated}}: {{$r.Error}}</p>
+    {{else}}
+    {{template "precis" $r}}
+    {{if $r.Corrections}}
+    <form class="stack corrections" method="post" action="/curate/research/{{$r.ID}}/apply">
+        <table>
+            <caption>Suggested corrections{{if not $r.Applied.IsZero}}, applied on {{date $r.Applied}}{{end}}</caption>
+            <thead><tr><th scope="col">Apply</th><th scope="col">Field</th><th scope="col">Entry</th><th scope="col">Pages</th><th scope="col">Why</th></tr></thead>
+            <tbody>
+                {{range $r.Corrections}}
+                <tr>
+                    <td><input type="checkbox" name="field" value="{{.Field}}" aria-label="Apply the {{.Field}}" checked></td>
+                    <th scope="row">{{.Field}}</th>
+                    <td><del>{{currentValue $.Entry .Field}}</del></td>
+                    <td><ins>{{.Value}}</ins></td>
+                    <td>{{.Reason}}{{range .Sources}} <a href="#source-{{$r.ID}}-{{.}}">[{{.}}]</a>{{end}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        <div class="actions"><button type="submit">Apply the chosen corrections</button></div>
+    </form>
+    {{end}}
+    {{end}}
+    {{end}}{{end}}
+    {{if gt (len .Research) 1}}
+    <details>
+        <summary>Earlier research</summary>
+        <ul class="import-list">
+            {{range $i, $r := .Research}}{{if gt $i 0}}
+            <li>{{if $r.Done}}<a href="/curate/research/{{$r.ID}}">{{date $r.Updated}}</a>{{if not $r.Applied.IsZero}}, corrections applied{{end}}{{else if $r.Busy}}Waiting.{{else}}{{date $r.Updated}}: failed. {{$r.Error}}{{end}}</li>
+            {{end}}{{end}}
+        </ul>
+    </details>
+    {{end}}
+    <form method="post" action="/curate/entries/{{.Entry.ID}}/research">
+        <button class="primary" type="submit">Research</button>
+    </form>
+</section>
+{{end}}
+
 {{if and .Finding (not .Entry.IsDiscarded)}}
 <section id="sources" class="card stack" aria-labelledby="sources-heading">
     <h2 id="sources-heading">Find sources</h2>

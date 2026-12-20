@@ -72,6 +72,12 @@ type Config struct {
 	Monitoring       *config.Monitoring
 	Finding          bool
 	MonitoringBudget int64
+	// Researching tells whether curators can research entries, each at
+	// most ResearchCost; CurationBudget (in millionths) is what research
+	// and drafting posts may spend.
+	Researching    bool
+	ResearchCost   int64
+	CurationBudget int64
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
 	Currency      string
@@ -204,6 +210,9 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/entries/{id}/restore", s.curator(s.restoreEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/merge", s.curator(s.mergeEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/verify", s.curator(s.verifyEntry))
+	mux.HandleFunc("POST /curate/entries/{id}/research", s.curator(s.researchEntry))
+	mux.HandleFunc("GET /curate/research/{id}", s.curator(s.showResearch))
+	mux.HandleFunc("POST /curate/research/{id}/apply", s.curator(s.applyCorrections))
 	mux.HandleFunc("POST /curate/entries/{id}/unverify", s.curator(s.unverifyEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/distinct", s.curator(s.markDistinct))
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))

@@ -19,6 +19,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/research"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/submit"
@@ -113,6 +114,17 @@ func judgingModelAPI(t *testing.T) string {
 			"reason": "The page names the chapel in Ibaraki.",
 		}
 		page := request.Messages[len(request.Messages)-1].Content
+		if strings.Contains(request.Messages[0].Content, "Write a précis") {
+			answer = map[string]any{
+				"precis": "**Agreed:** The chapel in Ibaraki was completed in 1989 [1][2].\n\n**Disagreements:** The entry gives 1988 [1].\n\n**Missing:** Its other name, Ibaraki Kasugaoka Church [2].",
+				"status": "built",
+				"corrections": []any{
+					map[string]any{"field": "year", "value": 1989, "reason": "Both pages give 1989.", "sources": []int{1, 2}},
+					map[string]any{"field": "architect", "value": "Ando", "reason": "Not a field.", "sources": []int{1}},
+					map[string]any{"field": "type", "value": "", "reason": "Empty.", "sources": []int{9}},
+				},
+			}
+		}
 		if strings.Contains(page, "/newwork") {
 			answer = map[string]any{"entry_id": nil, "confidence": "medium", "title": "Water Temple",
 				"annotation": "The temple under a lotus pond.", "excerpt": "", "reason": "No entry fits.",
@@ -176,12 +188,14 @@ func searching(t *testing.T, settings string, now *clock) (*testPortal, *submit.
 		Drafter: drafter,
 	}
 	worker.Monitor = monitor.New(db, worker.Fetcher, brave, portal)
+	worker.Researcher = research.New(db, worker.Fetcher, drafter, portal.Scope)
 	if portal.Monitoring != nil {
 		worker.MonitorEvery = time.Duration(portal.Monitoring.EveryHours) * time.Hour
 	}
 	p := newPortal(t, db, Config{DevUser: "curator", Drafting: true, Currency: "USD",
 		MonthlyBudget: 1_000_000, Monitoring: portal.Monitoring, Finding: portal.Finding != nil,
-		MonitoringBudget: int64(portal.Budget.Monitoring * 1e6)})
+		MonitoringBudget: int64(portal.Budget.Monitoring * 1e6),
+		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
 	return p, worker
 }
 

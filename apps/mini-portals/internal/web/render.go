@@ -29,20 +29,23 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring", "health"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring", "health", "research"}
 )
 
 func parsePages() (*pages, error) {
 	funcs := template.FuncMap{
-		"markdown":  renderMarkdown,
-		"host":      host,
-		"date":      formatDate,
-		"isoDate":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"entryPath": entryPath,
-		"linkTitle": linkTitle,
-		"join":      func(lines []string) string { return strings.Join(lines, "\n") },
-		"lang":      scriptLanguage,
-		"readable":  readableURL,
+		"markdown":     renderMarkdown,
+		"precis":       renderPrecis,
+		"workStatus":   workStatus,
+		"currentValue": currentValue,
+		"host":         host,
+		"date":         formatDate,
+		"isoDate":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"entryPath":    entryPath,
+		"linkTitle":    linkTitle,
+		"join":         func(lines []string) string { return strings.Join(lines, "\n") },
+		"lang":         scriptLanguage,
+		"readable":     readableURL,
 		"entryChoice": func(page curatorPage, selected int64) entryChoice {
 			return entryChoice{Page: page, Selected: selected}
 		},

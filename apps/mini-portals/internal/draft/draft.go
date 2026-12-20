@@ -38,8 +38,10 @@ type Drafter struct {
 	apiKey string
 	scope  string
 	limit  int64 // the monthly budget, in millionths
-	// monitoring bounds the drafts of what the portal found itself.
+	// monitoring bounds the drafts of what the portal found itself, and
+	// curation research and posts.
 	monitoring int64
+	curation   int64
 	budget     Budget
 	client     *http.Client
 	sleep      func(context.Context, time.Duration) error
@@ -59,6 +61,7 @@ func New(portal config.Portal, apiKey string, budget Budget) (*Drafter, error) {
 		scope:      portal.Scope,
 		limit:      int64(math.Round(portal.Budget.Monthly * 1e6)),
 		monitoring: int64(math.Round(portal.Budget.Monitoring * 1e6)),
+		curation:   int64(math.Round(portal.Budget.Curation * 1e6)),
 		budget:     budget,
 		client:     &http.Client{Timeout: time.Duration(portal.Model.TimeoutSeconds) * time.Second},
 		sleep:      sleep,
@@ -316,8 +319,11 @@ func (d *Drafter) complete(ctx context.Context, request chatRequest, purpose, ab
 
 func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, purpose, about string) (string, error) {
 	limits := []store.Limit{{Amount: d.limit}}
-	if purpose == store.PurposeFoundDraft {
+	switch purpose {
+	case store.PurposeFoundDraft:
 		limits = append(limits, store.Limit{Purposes: store.MonitoringPurposes, Amount: d.monitoring})
+	case store.PurposeResearch, store.PurposePost:
+		limits = append(limits, store.Limit{Purposes: store.CurationPurposes, Amount: d.curation})
 	}
 	reservation, err := d.budget.Reserve(ctx, purpose, maxCost, limits, d.model.Name+" "+about)
 	if err != nil {
@@ -369,6 +375,35 @@ func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, purpo
 		return "", errors.New("the model API's answer has no choices")
 	}
 	return answer.Choices[0].Message.Content, nil
+}
+
+// Ask sends one long request, such as research, within the curation
+// limit, and returns the model's JSON answer. It is paid for as purpose.
+func (d *Drafter) Ask(ctx context.Context, system, user, purpose, about string) (string, error) {
+	request := chatRequest{
+		Model:          d.model.Name,
+		Messages:       []message{{Role: "system", Content: system}, {Role: "user", Content: user}},
+		MaxTokens:      d.model.ResearchOutputTokens,
+		Temperature:    0.2,
+		ResponseFormat: &responseFormat{Type: "json_object"},
+	}
+	content, err := d.complete(ctx, request, purpose, about)
+	return stripFence(content), err
+}
+
+// Model is the name of the model the drafter asks.
+func (d *Drafter) Model() string { return d.model.Name }
+
+// ResearchChars is how much page text a long request may send in all.
+func (d *Drafter) ResearchChars() int { return d.model.ResearchChars }
+
+// MaxAskCost is the most one try of a long request can cost: a request of
+// at most prompt characters besides the pages' text, and the longest
+// answer. Characters can take several bytes, but a token is at least one
+// byte and rarely more than one character, so it is an estimate.
+func (d *Drafter) MaxAskCost(prompt int) int64 {
+	return cost(int64(prompt+d.model.ResearchChars), d.model.InputPrice) +
+		cost(int64(d.model.ResearchOutputTokens), d.model.OutputPrice)
 }
 
 // cost is what tokens cost at a price per million tokens, in millionths

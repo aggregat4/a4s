@@ -111,6 +111,10 @@ type Model struct {
 	MaxOutputTokens int `json:"max_output_tokens"`
 	// MaxSourceChars bounds how much of a page is sent.
 	MaxSourceChars int `json:"max_source_chars"`
+	// Research and posts read several pages and write more: ResearchChars
+	// bounds all the text sent, and ResearchOutputTokens each answer.
+	ResearchChars        int `json:"research_chars"`
+	ResearchOutputTokens int `json:"research_output_tokens"`
 	// TimeoutSeconds bounds each request; Attempts is how often a request
 	// is tried in all when the API is busy or fails.
 	TimeoutSeconds int `json:"timeout_seconds"`
@@ -119,11 +123,14 @@ type Model struct {
 
 // Budget is the monthly spending limit, in Currency. Monitoring bounds,
 // within it, what the portal spends on its own: searching, and drafting
-// what it found. It is half the monthly budget unless set.
+// what it found. Curation bounds what curators spend on researching
+// entries and drafting their posts. Each is half the monthly budget
+// unless set.
 type Budget struct {
 	Currency   string  `json:"currency"`
 	Monthly    float64 `json:"monthly"`
 	Monitoring float64 `json:"monitoring"`
+	Curation   float64 `json:"curation"`
 }
 
 // Search is the search provider the portal finds pages with.
@@ -306,6 +313,15 @@ func Parse(data []byte) (Portal, error) {
 		if m.MaxSourceChars == 0 {
 			m.MaxSourceChars = 12000
 		}
+		if m.ResearchChars == 0 {
+			m.ResearchChars = 40000
+		}
+		if m.ResearchOutputTokens == 0 {
+			m.ResearchOutputTokens = 2500
+		}
+		if m.MaxOutputTokens < 0 || m.MaxSourceChars < 0 || m.ResearchChars < 0 || m.ResearchOutputTokens < 0 {
+			return Portal{}, errors.New("model limits must not be negative")
+		}
 		if m.TimeoutSeconds == 0 {
 			m.TimeoutSeconds = 60
 		}
@@ -399,6 +415,12 @@ func (p *Portal) checkSearch() error {
 	}
 	if p.Budget.Monitoring < 0 || p.Budget.Monitoring > p.Budget.Monthly {
 		return errors.New("budget.monitoring must be between zero and budget.monthly")
+	}
+	if p.Budget.Curation == 0 {
+		p.Budget.Curation = p.Budget.Monthly / 2
+	}
+	if p.Budget.Curation < 0 || p.Budget.Curation > p.Budget.Monthly {
+		return errors.New("budget.curation must be between zero and budget.monthly")
 	}
 	return nil
 }

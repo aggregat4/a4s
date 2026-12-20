@@ -395,3 +395,39 @@ details[open] > summary {
         margin: 0;
     }
 }
+
+.precis {
+    p {
+        margin-block: 0 var(--space-sm);
+    }
+}
+
+.research-meta,
+.research-sources {
+    font-size: var(--font-size-sm);
+}
+
+.corrections {
+    table {
+        border-collapse: collapse;
+        inline-size: 100%;
+    }
+
+    caption {
+        text-align: start;
+        font-weight: bold;
+        padding-block-end: var(--space-sm);
+    }
+
+    th,
+    td {
+        text-align: start;
+        vertical-align: top;
+        padding: var(--space-xs) var(--space-sm);
+        border-block-end: 1px solid var(--color-border);
+    }
+
+    del {
+        color: var(--color-muted);
+    }
+}

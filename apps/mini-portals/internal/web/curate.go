@@ -67,6 +67,14 @@ type curatorPage struct {
 	MonitorSpent  string
 	MonitorBudget string
 
+	// Research is an entry's research, newest first; Researching tells
+	// whether the portal can research, at most ResearchCost an entry.
+	Research       []store.Research
+	Researching    bool
+	ResearchCost   string
+	CurationSpent  string
+	CurationBudget string
+
 	// Counts, Unlinked and Discarded are the health page's; DiscardReason
 	// is what a curator typed to discard an entry.
 	Counts        store.Counts
@@ -427,6 +435,10 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 			s.internalError(w, err)
 			return
 		}
+	}
+	if err := s.fillResearch(r, &page); err != nil {
+		s.internalError(w, err)
+		return
 	}
 	s.renderCurator(w, r, status, "edit-entry", page)
 }
