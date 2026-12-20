@@ -65,6 +65,10 @@ type curatorPage struct {
 	MonitorSpent  string
 	MonitorBudget string
 
+	// Counts and Unlinked are the health page's.
+	Counts   store.Counts
+	Unlinked []store.Entry
+
 	Submissions []store.Submission
 	SubmitURL   string
 	Bookmarklet template.URL

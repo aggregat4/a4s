@@ -86,6 +86,9 @@ Release notes for a tag are taken from the matching version section, so the
   of the monthly budget, half of it unless the portal's file sets it, so
   that what a curator submits can still be drafted when monitoring has
   spent its share.
+- A "Health" page for curators: how many entries, links and published
+  images the catalog has, how much waits for review, and which entries have
+  no link yet.
 
 ### Security
 

@@ -130,6 +130,12 @@ and the blank shown for entries without one (`--portal-thumb-size`,
 the database, so the database's backup holds them. The portal's file can change
 the limits under `images` ([`internal/config`](internal/config/config.go)).
 
+## Health
+
+The curator's Health page counts the catalog's entries, links and
+published images and what waits for review, and lists the entries without
+a link, for "Find sources" to fill.
+
 ## Pages
 
 - `/`: the entries, grouped by year

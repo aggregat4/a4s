@@ -266,3 +266,37 @@ details[open] > summary {
         font-size: var(--font-size-sm);
     }
 }
+
+.counts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: var(--space-md);
+    margin: 0;
+
+    div {
+        display: flex;
+        flex-direction: column-reverse;
+    }
+
+    dt {
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+    }
+
+    dd {
+        margin: 0;
+        font-size: var(--font-size-xl);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.health-list {
+    margin: 0;
+    padding-inline-start: var(--space-lg);
+    columns: 2 18rem;
+
+    .muted {
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+    }
+}
