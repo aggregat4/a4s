@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-20
+
 ### Added
 
 - A proposed link that no entry fits can be approved for a new entry,
