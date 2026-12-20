@@ -98,6 +98,12 @@ following.
 - **Seeding**: build the initial catalog from Wikidata and Wikipedia's lists
   of the architect's works. This gives titles, aliases in English and
   Japanese, years and types. Seeding creates "create entry" proposals.
+  Seeding can run again at any time to find works added to Wikidata since,
+  or missed before. It proposes only items that are neither an entry nor
+  proposed before, whatever became of that proposal (approved, rejected, or
+  an entry later discarded), so a rerun never brings back what was already
+  reviewed. A run says how many works it found, how many were new and how
+  many were known already.
 - **Monitoring**: a scheduled job runs the configured search queries (for
   Ando: `Tadao Ando`, `安藤忠雄`) and reads trusted feeds. New sources become
   proposals.
@@ -136,15 +142,71 @@ following.
 - The curator can redraft an annotation or post for one entry or a selection
   of entries. Each redraft is a proposal shown as a diff; nothing changes
   until it is approved.
+- Flag entries and proposals that look like the same work: the same Wikidata
+  item, similar titles or a shared alias. The curator merges them, moving
+  links, images and names onto one entry. Drafting sees pending "create
+  entry" proposals too, so that two sources about the same new work propose
+  it once.
+
+### Researching an entry
+
+- An entry's curator page has a "Research" action. It reads the entry's
+  Wikipedia articles and the snapshots of its approved links, and searches
+  for more pages as "Find sources" does.
+- A model writes a précis from what was read: what the sources agree on
+  (year, place, type, the architect's role, and whether the work was built,
+  demolished or never realised), where they disagree with the entry, and
+  facts the entry lacks. Every claim cites the page it comes from.
+- From the précis the curator can:
+  - confirm the entry, which marks it verified with the date;
+  - apply suggested corrections to the entry's fields, as a proposal shown
+    as a diff;
+  - discard the entry (see below);
+  - draft or extend the entry's post from it.
+- A précis is kept, with the snapshots it was written from, so that it is
+  clear later why an entry was confirmed, corrected or discarded. An entry
+  shows its latest précis; older ones stay in its history.
+- New pages the research found go through drafting like those "Find
+  sources" finds, as link proposals.
+
+### Drafting posts from sources
+
+- The curator can have a model draft or extend an entry's Markdown post
+  from its précis and the snapshots of its links, optionally with an
+  instruction such as "add a paragraph on the materials" or "shorter".
+- Claims in the post link to the resources they come from. The draft is a
+  proposal shown as a diff against the current post; nothing changes until
+  it is approved.
+
+### Verification
+
+- Every entry is verified or unverified. Entries from seeding start
+  unverified; confirming one after research, or directly on its page,
+  verifies it with the date. Editing an entry's facts keeps it verified.
+- The curator's health page lists unverified entries, oldest first, so that
+  verifying the catalog is a queue to work through.
+- Verification is shown only to curators for now. Whether the public site
+  shows it is decided once there is experience with it.
+
+### Discarding an entry
+
+- Discarding hides an entry, its links and its images from the public site
+  and its news, and remembers it: reseeding, monitoring and drafting do not
+  propose it again. Its sources are kept as reviewed.
+- Discarded entries are listed for the curator, with why, and can be
+  restored.
 
 ## Spending limits
 
-- Each portal has a monthly budget, with separate limits for seeding and
-  monitoring. Defaults are low.
+- Each portal has a monthly budget, with separate limits for seeding,
+  monitoring and curation. Defaults are low.
 - The config has prices for search queries and model tokens.
 - Monitoring and "Find sources" spend within the monitoring limit: their
   searches, and drafting the pages they found. A page they found that
   drafting judges to be off topic is left out of the inbox.
+- Research, drafting posts and redrafting spend within the curation limit.
+  Run on a selection of entries, they show their estimated cost before they
+  start.
 - Before each paid call, reserve its maximum cost. Afterwards, replace the
   reservation with the real cost. Reservations left behind by a crash are
   released on startup.
@@ -166,7 +228,10 @@ following.
    and aliases. Drafting proposes new entries for sources no entry fits.
 4. **Monitoring** with search and feeds, and "Find sources" for an entry.
 5. **Images**: import, upload, licence status.
-6. **Corpus health and redrafting.**
+6. **Corpus health and redrafting**: counts, link checking with archived
+   copies, flags and duplicates, researching an entry with a kept précis,
+   drafting posts from sources, verification for curators, discarding, and
+   rerunning seeding for new works only.
 
 From the first commit: a `CHANGELOG.md`, a Taskfile hooked into the root
 tasks, and deployment on dendriform as a systemd service like the other A4S
