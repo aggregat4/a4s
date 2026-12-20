@@ -117,7 +117,8 @@ func TestTwoPagesAboutOneNewWorkProposeItOnce(t *testing.T) {
 	require.Len(t, proposals, 1)
 	assert.Equal(t, site+"/newwork-again", proposals[0].URL)
 	assert.Zero(t, proposals[0].EntryID)
-	assert.Contains(t, p.get("/curate").body, "For the new entry Water Temple, which waits under New entries.")
+	assert.Contains(t, p.get("/curate").body, `For the new entry <a href="/curate/new-entries#entry-proposal-`+
+		strconv.FormatInt(entries[0].ID, 10)+`">Water Temple</a>, which waits under New entries.`)
 
 	// Approving the work gives the link its entry.
 	res := p.post("/curate/entry-proposals/"+strconv.FormatInt(entries[0].ID, 10)+"/approve", url.Values{

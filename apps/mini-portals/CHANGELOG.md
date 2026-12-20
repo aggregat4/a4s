@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- A link waiting for a new entry links to that entry's proposal under New
+  entries.
+
 ## [v0.1.0] - 2026-12-20
 
 ### Added

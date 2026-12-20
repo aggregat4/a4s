@@ -53,7 +53,7 @@
                 {{with .FoundBy}}Found by {{.}}.{{end}}
                 {{if eq .MadeBy "model"}}Drafted by {{.Model}} ({{.PromptVersion}}){{else}}Proposed by {{.MadeBy}}{{end}} on {{date .Created}}.
             </p>
-            {{with .ForNewEntry}}<p class="proposal-warning">For the new entry {{.}}, which waits under New entries. Approve that first, and this link gets its entry.</p>{{end}}
+            {{if .ForNewEntry}}<p class="proposal-warning">For the new entry <a href="/curate/new-entries#entry-proposal-{{.EntryProposalID}}">{{.ForNewEntry}}</a>, which waits under New entries. Approve it there, and this link gets its entry.</p>{{end}}
             {{if .Confidence}}
             <p class="proposal-confidence confidence-{{.Confidence}}"><strong>Confidence: {{.Confidence}}.</strong> {{.Reason}}</p>
             {{end}}
