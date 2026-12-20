@@ -28,6 +28,25 @@
     {{end}}
 </section>
 
+{{if .Duplicates}}
+<section aria-labelledby="duplicates-heading">
+    <h2 id="duplicates-heading">Possible duplicates ({{len .Duplicates}})</h2>
+    <p class="submit-help">Entries that share a name. Merging one into the other moves its links, images and names there, and its address leads there.</p>
+    <ul class="duplicate-list">
+        {{range .Duplicates}}
+        <li class="card stack">
+            <p><a href="/curate/entries/{{.A.ID}}">{{.A.Title}}</a>{{with .A.Year}} ({{.}}){{end}} and <a href="/curate/entries/{{.B.ID}}">{{.B.Title}}</a>{{with .B.Year}} ({{.}}){{end}}. Both are called {{.Name}}.</p>
+            <div class="actions">
+                <form method="post" action="/curate/entries/{{.B.ID}}/merge"><input type="hidden" name="into" value="{{.A.ID}}"><button type="submit">Merge {{.B.Title}} into {{.A.Title}}</button></form>
+                <form method="post" action="/curate/entries/{{.A.ID}}/merge"><input type="hidden" name="into" value="{{.B.ID}}"><button type="submit">Merge {{.A.Title}} into {{.B.Title}}</button></form>
+                <form method="post" action="/curate/entries/{{.B.ID}}/distinct"><input type="hidden" name="from" value="{{.A.ID}}"><button type="submit">Not the same</button></form>
+            </div>
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
+
 {{if .DeadLinks}}
 <section aria-labelledby="dead-heading">
     <h2 id="dead-heading">Dead links ({{len .DeadLinks}})</h2>

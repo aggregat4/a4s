@@ -64,8 +64,13 @@ func (s *Store) DiscardEntry(ctx context.Context, id int64, reason string) error
 	return tx.Commit()
 }
 
+// ErrMerged is returned for an entry that was merged into another: what it
+// had belongs to that entry now.
+var ErrMerged = errors.New("the entry was merged into another")
+
 // RestoreEntry puts a discarded entry back in the catalog as it was. It
-// fails with ErrNotPending when the entry is not discarded.
+// fails with ErrNotPending when the entry is not discarded, and with
+// ErrMerged when it was merged.
 func (s *Store) RestoreEntry(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -74,6 +79,13 @@ func (s *Store) RestoreEntry(ctx context.Context, id int64) error {
 	defer func() { _ = tx.Rollback() }()
 	if err := entryDiscarded(ctx, tx, id, true); err != nil {
 		return err
+	}
+	var merged bool
+	if err := tx.QueryRowContext(ctx, `SELECT merged_into IS NOT NULL FROM entries WHERE id = ?`, id).Scan(&merged); err != nil {
+		return err
+	}
+	if merged {
+		return ErrMerged
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE entries SET discarded = NULL, discard_reason = '', updated = ? WHERE id = ?`,
 		s.timestamp(), id); err != nil {

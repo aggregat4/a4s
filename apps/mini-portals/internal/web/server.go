@@ -202,6 +202,8 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/entries/{id}/links", s.curator(s.addLink))
 	mux.HandleFunc("POST /curate/entries/{id}/discard", s.curator(s.discardEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/restore", s.curator(s.restoreEntry))
+	mux.HandleFunc("POST /curate/entries/{id}/merge", s.curator(s.mergeEntry))
+	mux.HandleFunc("POST /curate/entries/{id}/distinct", s.curator(s.markDistinct))
 	mux.HandleFunc("POST /curate/links/{id}", s.curator(s.updateLink))
 	mux.HandleFunc("POST /curate/links/{id}/delete", s.curator(s.deleteLink))
 	mux.HandleFunc("POST /curate/links/{id}/move", s.curator(s.moveLink))

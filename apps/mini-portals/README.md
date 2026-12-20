@@ -153,6 +153,15 @@ curator to correct or remove. A site that answers 401, 403 or 429 to
 robots, and a page robots.txt keeps robots from, is not counted as dead.
 Correcting a link's address checks it afresh. Checking costs nothing.
 
+Entries that share a name, as a title or another name, are listed as
+possible duplicates; names are compared without case, punctuation or
+full-width forms. Merging one entry into another moves its links and images
+there, leaving out those the other has, adds its names, fills in the
+type, year, post and Wikidata item the other lacks, and moves its news and
+pending work. The merged entry is kept as discarded, so nothing proposes it
+again, and its address redirects. "Not the same" keeps a pair apart for
+good.
+
 ## Pages
 
 - `/`: the entries, grouped by year

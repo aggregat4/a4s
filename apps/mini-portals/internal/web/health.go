@@ -20,6 +20,10 @@ func (s *server) showHealth(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if page.Duplicates, err = s.Store.Duplicates(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
 	if page.DeadLinks, err = s.Store.DeadLinks(r.Context()); err != nil {
 		s.internalError(w, err)
 		return
@@ -56,7 +60,70 @@ func (s *server) restoreEntry(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	s.afterEntryChange(w, r, id, s.Store.RestoreEntry(r.Context(), id), "The entry is not discarded.", "")
+	err := s.Store.RestoreEntry(r.Context(), id)
+	if errors.Is(err, store.ErrMerged) {
+		err = formError("A merged entry is part of " + s.mergedInto(r, id) + " now and cannot be restored.")
+	}
+	s.afterEntryChange(w, r, id, err, "The entry is not discarded.", "")
+}
+
+// mergedInto names the entry an entry was merged into.
+func (s *server) mergedInto(r *http.Request, id int64) string {
+	entry, err := s.Store.Entry(r.Context(), id)
+	if err != nil {
+		return "another entry"
+	}
+	into, err := s.Store.Entry(r.Context(), entry.MergedInto)
+	if err != nil {
+		return "another entry"
+	}
+	return into.Title
+}
+
+// mergeEntry makes the entry part of another, and leads its address there.
+func (s *server) mergeEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	into, err := strconv.ParseInt(r.PostFormValue("into"), 10, 64)
+	switch {
+	case err != nil:
+		err = formError("Choose the entry to merge into.")
+	case into == id:
+		err = formError("An entry cannot be merged into itself.")
+	default:
+		err = s.Store.MergeEntry(r.Context(), id, into)
+		if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrNotPending) {
+			err = formError("Both entries must be in the catalog.")
+		}
+	}
+	if err != nil {
+		s.handleFormError(w, err, func(message string) {
+			s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: message})
+		})
+		return
+	}
+	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(into, 10), http.StatusSeeOther)
+}
+
+// markDistinct records that two entries sharing a name are not the same.
+func (s *server) markDistinct(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	other, err := strconv.ParseInt(r.PostFormValue("from"), 10, 64)
+	if !ok || err != nil || other == id {
+		s.notFound(w, r)
+		return
+	}
+	if err := s.Store.MarkDistinct(r.Context(), id, other); errors.Is(err, store.ErrNotFound) {
+		s.notFound(w, r)
+		return
+	} else if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/curate/health", http.StatusSeeOther)
 }
 
 // afterEntryChange shows the entry's page again: with the error, or, after

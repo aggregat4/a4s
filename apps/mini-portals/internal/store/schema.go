@@ -319,4 +319,18 @@ var schema = []migrations.Migration{
 		ALTER TABLE resources ADD COLUMN archive_url TEXT NOT NULL DEFAULT '';
 		CREATE INDEX resources_checked_idx ON resources(checked);
 	`},
+	{SequenceId: 11, Sql: `
+		-- A discarded entry that was merged into another, whose address
+		-- leads there now.
+		ALTER TABLE entries ADD COLUMN merged_into INTEGER REFERENCES entries(id);
+
+		-- Pairs of entries a curator found are not the same work, though
+		-- they share a name; a is the smaller id.
+		CREATE TABLE distinct_entries (
+			a INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			b INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			PRIMARY KEY (a, b),
+			CHECK (a < b)
+		);
+	`},
 }

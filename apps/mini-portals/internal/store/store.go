@@ -70,8 +70,10 @@ type Entry struct {
 	// the catalog; DiscardReason says why.
 	Discarded     time.Time
 	DiscardReason string
-	Created       time.Time
-	Updated       time.Time
+	// MergedInto is the entry a discarded entry was merged into; 0 if none.
+	MergedInto int64
+	Created    time.Time
+	Updated    time.Time
 }
 
 // EntryInput is what a curator sets on an entry.
@@ -88,13 +90,13 @@ type EntryInput struct {
 }
 
 const entryColumns = `id, slug, title, type, COALESCE(year, 0), post, COALESCE(wikidata, ''), COALESCE(discarded, 0),
-	discard_reason, created, updated`
+	discard_reason, COALESCE(merged_into, 0), created, updated`
 
 func scanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var discarded, created, updated int64
 	err := row.Scan(&e.ID, &e.Slug, &e.Title, &e.Type, &e.Year, &e.Post, &e.Wikidata, &discarded, &e.DiscardReason,
-		&created, &updated)
+		&e.MergedInto, &created, &updated)
 	if discarded != 0 {
 		e.Discarded = time.Unix(discarded, 0).UTC()
 	}

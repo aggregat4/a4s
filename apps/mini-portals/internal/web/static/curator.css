@@ -352,3 +352,27 @@ details[open] > summary {
         color: var(--color-danger);
     }
 }
+
+.merge {
+    margin-block-start: var(--space-lg);
+
+    summary {
+        cursor: pointer;
+    }
+
+    form {
+        margin-block-start: var(--space-md);
+    }
+}
+
+.duplicate-list {
+    display: grid;
+    gap: var(--space-sm);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    p {
+        margin: 0;
+    }
+}

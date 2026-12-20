@@ -66,6 +66,14 @@ func (s *server) showEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, err := s.Store.Entry(r.Context(), id)
+	if err == nil && entry.MergedInto != 0 {
+		// A merged entry's readers go to the entry it is part of.
+		into, err := s.Store.Entry(r.Context(), entry.MergedInto)
+		if err == nil && !into.IsDiscarded() {
+			http.Redirect(w, r, entryPath(into.ID, into.Slug), http.StatusMovedPermanently)
+			return
+		}
+	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && entry.IsDiscarded()) {
 		s.notFound(w, r)
 		return

@@ -72,6 +72,7 @@ type curatorPage struct {
 	Discarded     []store.Entry
 	DiscardReason string
 	DeadLinks     []store.DeadLink
+	Duplicates    []store.Duplicate
 
 	Submissions []store.Submission
 	SubmitURL   string
@@ -412,6 +413,11 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		return
 	}
 	page.Types = types(entries)
+	for _, e := range entries {
+		if e.ID != id {
+			page.Entries = append(page.Entries, e)
+		}
+	}
 	if s.Finding {
 		page.Finding = true
 		if page.SearchRuns, err = s.Store.SearchRuns(r.Context(), store.SearchFind, id, 3); err != nil {
