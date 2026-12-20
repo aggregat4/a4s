@@ -156,6 +156,7 @@ func run() error {
 		}
 		searcher = brave
 		cfg.Finding = portal.Finding != nil
+		cfg.SkipSites = portal.Search.SkipSites
 		log.Printf("searching with %s", portal.Search.Provider)
 	}
 	if portal.Monitoring != nil || portal.Finding != nil {

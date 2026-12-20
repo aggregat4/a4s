@@ -65,6 +65,8 @@ type curatorPage struct {
 	Monitoring *config.Monitoring
 	Finding    bool
 	SearchRuns []store.SearchRun
+	// SkipSites are the sites whose search results are left out.
+	SkipSites []string
 	// UnreadablePages are found pages set aside as unreadable.
 	UnreadablePages []store.Submission
 	MonitorSpent    string

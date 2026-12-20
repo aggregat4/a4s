@@ -30,6 +30,7 @@ func (s *server) renderMonitoring(w http.ResponseWriter, r *http.Request, status
 		s.internalError(w, err)
 		return
 	}
+	page.SkipSites = s.SkipSites
 	if page.UnreadablePages, err = s.Store.UnreadablePages(r.Context(), unreadableShown); err != nil {
 		s.internalError(w, err)
 		return

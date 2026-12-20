@@ -10,6 +10,7 @@
     <ul class="search-list">
         {{range .Monitoring.Queries}}<li lang="{{.Language}}">{{.Query}}</li>{{end}}
     </ul>
+    {{with .SkipSites}}<p class="submit-help">Results from {{range $i, $site := .}}{{if $i}}, {{end}}{{$site}}{{end}} are left out.</p>{{end}}
     {{end}}
     {{if .Monitoring.Feeds}}
     <h3>Feeds</h3>

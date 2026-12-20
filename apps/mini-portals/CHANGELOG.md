@@ -14,6 +14,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - A proposed link that no entry fits can be approved for a new entry,
   written on its card in the inbox.
+- `search.skip_sites` in the portal's file leaves out search results from
+  sites such as video sites, whose pages have no text to read.
 
 ### Changed
 

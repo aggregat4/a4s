@@ -53,6 +53,19 @@ func TestSearchDefaults(t *testing.T) {
 	assert.Equal(t, 3, p.Finding.Names)
 	assert.Equal(t, 10, p.Finding.MaxNew)
 
+	assert.False(t, p.Search.Skips("www.youtube.com"), "no site is skipped unless listed")
+
+	p, err = Parse([]byte(`{"title": "Ando", "budget": {"monthly": 2},
+		"search": {"provider": "brave", "price_per_query": 0.005, "skip_sites": [" YouTube.com ", "youtu.be"]}}`))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"youtube.com", "youtu.be"}, p.Search.SkipSites)
+	for host, skipped := range map[string]bool{
+		"youtube.com": true, "www.youtube.com": true, "M.YouTube.com.": true, "youtu.be": true,
+		"notyoutube.com": false, "youtube.com.example.org": false, "example.org": false,
+	} {
+		assert.Equal(t, skipped, p.Search.Skips(host), host)
+	}
+
 	// Feeds need no search.
 	p, err = Parse([]byte(`{"title": "Ando", "monitoring": {"feeds": [{"url": "https://example.org/feed.xml"}]}}`))
 	require.NoError(t, err)
@@ -74,6 +87,7 @@ func TestMistakesAreRefused(t *testing.T) {
 		"negative budget":            `{"title": "Ando", "budget": {"monthly": -1}}`,
 		"unknown search":             `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "google", "price_per_query": 0.005}}`,
 		"unpriced search":            `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "brave"}}`,
+		"skipped address":            `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "brave", "price_per_query": 0.005, "skip_sites": ["https://youtube.com/"]}}`,
 		"too many results":           `{"title": "Ando", "budget": {"monthly": 1}, "search": {"provider": "brave", "price_per_query": 0.005, "results": 50}}`,
 		"queries unsearched":         `{"title": "Ando", "monitoring": {"queries": [{"query": "Tadao Ando"}]}}`,
 		"nothing to monitor":         `{"title": "Ando", "monitoring": {}}`,

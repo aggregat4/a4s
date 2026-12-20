@@ -29,6 +29,7 @@ type Monitor struct {
 	store      *store.Store
 	fetcher    *fetch.Fetcher
 	searcher   search.Searcher // nil when the portal has no search
+	settings   *config.Search  // nil when the portal has no search
 	monitoring *config.Monitoring
 	finding    *config.Finding
 }
@@ -36,7 +37,8 @@ type Monitor struct {
 // New returns a Monitor for a portal's settings. searcher may be nil when
 // the portal does not search.
 func New(db *store.Store, fetcher *fetch.Fetcher, searcher search.Searcher, portal config.Portal) *Monitor {
-	return &Monitor{store: db, fetcher: fetcher, searcher: searcher, monitoring: portal.Monitoring, finding: portal.Finding}
+	return &Monitor{store: db, fetcher: fetcher, searcher: searcher, settings: portal.Search,
+		monitoring: portal.Monitoring, finding: portal.Finding}
 }
 
 // Result says what a search run did.
@@ -171,10 +173,22 @@ func (m *Monitor) search(ctx context.Context, queries []search.Query, result *Re
 		}
 		result.Searches++
 		for _, u := range urls {
+			if m.skips(u) {
+				continue
+			}
 			found = append(found, store.Found{URL: u, FoundBy: fmt.Sprintf("search %q", q.Text)})
 		}
 	}
 	return found, nil
+}
+
+// skips tells whether a result is on a site the portal's file leaves out.
+func (m *Monitor) skips(raw string) bool {
+	if m.settings == nil {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && m.settings.Skips(u.Hostname())
 }
 
 // readFeed reads a feed's items, keeping those that name a match term.

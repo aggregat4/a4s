@@ -215,7 +215,7 @@ func searching(t *testing.T, settings string, now *clock) (*testPortal, *submit.
 		worker.MonitorEvery = time.Duration(portal.Monitoring.EveryHours) * time.Hour
 	}
 	p := newPortal(t, db, Config{DevUser: "curator", Drafting: true, Currency: "USD",
-		MonthlyBudget: 1_000_000, Monitoring: portal.Monitoring, Finding: portal.Finding != nil,
+		MonthlyBudget: 1_000_000, Monitoring: portal.Monitoring, Finding: portal.Finding != nil, SkipSites: skipSites(portal),
 		MonitoringBudget: int64(portal.Budget.Monitoring * 1e6),
 		Researching:      true, ResearchCost: worker.Researcher.MaxCost(), PostCost: worker.Researcher.MaxPostCost(),
 		AnnotationCost: worker.Researcher.MaxAnnotationCost(), CurationBudget: int64(portal.Budget.Curation * 1e6)})
@@ -445,6 +445,27 @@ func TestFoundPagesThatCannotBeReadStayOutOfTheInbox(t *testing.T) {
 	assert.Equal(t, "the page answered 403 Forbidden", subs[0].Error)
 }
 
+func TestResultsFromSkippedSitesAreLeftOut(t *testing.T) {
+	site := foundSite(t)
+	brave := newBraveAPI(t, map[string][]string{"Tadao Ando": {
+		"https://www.youtube.com/watch?v=abc", site + "/church", "https://youtu.be/abc",
+	}})
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1},
+		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`", "skip_sites": ["youtube.com", "youtu.be"]},
+		"monitoring": {"queries": [{"query": "Tadao Ando"}]}`, &clock{now: testNow})
+	p.createEntry("Church of the Light", 1989)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/monitoring", nil).status)
+	searchOnce(t, worker)
+
+	page := p.get("/curate/monitoring").body
+	assert.Contains(t, page, "Results from youtube.com, youtu.be are left out.")
+	assert.Contains(t, page, "1 search found 1 page, of which 1 was new and queued for drafting.")
+	subs, err := p.store.OpenSubmissions(context.Background())
+	require.NoError(t, err)
+	require.Len(t, subs, 1)
+	assert.Equal(t, site+"/church", subs[0].URL)
+}
+
 func TestFeedsAreReadWhenSearchingFails(t *testing.T) {
 	site := foundSite(t)
 	brave := newBraveAPI(t, nil)
@@ -541,4 +562,11 @@ func TestSearchPagesNeedTheirSettings(t *testing.T) {
 	page := p.get("/curate/entries/" + itoa(church))
 	assert.NotContains(t, page.body, "Find sources")
 	assert.NotContains(t, page.body, "/curate/monitoring")
+}
+
+func skipSites(portal config.Portal) []string {
+	if portal.Search == nil {
+		return nil
+	}
+	return portal.Search.SkipSites
 }

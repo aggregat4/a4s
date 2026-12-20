@@ -143,6 +143,21 @@ type Search struct {
 	Results int `json:"results"`
 	// Endpoint is the provider's address; tests point it elsewhere.
 	Endpoint string `json:"endpoint"`
+	// SkipSites are sites whose results are left out, such as video sites,
+	// whose pages have no text to read. A site such as youtube.com covers
+	// its subdomains too.
+	SkipSites []string `json:"skip_sites"`
+}
+
+// Skips tells whether a result on host is left out.
+func (s *Search) Skips(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, site := range s.SkipSites {
+		if host == site || strings.HasSuffix(host, "."+site) {
+			return true
+		}
+	}
+	return false
 }
 
 // Query is a search the portal runs, in a language and a country.
@@ -362,6 +377,13 @@ func (p *Portal) checkSearch() error {
 		}
 		if s.Endpoint == "" {
 			s.Endpoint = "https://api.search.brave.com/res/v1/web/search"
+		}
+		for i, site := range s.SkipSites {
+			site = strings.ToLower(strings.TrimSpace(site))
+			if site == "" || strings.ContainsAny(site, "/: ") || !strings.Contains(site, ".") {
+				return fmt.Errorf("search.skip_sites: %q is not a site such as youtube.com", s.SkipSites[i])
+			}
+			s.SkipSites[i] = site
 		}
 	}
 	if m := p.Monitoring; m != nil {

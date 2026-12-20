@@ -114,14 +114,17 @@ Searches and the drafting of found pages are paid within
 `budget.monitoring`, half the monthly budget unless set, so that monitoring
 cannot spend what submitted pages need. A search over that limit is not
 made, and the run says it paused. Search results are used only for their
-addresses; the portal reads each page itself.
+addresses; the portal reads each page itself. Results from the sites in
+`search.skip_sites`, such as video sites whose pages have no text to read,
+are left out before they are read; a site there covers its subdomains, and
+the Monitoring page names them.
 
 The portal searches with the [Brave Search API](https://brave.com/search/api/).
 Set `MINIPORTALS_SEARCH_API_KEY` to a key from
 <https://api-dashboard.search.brave.com>, check `price_per_query` against
 Brave's current prices, and set a monthly limit on the key there as well.
-The Mistral example file has search, monitoring and finding settings for
-the Ando portal.
+The Ando portal's `portal.json` has search, monitoring and finding
+settings.
 
 ## Images
 

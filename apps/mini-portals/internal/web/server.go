@@ -72,6 +72,8 @@ type Config struct {
 	Monitoring       *config.Monitoring
 	Finding          bool
 	MonitoringBudget int64
+	// SkipSites are the sites whose search results are left out.
+	SkipSites []string
 	// Researching tells whether curators can research entries, each at
 	// most ResearchCost, and have posts and annotations drafted, at most
 	// PostCost and AnnotationCost each; CurationBudget (in millionths) is
