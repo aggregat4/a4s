@@ -24,6 +24,13 @@ func (s *server) showHealth(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if s.Researching {
+		page.Researching = true
+		if page.LatestResearch, err = s.Store.LatestResearch(r.Context()); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
 	if page.Duplicates, err = s.Store.Duplicates(r.Context()); err != nil {
 		s.internalError(w, err)
 		return

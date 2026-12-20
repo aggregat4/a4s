@@ -146,6 +146,26 @@ func (s *Store) QueueResearch(ctx context.Context, entryID int64) (int64, error)
 	return id, tx.Commit()
 }
 
+// LatestResearch returns each entry's latest research, without its pages,
+// by entry.
+func (s *Store) LatestResearch(ctx context.Context) (map[int64]*Research, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+researchColumns+` FROM research
+		WHERE id IN (SELECT MAX(id) FROM research GROUP BY entry_id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	latest := map[int64]*Research{}
+	for rows.Next() {
+		r, err := scanResearch(rows)
+		if err != nil {
+			return nil, err
+		}
+		latest[r.EntryID] = &r
+	}
+	return latest, rows.Err()
+}
+
 // ClaimResearch marks the oldest queued research as under way. It returns
 // false when none is queued.
 func (s *Store) ClaimResearch(ctx context.Context) (Research, bool, error) {

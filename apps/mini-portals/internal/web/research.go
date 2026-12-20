@@ -51,6 +51,71 @@ func (s *server) researchEntry(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/curate/entries/"+r.PathValue("id")+"#research", http.StatusSeeOther)
 }
 
+// researchSelection researches the entries a curator chose. It first shows
+// what that can cost, and starts once the curator confirms.
+func (s *server) researchSelection(w http.ResponseWriter, r *http.Request) {
+	if !s.Researching {
+		s.notFound(w, r)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The form could not be read.", http.StatusBadRequest)
+		return
+	}
+	var page curatorPage
+	for _, raw := range r.PostForm["entry"] {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			continue
+		}
+		entry, err := s.Store.Entry(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if !entry.IsDiscarded() {
+			page.Selected = append(page.Selected, entry)
+		}
+	}
+	if len(page.Selected) == 0 {
+		http.Redirect(w, r, "/curate/health#unverified-heading", http.StatusSeeOther)
+		return
+	}
+	if r.PostFormValue("confirm") != "yes" {
+		spent, err := s.Store.MonthSpent(r.Context(), store.CurationPurposes...)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		cost := s.ResearchCost * int64(len(page.Selected))
+		page.Researching = true
+		page.SelectionCost = draft.FormatMoney(cost, s.Currency)
+		page.ResearchCost = draft.FormatMoney(s.ResearchCost, s.Currency)
+		page.CurationSpent = draft.FormatMoney(spent, s.Currency)
+		page.CurationBudget = draft.FormatMoney(s.CurationBudget, s.Currency)
+		page.OverBudget = spent+cost > s.CurationBudget
+		s.renderCurator(w, r, http.StatusOK, "research-selection", page)
+		return
+	}
+	for _, entry := range page.Selected {
+		if _, err := s.Store.QueueResearch(r.Context(), entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+			s.internalError(w, err)
+			return
+		}
+		if s.Finding {
+			if _, err := s.Store.QueueSearchRun(r.Context(), store.SearchFind, entry.ID); err != nil && !errors.Is(err, store.ErrAlreadyKnown) {
+				s.internalError(w, err)
+				return
+			}
+		}
+	}
+	s.wakeWorker()
+	http.Redirect(w, r, "/curate/health#unverified-heading", http.StatusSeeOther)
+}
+
 // applyCorrections applies the corrections a curator chose from research
 // to its entry.
 func (s *server) applyCorrections(w http.ResponseWriter, r *http.Request) {

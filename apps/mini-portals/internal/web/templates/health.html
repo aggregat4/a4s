@@ -32,12 +32,27 @@
 {{if .Unverified}}
 <section aria-labelledby="unverified-heading">
     <h2 id="unverified-heading">Unverified entries ({{len .Unverified}})</h2>
-    <p class="submit-help">Entries from seeding and drafting that no curator has confirmed yet, oldest first. Confirm one on its page once its facts are checked.</p>
+    <p class="submit-help">Entries from seeding and drafting that no curator has confirmed yet, oldest first. Confirm one on its page once its facts are checked{{if .Researching}}, or research the ones chosen here first; their précis wait on their pages{{end}}.</p>
+    {{if .Researching}}
+    <form class="stack" method="post" action="/curate/research">
+        <ul class="health-list research-choice">
+            {{range .Unverified}}
+            <li>
+                <input type="checkbox" name="entry" value="{{.ID}}" id="choose-{{.ID}}" aria-label="Research {{.Title}}">
+                <a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}
+                {{with index $.LatestResearch .ID}}<span class="muted">· {{if .Busy}}being researched{{else if .Done}}researched {{date .Updated}}{{else}}research failed{{end}}</span>{{end}}
+            </li>
+            {{end}}
+        </ul>
+        <div class="actions"><button type="submit">Research the chosen entries…</button></div>
+    </form>
+    {{else}}
     <ul class="health-list">
         {{range .Unverified}}
         <li><a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}</li>
         {{end}}
     </ul>
+    {{end}}
 </section>
 {{end}}
 

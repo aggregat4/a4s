@@ -120,3 +120,38 @@ func TestAnEntryWithoutReadableLinksIsNotResearched(t *testing.T) {
 	researchOnce(t, p, worker)
 	assert.Contains(t, p.get(entryPage).body, "find sources first")
 }
+
+func TestResearchOnASelectionShowsItsCostFirst(t *testing.T) {
+	site := foundSite(t)
+	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1, "curation": 0.03},
+		"search": {"provider": "brave", "price_per_query": 0.005}`, &clock{now: testNow})
+	var ids []string
+	for _, title := range []string{"Church of the Light", "Water Temple"} {
+		entryID := p.createEntry(title, 1989)
+		// As if seeded: not verified yet.
+		require.NoError(t, p.store.VerifyEntry(context.Background(), entryID, false))
+		require.Equal(t, http.StatusSeeOther, p.post("/curate/entries/"+itoa(entryID)+"/links",
+			url.Values{"url": {site + "/church"}, "title": {"Chapel"}}).status)
+		ids = append(ids, itoa(entryID))
+	}
+	health := p.get("/curate/health").body
+	assert.Contains(t, health, `<input type="checkbox" name="entry" value="`+ids[0]+`"`)
+	assert.NotContains(t, health, "research failed", "entries not researched yet say nothing")
+
+	// Choosing shows what it can cost; nothing is queued yet.
+	plan := p.post("/curate/research", url.Values{"entry": ids})
+	require.Equal(t, http.StatusOK, plan.status)
+	assert.Contains(t, plan.body, "Research 2 entries")
+	assert.Regexp(t, `This costs at most <strong>USD 0\.\d{4}</strong>, USD 0\.\d{4} an entry`, plan.body)
+	assert.Contains(t, plan.body, "That is more than curation may still spend this month")
+	latest, err := p.store.LatestResearch(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, latest)
+
+	// Confirmed, both are researched.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/research", url.Values{"entry": ids, "confirm": {"yes"}}).status)
+	assert.Contains(t, p.get("/curate/health").body, "being researched")
+	researchOnce(t, p, worker)
+	researchOnce(t, p, worker)
+	assert.Contains(t, p.get("/curate/health").body, "researched 19 December 2026")
+}

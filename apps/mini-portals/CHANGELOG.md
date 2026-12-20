@@ -123,6 +123,8 @@ Release notes for a tag are taken from the matching version section, so the
   title, year or type, which a curator applies or not. Every précis is kept
   with the pages it was read from. Research also finds sources, and is paid
   for within a new curation limit of the monthly budget.
+- Researching a selection of unverified entries from the Health page, which
+  shows the most it can cost before it starts.
 
 ### Security
 

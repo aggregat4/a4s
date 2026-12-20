@@ -1,0 +1,19 @@
+{{define "title"}}Research {{len .Selected}} entries{{end}}
+{{define "main"}}
+<p class="back"><a href="/curate/health">Health</a></p>
+<h1>Research {{len .Selected}} {{if eq (len .Selected) 1}}entry{{else}}entries{{end}}</h1>
+<form class="card stack" method="post" action="/curate/research">
+    <ul class="health-list">
+        {{range .Selected}}
+        <li>{{.Title}}{{with .Year}} <span class="muted">{{.}}</span>{{end}}<input type="hidden" name="entry" value="{{.ID}}"></li>
+        {{end}}
+    </ul>
+    <p>This costs at most <strong>{{.SelectionCost}}</strong>, {{.ResearchCost}} an entry, and usually far less. Curation has spent {{.CurationSpent}} of {{.CurationBudget}} this month.</p>
+    {{if .OverBudget}}<p class="error">That is more than curation may still spend this month: research that would go over it fails, and can be run again next month or once the limit is raised.</p>{{end}}
+    <input type="hidden" name="confirm" value="yes">
+    <div class="actions">
+        <button class="primary" type="submit">Start research</button>
+        <a href="/curate/health">Cancel</a>
+    </div>
+</form>
+{{end}}

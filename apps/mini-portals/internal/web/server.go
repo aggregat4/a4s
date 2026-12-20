@@ -212,6 +212,7 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/entries/{id}/verify", s.curator(s.verifyEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/research", s.curator(s.researchEntry))
 	mux.HandleFunc("GET /curate/research/{id}", s.curator(s.showResearch))
+	mux.HandleFunc("POST /curate/research", s.curator(s.researchSelection))
 	mux.HandleFunc("POST /curate/research/{id}/apply", s.curator(s.applyCorrections))
 	mux.HandleFunc("POST /curate/entries/{id}/unverify", s.curator(s.unverifyEntry))
 	mux.HandleFunc("POST /curate/entries/{id}/distinct", s.curator(s.markDistinct))

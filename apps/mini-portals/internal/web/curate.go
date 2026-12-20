@@ -70,7 +70,14 @@ type curatorPage struct {
 	// Research is an entry's research, newest first; Researching tells
 	// whether the portal can research, at most ResearchCost an entry.
 	Research       []store.Research
+	LatestResearch map[int64]*store.Research
 	Researching    bool
+	// Selected are the entries a curator chose to research, which
+	// SelectionCost bounds; OverBudget says it is more than curation has
+	// left this month.
+	Selected       []store.Entry
+	SelectionCost  string
+	OverBudget     bool
 	ResearchCost   string
 	CurationSpent  string
 	CurationBudget string

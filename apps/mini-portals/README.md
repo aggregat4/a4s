@@ -191,6 +191,11 @@ Every précis is kept with the pages it was read from, which say when they
 changed since their link was drafted; earlier ones are listed under the
 latest.
 
+Several unverified entries are researched at once from the Health page:
+choosing them shows what their research can cost at most, and what
+curation has spent this month, before it starts. The list says which
+entries were researched, and when.
+
 Research is paid for within `budget.curation`, half the monthly budget
 unless set; the section shows the most one research can cost and what
 curation has spent this month. The model's `research_chars` (40,000) bound
