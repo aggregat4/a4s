@@ -7,6 +7,7 @@
     --curator-diff-deleted: color-mix(in srgb, var(--color-danger) 14%, transparent);
     --curator-diff-inserted: color-mix(in srgb, light-dark(#2b8a3e, #69db7c) 20%, transparent);
     --curator-changed-mark: var(--color-accent);
+    --curator-diff-gap: 0.25em;
 }
 
 .curator-header {
@@ -467,6 +468,12 @@ details[open] > summary {
     ins {
         text-decoration: none;
         background: var(--curator-diff-inserted);
+    }
+
+    /* A replaced word sits right before its replacement; a gap keeps
+       them apart without adding to the text. */
+    del + ins {
+        margin-inline-start: var(--curator-diff-gap);
     }
 }
 
