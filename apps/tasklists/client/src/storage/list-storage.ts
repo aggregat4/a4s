@@ -16,7 +16,6 @@ import type {
 } from "../types/storage.js";
 
 const DB_NAME = "protoLists";
-export const DEFAULT_DB_NAME = DB_NAME;
 const DB_VERSION = 4;
 
 const STORE_LIST_STATES = "listStates";
@@ -47,6 +46,8 @@ const LEGACY_OUTBOX_ID = "outbox";
 const REMOVED_STORES = ["listOperations", "registryOperations"];
 
 const SYNC_STATE_ID = "sync";
+/** The record, next to the sync state, that names the account a database is for. */
+const OWNER_ID = "owner";
 
 type OutboxRecord = SyncOp & { seq?: number };
 
@@ -94,8 +95,10 @@ function isSyncOp(op: unknown): op is SyncOp {
   );
 }
 
-type StorageOptions = {
+export type StorageOptions = {
   dbName?: string;
+  /** The account whose lists to open; each account has a database of its own. */
+  account?: string;
   requestPersistence?: boolean;
 };
 
@@ -179,6 +182,36 @@ function transactionCompleted(transaction: IDBTransaction) {
 /** Lets Node exit while a channel is open, as tests run there. */
 function unref(channel: BroadcastChannel) {
   (channel as BroadcastChannel & { unref?: () => void }).unref?.();
+}
+
+/**
+ * The database with the lists of `options.account`. The first account that uses
+ * the default database keeps it, so lists saved before accounts were told apart
+ * stay where they are. Any other account gets a database named after it.
+ */
+export async function accountDatabaseName(options: StorageOptions = {}) {
+  const name = databaseName(options);
+  const { account } = options;
+  if (!account) return name;
+  const db = await openDatabase(options);
+  try {
+    const transaction = db.transaction(STORE_SYNC_STATE, "readwrite");
+    const completion = transactionCompleted(transaction);
+    const store = transaction.objectStore(STORE_SYNC_STATE);
+    let owner = account;
+    const read = store.get(OWNER_ID);
+    read.onsuccess = () => {
+      if (read.result) {
+        owner = read.result.account;
+      } else {
+        store.put({ id: OWNER_ID, account });
+      }
+    };
+    await completion;
+    return owner === account ? name : `${name}:${account}`;
+  } finally {
+    db.close();
+  }
 }
 
 class IndexedDbListStorage implements ListStorage {
@@ -378,17 +411,14 @@ class IndexedDbListStorage implements ListStorage {
     this.channel.postMessage({ tabId: this.tabId, ops });
   }
 
+  /** Removes the lists; the database stays with its account. */
   async clear() {
     const db = await this.ready();
-    const stores = [
-      STORE_LIST_STATES,
-      STORE_REGISTRY_STATE,
-      STORE_SYNC_STATE,
-      STORE_OUTBOX,
-    ];
-    const transaction = db.transaction(stores, "readwrite");
+    const stores = [STORE_LIST_STATES, STORE_REGISTRY_STATE, STORE_OUTBOX];
+    const transaction = db.transaction([...stores, STORE_SYNC_STATE], "readwrite");
     const completion = transactionCompleted(transaction);
     stores.forEach((name) => transaction.objectStore(name).clear());
+    transaction.objectStore(STORE_SYNC_STATE).delete(SYNC_STATE_ID);
     await completion;
   }
 }
@@ -396,7 +426,10 @@ class IndexedDbListStorage implements ListStorage {
 export async function createListStorage(
   options: StorageOptions = {}
 ): Promise<ListStorage> {
-  const storage = new IndexedDbListStorage(options);
+  const storage = new IndexedDbListStorage({
+    ...options,
+    dbName: await accountDatabaseName(options),
+  });
   await storage.ready();
   if (options.requestPersistence !== false) {
     requestPersistentStorage().catch(() => {});

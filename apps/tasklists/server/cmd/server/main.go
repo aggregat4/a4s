@@ -139,7 +139,7 @@ func main() {
 		return !isDocumentRequest(r)
 	}
 
-	handler := http.Handler(mux)
+	handler := withAccountOnDocument(cookieSecure, mux)
 	if authMode == "dev" {
 		handler = session.DevUserMiddleware(devUserID)(handler)
 	} else {
@@ -277,6 +277,18 @@ func requiresAuthentication(requestPath string) bool {
 	default:
 		return false
 	}
+}
+
+// withAccountOnDocument tells the application document who is signed in.
+func withAccountOnDocument(cookieSecure bool, next http.Handler) http.Handler {
+	document := httpapi.WithAccountCookie(cookieSecure, next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requiresAuthentication(r.URL.Path) {
+			document.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // isDocumentRequest reports whether the request is a top-level document

@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from "./account.js";
 import type { ListStorage } from "../types/storage.js";
 import type { SyncOp, SyncScope, SyncState, SyncStatus } from "../types/sync.js";
 import type { ListsOperation, TaskListOperation } from "../types/crdt.js";
@@ -7,6 +8,8 @@ type FetchFn = typeof fetch;
 type SyncEngineOptions = {
   storage: ListStorage;
   baseUrl: string;
+  /** The account the storage belongs to. */
+  account?: string;
   requestTimeoutMs?: number;
   fetchFn?: FetchFn;
   eventSourceFactory?: (url: string) => EventSource;
@@ -64,6 +67,7 @@ export function toSyncOps(
 export class SyncEngine {
   private storage: ListStorage;
   private baseUrl: string;
+  private account: string;
   private requestTimeoutMs: number;
   private fetchFn: FetchFn;
   private eventSourceFactory: ((url: string) => EventSource) | null;
@@ -86,6 +90,7 @@ export class SyncEngine {
   constructor(options: SyncEngineOptions) {
     this.storage = options.storage;
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
+    this.account = options.account ?? "";
     this.requestTimeoutMs =
       typeof options.requestTimeoutMs === "number" && options.requestTimeoutMs > 0
         ? Math.floor(options.requestTimeoutMs)
@@ -488,6 +493,10 @@ export class SyncEngine {
     try {
       const response = await this.fetchFn(url, {
         ...init,
+        headers: {
+          ...init.headers,
+          ...(this.account ? { [ACCOUNT_HEADER]: this.account } : {}),
+        },
         signal: controller.signal,
       });
       clearTimeout(timeout);
@@ -495,6 +504,11 @@ export class SyncEngine {
         try {
           window.location.assign("/auth/login");
         } catch {}
+      }
+      if (response.status === 412 && typeof window !== "undefined") {
+        // Somebody else signed in, in another tab. These lists stay saved for
+        // their account, and the page opens again with those of the new one.
+        window.location.reload();
       }
       return response;
     } catch (err) {

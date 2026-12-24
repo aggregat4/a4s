@@ -115,5 +115,8 @@ New and ported servers follow Notes (`apps/notes/server`):
   state or outbox from a tab's memory: saves merge into the stored state,
   outbox entries are records of their own, and a state and the operations
   that made it are saved in one transaction.
+- Every account has its own Tasklists database in the browser. The first account
+  keeps the default one; open databases only through `createListStorage`. Sync
+  requests name the account, and the server answers 412 if another is signed in.
 - OpenID Provider uses mtlog. Keep its curly-brace interpolation style and do
   not use `.With` metadata logging there.

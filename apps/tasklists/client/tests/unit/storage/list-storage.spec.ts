@@ -278,3 +278,25 @@ test("the other tabs hear of the operations a tab saves", async () => {
   stopA();
   assert.deepEqual(heardByA, []);
 });
+
+test("each account has lists of its own, and the first keeps the ones saved before", async () => {
+  const { dbName, storage: before } = await open();
+  const crdt = new ListsCRDT({ actorId: "actor" });
+  crdt.resetFromState({ clock: 3, entries: [] });
+  await before.persistRegistry(crdt.exportState());
+
+  const openAs = (account: string) =>
+    createListStorage({ dbName, account, requestPersistence: false });
+  const clockFor = async (account: string) =>
+    (await (await openAs(account)).loadRegistry()).state?.clock;
+
+  assert.equal(await clockFor("alice"), 3);
+  assert.equal(await clockFor("bob"), undefined);
+
+  // An import clears the lists, which must not give the database away.
+  await (await openAs("alice")).clear();
+  crdt.resetFromState({ clock: 5, entries: [] });
+  await (await openAs("bob")).persistRegistry(crdt.exportState());
+  assert.equal(await clockFor("alice"), undefined);
+  assert.equal(await clockFor("bob"), 5);
+});

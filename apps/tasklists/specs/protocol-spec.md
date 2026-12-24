@@ -42,6 +42,15 @@ understand CRDT payloads.
 - `payload`: CRDT operation payload (opaque to server).
 - `serverSeq`: assigned by server on ingestion.
 
+## Accounts
+
+The page sets the cookie `tasklists_account`, an opaque id of the signed-in
+account. Clients keep the lists of each account apart and send the id of the
+account whose lists they have open in the header `Tasklists-Account`. If somebody
+else is signed in, the server answers `412 Precondition Failed` and changes
+nothing; the client reloads to open the lists of the new account. Requests
+without the header are about the signed-in account.
+
 ## Endpoints
 
 ### GET /sync/bootstrap

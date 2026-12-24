@@ -334,6 +334,10 @@ func requireUserID(w http.ResponseWriter, r *http.Request) (string, bool) {
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthorized"})
 		return "", false
 	}
+	if account := r.Header.Get(accountHeader); account != "" && account != accountID(userID) {
+		writeJSON(w, http.StatusPreconditionFailed, errorResponse{Error: "another account is signed in"})
+		return "", false
+	}
 	return userID, true
 }
 

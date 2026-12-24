@@ -1,9 +1,10 @@
 import { ListRepository } from "../app/list-repository.js";
-import { DEFAULT_DB_NAME as LISTS_DB_NAME } from "../storage/list-storage.js";
+import { currentAccount } from "../app/account.js";
+import { accountDatabaseName } from "../storage/list-storage.js";
 import type { SeedConfig } from "../app/demo-seed.js";
 import "../ui/components/app-shell.js";
 
-async function resetPersistentStorageIfNeeded() {
+async function resetPersistentStorageIfNeeded(account: string) {
   const params = new URLSearchParams(window.location.search);
   if (!params.has("resetStorage")) {
     return;
@@ -11,6 +12,7 @@ async function resetPersistentStorageIfNeeded() {
   if (!("indexedDB" in window)) {
     return;
   }
+  const databaseName = await accountDatabaseName({ account });
   await new Promise<void>((resolve) => {
     let settled = false;
     const finish = () => {
@@ -19,7 +21,7 @@ async function resetPersistentStorageIfNeeded() {
       resolve();
     };
     try {
-      const request = indexedDB.deleteDatabase(LISTS_DB_NAME);
+      const request = indexedDB.deleteDatabase(databaseName);
       request.onsuccess = finish;
       request.onerror = finish;
       request.onblocked = finish;
@@ -149,11 +151,13 @@ export async function bootstrapListsApp(
   if (typeof customElements.upgrade === "function") {
     customElements.upgrade(appRoot);
   }
-  await resetPersistentStorageIfNeeded();
+  const account = currentAccount();
+  await resetPersistentStorageIfNeeded(account);
   const enableSync = shouldEnableSync();
   const enableDemoSeed =
     new URLSearchParams(window.location.search).get("demo") === "1";
   const repository = new ListRepository({
+    storageOptions: { account },
     sync: null,
   });
   const appRootElement = appRoot as HTMLElement & {

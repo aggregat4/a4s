@@ -1,7 +1,7 @@
 import { ListsCRDT } from "../domain/crdt/lists-crdt.js";
 import { TaskListCRDT } from "../domain/crdt/task-list-crdt.js";
 import { createActorId } from "../domain/crdt/ids.js";
-import { createListStorage } from "../storage/list-storage.js";
+import { createListStorage, type StorageOptions } from "../storage/list-storage.js";
 import { hydrateFromStorage } from "../storage/hydrator.js";
 import type {
   ListCreateInput,
@@ -28,7 +28,6 @@ import { createClientId, SyncEngine, toSyncOps } from "./sync-engine.js";
 import { parseExportSnapshotText } from "./export-snapshot.js";
 
 type ListRecord = { crdt: TaskListCRDT };
-type StorageOptions = Record<string, unknown>;
 type StorageFactory = (options?: StorageOptions) => Promise<ListStorage>;
 type ListFactory = (listId: ListId, state: ListState | null, actorId: string) => TaskListCRDT;
 type RegistryListener = (snapshot: ListRegistryEntry[]) => void;
@@ -363,6 +362,7 @@ export class ListRepository {
     this._sync = new SyncEngine({
       storage: this._storage,
       baseUrl: normalized,
+      account: this._storageOptions.account,
       onRemoteOps: async (ops) => this.applyRemoteOps(ops),
       onSnapshot: async ({ snapshot }) => {
         if (!(await this.applySnapshotBlob(snapshot))) {

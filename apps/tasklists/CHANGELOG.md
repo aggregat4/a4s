@@ -15,6 +15,12 @@ Release notes for a tag are taken from the matching version section, so the
 - "Sign out" under Options. The lists stay in the browser, and changes that were
   not sent yet are sent after the next sign-in with the same account.
 
+### Fixed
+
+- Several people can use Tasklists in one browser. Each account has its own
+  lists there. Before, the next person saw the lists of the previous one instead
+  of their own, and nothing was synced.
+
 ### Security
 
 - After signing in, users always stay on this site. Before, a link to it with
