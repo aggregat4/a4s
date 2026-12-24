@@ -224,8 +224,10 @@ endpoints, so use unit state, logs, and an authenticated smoke test for them.
 ## Nginx and certificates
 
 Nginx is split into one site per service plus shared proxy, TLS, SSE, and
-rate-limit snippets. `nginx/conf.d/a4-rate-limits.conf` belongs in
-`/etc/nginx/conf.d`, where Debian includes it inside the `http` context.
+rate-limit snippets. The files in `nginx/conf.d` belong in `/etc/nginx/conf.d`,
+where Debian includes them inside the `http` context. The OpenID Provider's
+site needs the log format defined there, which keeps the secrets of emailed
+links out of the access log.
 
 All sites refer to a Let's Encrypt certificate named `a4services`. The
 certificate covers every configured public service hostname:
@@ -245,7 +247,7 @@ the shared files and sites, enable the desired site symlinks, and test before
 reloading:
 
 ```bash
-sudo install -m 0644 deploy/nginx/conf.d/a4-rate-limits.conf /etc/nginx/conf.d/
+sudo install -m 0644 deploy/nginx/conf.d/*.conf /etc/nginx/conf.d/
 sudo install -m 0644 deploy/nginx/snippets/*.conf /etc/nginx/snippets/
 sudo install -m 0644 deploy/nginx/sites/*.conf /etc/nginx/sites-available/
 sudo ln -s /etc/nginx/sites-available/bookmarks.conf /etc/nginx/sites-enabled/bookmarks.conf
