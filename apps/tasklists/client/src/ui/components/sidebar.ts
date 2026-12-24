@@ -276,6 +276,14 @@ class SidebarElement extends HTMLElement {
                     </button>
                   </div>
                 </div>
+                <form
+                  class="sidebar-section sidebar-actions"
+                  method="post"
+                  action="/auth/logout"
+                  @submit=${this.handleSignOut}
+                >
+                  <button type="submit">Sign out</button>
+                </form>
                 <dl class="sidebar-version" data-role="app-versions">
                   <dt>Service</dt>
                   <dd>${this.serverVersion ?? "unknown"}</dd>
@@ -340,6 +348,16 @@ class SidebarElement extends HTMLElement {
       listEl,
       { host: this }
     );
+  }
+
+  /**
+   * The server ends the session and leads to the sign-in page; the lists stay
+   * in this browser. Offline, that would leave the app for an error page.
+   */
+  handleSignOut(event: Event) {
+    if (navigator.onLine !== false) return;
+    event.preventDefault();
+    window.alert("You are offline. Connect to the internet to sign out.");
   }
 
   handleActionsToggle(event: Event) {

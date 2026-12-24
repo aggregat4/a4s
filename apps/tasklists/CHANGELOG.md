@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- "Sign out" under Options. The lists stay in the browser, and changes that were
+  not sent yet are sent after the next sign-in with the same account.
+
 ### Security
 
 - After signing in, users always stay on this site. Before, a link to it with

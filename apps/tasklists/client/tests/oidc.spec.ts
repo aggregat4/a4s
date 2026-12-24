@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures";
+import { openSidebarOptions } from "./helpers/sidebar";
 
 const IDP_ORIGIN = "http://127.0.0.1:8001";
 const SESSION_COOKIE = "baselib-oidc-session-cookie";
@@ -51,5 +52,40 @@ test.describe("OIDC session reauthentication", () => {
     expect(
       (await context.cookies()).some((cookie) => cookie.name === SESSION_COOKIE)
     ).toBe(true);
+  });
+});
+
+test.describe("signing out", () => {
+  test("ends the session and keeps the lists in the browser", async ({ page }) => {
+    // Nothing reaches the server, so the list is only in this browser.
+    await page.route("**/sync/**", (route) => route.abort());
+    await page.goto("/");
+    await openSidebarOptions(page);
+    page.once("dialog", (dialog) => dialog.accept("Kept here"));
+    await page.getByRole("button", { name: "Add list" }).click();
+    const list = page.locator(".sidebar-list-button", { hasText: "Kept here" });
+    await expect(list).toBeVisible();
+
+    // The mock provider signs in again without asking.
+    const providerAsked = page.waitForRequest((request) =>
+      request.url().startsWith(`${IDP_ORIGIN}/auth`)
+    );
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await providerAsked;
+    await page.waitForURL("/");
+    await expect(list).toBeVisible();
+  });
+
+  test("offline, it says why it cannot sign out", async ({ page, context }) => {
+    await page.goto("/");
+    await openSidebarOptions(page);
+    await context.setOffline(true);
+    const message = page.waitForEvent("dialog").then(async (dialog) => {
+      await dialog.accept();
+      return dialog.message();
+    });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    expect(await message).toContain("offline");
+    await expect(page.locator("[data-role='lists-app']")).toBeVisible();
   });
 });
