@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.3.0] - 2026-12-24
+
 ### Security
 
 - Signing in requires a verified email address. Until now anybody could
