@@ -20,8 +20,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/aggregat4/a4s/pkg/publichttp"
 
 	"github.com/go-shiori/go-readability"
 	"golang.org/x/net/html"
@@ -85,7 +86,7 @@ type Options struct {
 func New(opts Options) *Fetcher {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if !opts.AllowPrivate {
-		dialer.Control = refusePrivate
+		dialer.Control = publichttp.RefusePrivate
 	}
 	transport := &http.Transport{
 		Proxy:                 nil,
@@ -120,21 +121,6 @@ func New(opts Options) *Fetcher {
 		nextSlot: map[string]time.Time{},
 		robots:   map[string]robotsEntry{},
 	}
-}
-
-// refusePrivate stops connections to addresses that are not on the public
-// internet, so that a submitted URL cannot reach the server's own network.
-func refusePrivate(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
-		return fmt.Errorf("%s is not a public address", host)
-	}
-	return nil
 }
 
 // ErrDisallowed is returned when robots.txt asks robots not to read a page.

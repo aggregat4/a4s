@@ -1,13 +1,16 @@
 package feed
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/aggregat4/a4s/pkg/publichttp"
 	"github.com/mmcdole/gofeed"
 )
 
@@ -19,11 +22,13 @@ type Fetcher struct {
 	parser *gofeed.Parser
 }
 
+// maxFeedBytes is the size of the largest feed that is read. A larger one is
+// refused, since the part before the limit is no complete document.
+const maxFeedBytes = 20 << 20
+
 func NewFetcher() *Fetcher {
 	return &Fetcher{
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-		},
+		client: publichttp.NewClient(30 * time.Second),
 		parser: gofeed.NewParser(),
 	}
 }
@@ -99,7 +104,15 @@ func (f *Fetcher) FetchFeed(ctx context.Context, url string, validators Validato
 		return nil, fmt.Errorf("feed returned non-200 status code: %d", resp.StatusCode)
 	}
 
-	feedContent, err := f.parser.Parse(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("error reading feed: %w", err)
+	}
+	if len(body) > maxFeedBytes {
+		return nil, fmt.Errorf("feed is larger than %d MB", maxFeedBytes>>20)
+	}
+
+	feedContent, err := f.parser.Parse(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("error parsing feed: %w", err)
 	}

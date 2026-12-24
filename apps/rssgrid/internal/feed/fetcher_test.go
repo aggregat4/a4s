@@ -1,9 +1,11 @@
 package feed
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -102,6 +104,7 @@ func TestFetcher_FetchFeed_ConditionalRequest(t *testing.T) {
 	defer srv.Close()
 
 	fetcher := NewFetcher()
+	fetcher.client = srv.Client() // NewFetcher's own refuses local servers
 
 	// Unconditional request returns content and cache information.
 	result, err := fetcher.FetchFeed(context.Background(), srv.URL, Validators{})
@@ -128,5 +131,35 @@ func TestFetcher_FetchFeed_ConditionalRequest(t *testing.T) {
 	}
 	if !result.NotModified() {
 		t.Errorf("expected not modified, got %+v", result)
+	}
+}
+
+// Anybody with an account can subscribe to any address.
+func TestFetcher_FetchFeed_RefusesInternalAddresses(t *testing.T) {
+	requested := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requested = true }))
+	defer srv.Close()
+
+	_, err := NewFetcher().FetchFeed(context.Background(), srv.URL, Validators{})
+	if err == nil || !strings.Contains(err.Error(), "not a public address") {
+		t.Errorf("expected the address to be refused, got %v", err)
+	}
+	if requested {
+		t.Error("the internal server was asked")
+	}
+}
+
+func TestFetcher_FetchFeed_RefusesOversizedFeeds(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<rss version="2.0"><channel><title>Big</title></channel></rss>`))
+		_, _ = w.Write(bytes.Repeat([]byte(" "), maxFeedBytes))
+	}))
+	defer srv.Close()
+
+	fetcher := NewFetcher()
+	fetcher.client = srv.Client()
+	_, err := fetcher.FetchFeed(context.Background(), srv.URL, Validators{})
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("expected the feed to be refused, got %v", err)
 	}
 }

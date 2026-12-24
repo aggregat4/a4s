@@ -16,6 +16,12 @@ Release notes for a tag are taken from the matching version section, so the
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.
 
+### Security
+
+- The portal refuses to read pages from more kinds of internal address, such as
+  those of VPNs, and from services that only the server itself can reach on its
+  public address.
+
 ## [v0.2.0] - 2026-12-20
 
 ### Added

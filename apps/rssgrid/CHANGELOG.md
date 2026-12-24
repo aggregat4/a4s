@@ -16,6 +16,11 @@ Release notes for a tag are taken from the matching version section, so the
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.
 
+### Security
+
+- Feeds are only fetched from public addresses, so a subscription can no longer
+  reach the server's own network. Feeds larger than 20 MB are refused.
+
 ## [v1.7.0] - 2026-12-20
 
 ### Changed

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aggregat4/a4s/pkg/publichttp"
 	"github.com/go-shiori/go-readability"
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -23,10 +24,7 @@ type Crawler struct {
 func (crawler *Crawler) Run(quitChannel <-chan struct{}) {
 	ticker := time.NewTicker(time.Duration(crawler.Config.FeedCrawlingIntervalSeconds) * time.Second)
 	log.Println("Starting bookmark crawler")
-	// use a custom http client so we can set a timeout to make sure we don't hang indefinitely on foreign servers
-	downloadHttpClient := &http.Client{
-		Timeout: time.Duration(crawler.Config.MaxContentDownloadTimeoutSeconds) * time.Second,
-	}
+	downloadHttpClient := publichttp.NewClient(time.Duration(crawler.Config.MaxContentDownloadTimeoutSeconds) * time.Second)
 	sanitisationPolicy := bluemonday.UGCPolicy()
 	go func() {
 		for {

@@ -19,6 +19,12 @@ Release notes for a tag are taken from the matching version section, so the
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.
 
+### Security
+
+- The crawler for read-later articles only connects to public addresses. Before,
+  a bookmark could make it read pages of the server's own network and show them
+  in the feed.
+
 ## [v1.4.0] - 2026-12-20
 
 ### Changed
