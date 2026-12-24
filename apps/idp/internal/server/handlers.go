@@ -547,14 +547,14 @@ func (controller *Controller) handleRegularLogin(w http.ResponseWriter, r *http.
 	}
 
 	// Validate credentials
-	valid, err := controller.validateCredentials(username, password)
+	_, refusal, err := controller.authenticate(username, password)
 	if err != nil {
 		logging.Error(handlersLogger, "Error validating credentials: {Error}", err)
 		stringResponse(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	if !valid {
-		stringResponse(w, http.StatusUnauthorized, "Invalid credentials")
+	if refusal != "" {
+		stringResponse(w, http.StatusUnauthorized, refusal)
 		return
 	}
 
@@ -579,14 +579,15 @@ func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Re
 	}
 
 	// Validate credentials
-	valid, err := controller.validateCredentials(username, password)
+	user, refusal, err := controller.authenticate(username, password)
 	if err != nil {
 		logging.Error(handlersLogger, "Error validating credentials: {Error}", err)
 		sendInternalOAuthError(w, r, err, redirectUrl, state)
 		return
 	}
-	if !valid {
-		sendOauthError(w, r, redirectUrl, "access_denied", "Invalid credentials", state)
+	if refusal != "" {
+		// See https://openid.net/specs/openid-connect-core-1_0.html#AuthError
+		sendOauthError(w, r, redirectUrl, "access_denied", refusal, state)
 		return
 	}
 
@@ -599,20 +600,6 @@ func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Re
 
 	if !slices.Contains(client.RedirectUris, redirectUri) {
 		sendOauthError(w, r, redirectUrl, "invalid_client", "Invalid redirect URI", state)
-		return
-	}
-
-	// Get user for OAuth flow
-	user, err := controller.Store.FindUser(username)
-	if err != nil {
-		sendInternalOAuthError(w, r, err, redirectUrl, state)
-		return
-	}
-
-	if user == nil {
-		logging.Debug(handlersLogger, "User not found with username")
-		// See https://openid.net/specs/openid-connect-core-1_0.html#AuthError
-		sendOauthError(w, r, redirectUrl, "access_denied", "Invalid username or password", state)
 		return
 	}
 
@@ -746,6 +733,13 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 	}
 	logging.Info(handlersLogger, "register handler ALTCHA verification successful")
 
+	hashedPassword, err := crypto.HashPassword(password)
+	if err != nil {
+		logging.Error(handlersLogger, "register handler error hashing password: {Error}", err)
+		controller.renderRegisterError(w, email, "Internal error", altchaChallenge, http.StatusInternalServerError)
+		return
+	}
+
 	// Check if user already exists
 	logging.Info(handlersLogger, "register handler checking if user exists email={Email}", email)
 	existingUser, err := controller.Store.FindUser(email)
@@ -813,7 +807,7 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 
 		// OK, we don't need to debounce the user, we can resend the verification email
 		logging.Info(handlersLogger, "register handler resending verification email for unverified user")
-		err = controller.sendVerificationEmail(email)
+		err = controller.sendVerificationEmail(email, hashedPassword)
 		if err != nil {
 			logging.Error(handlersLogger, "register handler error sending verification email: {Error}", err)
 			controller.renderRegisterError(w, email, "Internal error", altchaChallenge, http.StatusInternalServerError)
@@ -827,13 +821,6 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 
 	// Create new user
 	logging.Info(handlersLogger, "register handler creating new user email={Email}", email)
-	hashedPassword, err := crypto.HashPassword(password)
-	if err != nil {
-		logging.Error(handlersLogger, "register handler error hashing password: {Error}", err)
-		controller.renderRegisterError(w, email, "Internal error", altchaChallenge, http.StatusInternalServerError)
-		return
-	}
-
 	err = controller.Store.CreateUser(email, hashedPassword)
 	if err != nil {
 		logging.Error(handlersLogger, "register handler error creating user: {Error}", err)
@@ -843,7 +830,7 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 
 	// Send verification email
 	logging.Info(handlersLogger, "register handler sending verification email for new user")
-	err = controller.sendVerificationEmail(email)
+	err = controller.sendVerificationEmail(email, hashedPassword)
 	if err != nil {
 		logging.Error(handlersLogger, "register handler error sending verification email: {Error}", err)
 		controller.renderRegisterError(w, email, "Internal error", altchaChallenge, http.StatusInternalServerError)
@@ -905,7 +892,7 @@ func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if verificationToken == nil {
+	if verificationToken == nil || verificationToken.Type != "registration" {
 		logging.Info(handlersLogger, "verify handler token not found code={Code}", code)
 		page := VerifyPage{
 			Error: "Invalid or expired verification code",
@@ -930,21 +917,13 @@ func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Mark user as verified
-	err = controller.Store.VerifyUser(verificationToken.Email)
+	err = controller.Store.CompleteRegistration(*verificationToken)
 	if err != nil {
 		logging.Error(handlersLogger, "verify handler error verifying user: {Error}", err)
 		page := VerifyPage{
 			Error: "Internal error",
 		}
 		controller.renderTemplate(w, "verify.html", page, http.StatusInternalServerError)
-		return
-	}
-
-	// Delete the verification token
-	err = controller.Store.DeleteVerificationToken(code)
-	if err != nil {
-		logging.Error(handlersLogger, "verify handler error deleting token: {Error}", err)
-		sendInternalOAuthError(w, r, err, nil, "Internal error")
 		return
 	}
 
@@ -1358,18 +1337,25 @@ func (controller *Controller) LandingPageHandler(w http.ResponseWriter, r *http.
 
 // Helper methods
 
-func (controller *Controller) validateCredentials(username, password string) (bool, error) {
-	user, err := controller.Store.FindUser(username)
+// authenticate returns the user with these credentials, or the reason to give for
+// refusing them. Only the right password reveals that an account is unverified.
+func (controller *Controller) authenticate(username, password string) (user *repository.User, refusal string, err error) {
+	user, err = controller.Store.FindUser(username)
 	if err != nil {
-		return false, err
+		return nil, "", err
 	}
-	if user == nil {
-		return false, nil
+	if user == nil || !crypto.CheckPasswordHash(password, user.Password) {
+		return nil, "Invalid credentials", nil
 	}
-	return crypto.CheckPasswordHash(password, user.Password), nil
+	if !user.Verified {
+		return nil, "Email address not verified", nil
+	}
+	return user, "", nil
 }
 
-func (controller *Controller) sendVerificationEmail(email string) error {
+// sendVerificationEmail sends a link that verifies the address and activates the
+// password it was registered with.
+func (controller *Controller) sendVerificationEmail(email, hashedPassword string) error {
 	// Generate verification token
 	token := uuid.New().String()
 	verificationToken := repository.VerificationToken{
@@ -1378,6 +1364,8 @@ func (controller *Controller) sendVerificationEmail(email string) error {
 		Type:    "registration",
 		Created: time.Now().Unix(),
 		Expires: time.Now().Add(24 * time.Hour).Unix(),
+
+		HashedPassword: hashedPassword,
 	}
 
 	err := controller.Store.CreateVerificationToken(verificationToken)

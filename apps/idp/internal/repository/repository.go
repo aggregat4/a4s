@@ -191,6 +191,21 @@ var mymigrations = []migrations.Migration{
 		CREATE INDEX IF NOT EXISTS idx_refresh_tokens_revoked_at ON refresh_tokens(revoked_at);
 		`,
 	},
+	{
+		SequenceId: 8,
+		Sql: `
+		-- The password hash a registration link activates; empty for other tokens
+		ALTER TABLE verification_tokens ADD COLUMN password TEXT NOT NULL DEFAULT '';
+
+		-- Links sent before this column existed carry no password: a new one has to
+		-- be requested by registering again
+		DELETE FROM verification_tokens WHERE type = 'registration';
+
+		-- Unverified users could sign in before: end the access they were given
+		DELETE FROM codes WHERE email IN (SELECT email FROM users WHERE is_verified = 0);
+		DELETE FROM refresh_tokens WHERE email IN (SELECT email FROM users WHERE is_verified = 0);
+		`,
+	},
 }
 
 type Store struct {
@@ -220,6 +235,9 @@ type VerificationToken struct {
 	Type    string
 	Created int64
 	Expires int64
+	// HashedPassword is what a registration token sets as the account's
+	// password once it is used. It is empty for other types.
+	HashedPassword string
 }
 
 // Add new types for scopes and claims
@@ -396,15 +414,15 @@ func (store *Store) FindUser(email string) (*User, error) {
 
 func (store *Store) CreateVerificationToken(token VerificationToken) error {
 	_, err := store.db.Exec(
-		"INSERT INTO verification_tokens (token, email, type, created, expires) VALUES (?, ?, ?, ?, ?)",
-		token.Token, token.Email, token.Type, token.Created, token.Expires,
+		"INSERT INTO verification_tokens (token, email, type, created, expires, password) VALUES (?, ?, ?, ?, ?, ?)",
+		token.Token, token.Email, token.Type, token.Created, token.Expires, token.HashedPassword,
 	)
 	return err
 }
 
 func (store *Store) FindVerificationToken(token string) (*VerificationToken, error) {
 	rows, err := store.db.Query(
-		"SELECT token, email, type, created, expires FROM verification_tokens WHERE token = ?",
+		"SELECT token, email, type, created, expires, password FROM verification_tokens WHERE token = ?",
 		token,
 	)
 	if err != nil {
@@ -414,7 +432,7 @@ func (store *Store) FindVerificationToken(token string) (*VerificationToken, err
 
 	if rows.Next() {
 		var vt VerificationToken
-		err = rows.Scan(&vt.Token, &vt.Email, &vt.Type, &vt.Created, &vt.Expires)
+		err = rows.Scan(&vt.Token, &vt.Email, &vt.Type, &vt.Created, &vt.Expires, &vt.HashedPassword)
 		if err != nil {
 			return nil, err
 		}
@@ -425,7 +443,7 @@ func (store *Store) FindVerificationToken(token string) (*VerificationToken, err
 
 func (store *Store) FindVerificationTokenByEmail(email string) ([]*VerificationToken, error) {
 	rows, err := store.db.Query(
-		"SELECT token, email, type, created, expires FROM verification_tokens WHERE email = ?",
+		"SELECT token, email, type, created, expires, password FROM verification_tokens WHERE email = ?",
 		email,
 	)
 	if err != nil {
@@ -436,7 +454,7 @@ func (store *Store) FindVerificationTokenByEmail(email string) ([]*VerificationT
 	var tokens []*VerificationToken
 	for rows.Next() {
 		var vt VerificationToken
-		err = rows.Scan(&vt.Token, &vt.Email, &vt.Type, &vt.Created, &vt.Expires)
+		err = rows.Scan(&vt.Token, &vt.Email, &vt.Type, &vt.Created, &vt.Expires, &vt.HashedPassword)
 		if err != nil {
 			return nil, err
 		}
@@ -474,6 +492,29 @@ func (store *Store) DeleteUnverifiedUsers(maxAge time.Duration) error {
 		WHERE is_verified = 0 
 		AND last_updated < ?`, time.Now().Add(-maxAge).Unix())
 	return err
+}
+
+// CompleteRegistration verifies the account of a registration token and gives it
+// the password that was submitted with that registration, because anybody can
+// register an address they don't own. It removes every registration token of the
+// account, and never changes one that is already verified.
+func (store *Store) CompleteRegistration(token VerificationToken) error {
+	tx, err := store.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec("UPDATE users SET is_verified = 1, password = ?, last_updated = ? WHERE email = ? AND is_verified = 0",
+		token.HashedPassword, time.Now().Unix(), token.Email)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec("DELETE FROM verification_tokens WHERE email = ? AND type = 'registration'", token.Email)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (store *Store) VerifyUser(email string) error {

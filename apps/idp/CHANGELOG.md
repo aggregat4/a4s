@@ -10,6 +10,16 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Security
+
+- Signing in requires a verified email address. Until now anybody could
+  register somebody else's address and sign in with it straight away. Access
+  that unverified accounts already have ends with this version.
+- A verification link activates the password it was requested with. Before,
+  an account kept the password of whoever registered the address first, even
+  when its owner registered and verified it later. Verification links sent by
+  earlier versions no longer work: register again to get a new one.
+
 ## [v2.2.3] - 2026-12-20
 
 ### Security
