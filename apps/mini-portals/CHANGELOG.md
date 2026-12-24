@@ -12,6 +12,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Fixed
 
+- Signing in no longer ends on a bare "Unauthorized" page when it takes longer
+  than 5 minutes: there is an hour, and a failed attempt offers to try again.
+  Several tabs can sign in at the same time and each return to their page.
+- Sending a form after the session ended leads back to the app after signing in,
+  not to an error page. The form has to be sent again.
 - An upgrade that fails while it changes the database leaves the database as it
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.

@@ -1,12 +1,8 @@
 package oidc
 
 import (
-	"encoding/base64"
-	"log"
 	"net/http"
-	"strings"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gorilla/sessions"
 )
 
@@ -58,40 +54,4 @@ func getSessionFlashesStd(session *sessions.Session, key string) []string {
 		}
 	}
 	return flashesList
-}
-
-// HandleIdTokenFunc is a function type that handles the ID token after successful authentication
-type HandleIdTokenFuncStd func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken) error
-
-// CreateSTDSessionBasedOidcDelegate creates a delegate function that handles the OIDC callback
-// and redirects to the original request URL or fallback URL
-func CreateSTDSessionBasedOidcDelegate(handleIdToken HandleIdTokenFuncStd, fallbackRedirectUrl string) func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken, state string) error {
-	return func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken, state string) error {
-		err := handleIdToken(w, r, idToken)
-		if err != nil {
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return err
-		}
-
-		stateParts := strings.Split(state, "|")
-		if len(stateParts) > 1 {
-			originalRequestUrlBase64 := stateParts[1]
-			decodedOriginalRequestUrl, err := base64.StdEncoding.DecodeString(originalRequestUrlBase64)
-			if err != nil {
-				log.Println(err)
-				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-				return err
-			}
-			// Browsers read an address that starts with two slashes, or with a
-			// slash and a backslash, as another site.
-			localUrl := "/" + strings.TrimLeft(string(decodedOriginalRequestUrl), `/\`)
-			http.Redirect(w, r, localUrl, http.StatusFound)
-			return nil
-		} else {
-			// this is just for robustness, if the state is valid, but does not contain a redirect URL
-			// we just go to the fallback URL
-			http.Redirect(w, r, fallbackRedirectUrl, http.StatusFound)
-			return nil
-		}
-	}
 }

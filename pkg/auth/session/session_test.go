@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -117,6 +118,139 @@ func TestSignInStaysOnTheApplicationsSite(t *testing.T) {
 		res.Body.Close()
 		if landed != app.URL+want {
 			t.Errorf("a sign-in from %s ends at %q, want %q", path, landed, app.URL+want)
+		}
+	}
+}
+
+// tab is a browser tab that stops at the provider, where the user signs in.
+type tab struct {
+	t      *testing.T
+	client *http.Client
+}
+
+func newBrowser(t *testing.T) *http.Client {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Jar: jar, CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+		if req.URL.Path == "/auth" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+}
+
+// open requests a page and returns the provider's address it leads to.
+func (b tab) open(method, address string) string {
+	b.t.Helper()
+	req, err := http.NewRequest(method, address, nil)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	res, err := b.client.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusFound {
+		b.t.Fatalf("%s %s: status %d, want a redirect to the provider", method, address, res.StatusCode)
+	}
+	return res.Header.Get("Location")
+}
+
+// get returns where a request ends, with the status and the page.
+func (b tab) get(address string) (path string, status int, body string) {
+	b.t.Helper()
+	res, err := b.client.Get(address)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	content, _ := io.ReadAll(res.Body)
+	return res.Request.URL.Path, res.StatusCode, string(content)
+}
+
+func TestTabsThatSignInAtTheSameTimeEachReturnToTheirPage(t *testing.T) {
+	app := signInApp(t, nil)
+	browser := tab{t, newBrowser(t)}
+	first := browser.open(http.MethodGet, app.URL+"/first")
+	second := browser.open(http.MethodGet, app.URL+"/second")
+	for _, attempt := range []struct{ provider, want string }{{second, "/second"}, {first, "/first"}} {
+		if path, status, body := browser.get(attempt.provider); path != attempt.want || status != http.StatusOK || body != "mock-user" {
+			t.Errorf("ended on %s with status %d: %q, want %s", path, status, body, attempt.want)
+		}
+	}
+}
+
+func TestSignInAfterSendingAFormDoesNotReturnToItsAddress(t *testing.T) {
+	app := signInApp(t, nil)
+	browser := tab{t, newBrowser(t)}
+	provider := browser.open(http.MethodPost, app.URL+"/feeds/1/seen")
+	if path, status, _ := browser.get(provider); path != "/" || status != http.StatusOK {
+		t.Errorf("ended on %s with status %d, want /", path, status)
+	}
+}
+
+func TestEveryAttemptToSignInGetsTheFullTime(t *testing.T) {
+	app := signInApp(t, nil)
+	client := newBrowser(t)
+	for range 2 {
+		res, err := client.Get(app.URL + "/page")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		cookies := res.Cookies()
+		if len(cookies) != 1 || cookies[0].MaxAge < 3600 {
+			t.Fatalf("cookies %v, want one that lasts an hour", cookies)
+		}
+	}
+}
+
+func TestAFailedSignInOffersToTryAgain(t *testing.T) {
+	app := signInApp(t, nil)
+	started := func(b tab) string {
+		provider, err := url.Parse(b.open(http.MethodGet, app.URL+"/page?a=1&b=2"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return url.QueryEscape(provider.Query().Get("state"))
+	}
+	inTime, late := tab{t, newBrowser(t)}, tab{t, newBrowser(t)}
+	for name, attempt := range map[string]struct {
+		browser tab
+		query   string
+	}{
+		"the provider refused":      {inTime, "error=access_denied&state=" + started(inTime)},
+		"the code is not valid":     {inTime, "code=unknown&state=" + started(inTime)},
+		"the attempt took too long": {tab{t, newBrowser(t)}, "code=code&state=" + started(late)},
+		"the callback has no state": {inTime, "code=code"},
+		"the state is not base64":   {inTime, "code=code&state=x|%25"},
+	} {
+		path, status, body := attempt.browser.get(app.URL + "/auth/callback?" + attempt.query)
+		if path != "/auth/callback" || status != http.StatusUnauthorized {
+			t.Errorf("%s: ended on %s with status %d", name, path, status)
+		}
+		want := `href="/page?a=1&amp;b=2"`
+		if strings.HasPrefix(name, "the callback") || strings.HasPrefix(name, "the state") {
+			want = `href="/"`
+		}
+		if !strings.Contains(body, want) {
+			t.Errorf("%s: no link %s in %q", name, want, body)
+		}
+	}
+}
+
+// Going back in the browser, or a second tab, can repeat a sign-in that worked.
+func TestRepeatingASignInKeepsTheUserSignedIn(t *testing.T) {
+	app := signInApp(t, nil)
+	browser := tab{t, newBrowser(t)}
+	provider := browser.open(http.MethodGet, app.URL+"/page")
+	for range 2 {
+		if path, status, body := browser.get(provider); path != "/page" || status != http.StatusOK || body != "mock-user" {
+			t.Errorf("ended on %s with status %d: %q", path, status, body)
 		}
 	}
 }

@@ -3,8 +3,11 @@ package oidc
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"html/template"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/crypto"
@@ -46,86 +49,160 @@ func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret 
 	}
 }
 
-// oidcStateCookieName is the cookie that carries the CSRF state for an
-// in-flight authorization request.
+// oidcStateCookieName is the cookie that proves that a callback answers an
+// authorization request of this browser. All attempts of a browser that are in
+// progress share its value, so that tabs can sign in side by side.
 const oidcStateCookieName = "oidc-callback-state-cookie"
+
+// signInTime is how long the user can take at the provider.
+const signInTime = time.Hour
 
 // CreateOidcAuthenticationMiddleware returns a middleware function that handles OIDC authentication
 func (oidcMiddleware *OidcConfiguration) CreateOidcAuthenticationMiddleware(isAuthenticated func(r *http.Request) bool, skipper func(r *http.Request) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !skipper(r) && !isAuthenticated(r) {
-				// Reuse an in-flight state cookie when one is present. A single
-				// cookie cannot hold more than one state, so overwriting it on
-				// every unauthenticated request would invalidate any authorization
-				// attempt that is already in progress in another tab or request.
-				state := ""
-				if existing, err := r.Cookie(oidcStateCookieName); err == nil && existing.Value != "" {
-					state = existing.Value
-				} else {
-					generated, err := crypto.RandomString(16)
-					if err != nil {
-						http.Error(w, "Unauthorized", http.StatusUnauthorized)
-						return
-					}
-					// encode the original request URL into the state
-					state = generated + "|" + base64.StdEncoding.EncodeToString([]byte(r.URL.String()))
-					http.SetCookie(w, &http.Cookie{
-						Name:     oidcStateCookieName,
-						Value:    state,
-						Path:     "/",
-						Expires:  time.Now().Add(time.Minute * 5),
-						HttpOnly: true,
-					})
-				}
-				http.Redirect(w, r, oidcMiddleware.oidcConfig.AuthCodeURL(state), http.StatusFound)
+			if skipper(r) || isAuthenticated(r) {
+				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(w, r)
+			nonce := stateNonce(r)
+			if nonce == "" {
+				generated, err := crypto.RandomString(16)
+				if err != nil {
+					http.Error(w, "Unauthorized", http.StatusUnauthorized)
+					return
+				}
+				nonce = generated
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     oidcStateCookieName,
+				Value:    nonce,
+				Path:     "/",
+				MaxAge:   int(signInTime.Seconds()),
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+			})
+			http.Redirect(w, r, oidcMiddleware.oidcConfig.AuthCodeURL(newState(nonce, r)), http.StatusFound)
 		})
 	}
 }
 
-// CreateOidcCallbackHandler creates a handler for the OIDC callback endpoint
-func (oidcMiddleware *OidcConfiguration) CreateOidcCallbackHandler(delegate func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken, state string) error) http.HandlerFunc {
+// newState returns the state of an authorization request: the nonce and, after
+// a "|", the page to return to. The address of a form that was sent is no page.
+func newState(nonce string, r *http.Request) string {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return nonce
+	}
+	return nonce + "|" + base64.StdEncoding.EncodeToString([]byte(r.URL.String()))
+}
+
+// stateNonce returns the nonce of the browser's attempts to sign in, or
+// nothing. Cookies of earlier versions have the page behind it.
+func stateNonce(r *http.Request) string {
+	cookie, err := r.Cookie(oidcStateCookieName)
+	if err != nil {
+		return ""
+	}
+	nonce, _, _ := strings.Cut(cookie.Value, "|")
+	return nonce
+}
+
+// returnAddress returns the page of the application that a state names, or the
+// fallback. It never leads to another site, whoever made the state.
+func returnAddress(state, fallback string) string {
+	_, encoded, _ := strings.Cut(state, "|")
+	address, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(address) == 0 {
+		return fallback
+	}
+	// Browsers read an address that starts with two slashes, or with a slash
+	// and a backslash, as another site.
+	return "/" + strings.TrimLeft(string(address), `/\`)
+}
+
+// CreateOidcCallbackHandler creates a handler for the OIDC callback endpoint.
+// startSession signs the user of a verified token in; then the browser goes back
+// to the page where the sign-in began, or to the fallback address.
+func (oidcMiddleware *OidcConfiguration) CreateOidcCallbackHandler(
+	isAuthenticated func(r *http.Request) bool,
+	startSession func(w http.ResponseWriter, r *http.Request, idToken *oidc.IDToken) error,
+	fallback string,
+) http.HandlerFunc {
 	verifier := oidcMiddleware.oidcProvider.Verifier(&oidc.Config{ClientID: oidcMiddleware.oidcConfig.ClientID})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// check state vs cookie
-		stateCookie, err := r.Cookie(oidcStateCookieName)
-		if err != nil {
-			log.Println(err)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if r.URL.Query().Get("state") != stateCookie.Value {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
+	return func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		state := query.Get("state")
+		page := returnAddress(state, fallback)
 
-		oauth2Token, err := oidcMiddleware.oidcConfig.Exchange(r.Context(), r.URL.Query().Get("code"))
-		if err != nil {
-			log.Println(err)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		nonce, _, _ := strings.Cut(state, "|")
+		if nonce == "" || nonce != stateNonce(r) {
+			// Repeating a sign-in that worked, as by going back, is no problem.
+			if isAuthenticated(r) {
+				http.Redirect(w, r, page, http.StatusFound)
+				return
+			}
+			log.Println("sign-in failed: it took too long, or began in another browser")
+			signInFailed(w, page)
 			return
 		}
-
-		rawIDToken, ok := oauth2Token.Extra("id_token").(string)
-		if !ok {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		if reason := query.Get("error"); reason != "" {
+			log.Printf("sign-in failed: the provider answered %q: %q", reason, query.Get("error_description"))
+			signInFailed(w, page)
 			return
 		}
-
-		idToken, err := verifier.Verify(r.Context(), rawIDToken)
+		idToken, err := oidcMiddleware.exchange(r.Context(), verifier, query.Get("code"))
 		if err != nil {
-			log.Println(err)
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			log.Printf("sign-in failed: %v", err)
+			signInFailed(w, page)
 			return
 		}
-
-		err = delegate(w, r, idToken, stateCookie.Value)
-		if err != nil {
+		if err := startSession(w, r, idToken); err != nil {
+			log.Printf("sign-in failed: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
-	})
+		http.SetCookie(w, &http.Cookie{Name: oidcStateCookieName, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.Redirect(w, r, page, http.StatusFound)
+	}
+}
+
+// exchange redeems an authorization code for the verified identity of the user.
+func (oidcMiddleware *OidcConfiguration) exchange(ctx context.Context, verifier *oidc.IDTokenVerifier, code string) (*oidc.IDToken, error) {
+	token, err := oidcMiddleware.oidcConfig.Exchange(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	rawIDToken, ok := token.Extra("id_token").(string)
+	if !ok {
+		return nil, errors.New("the provider sent no ID token")
+	}
+	return verifier.Verify(ctx, rawIDToken)
+}
+
+var signInFailedPage = template.Must(template.New("").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not signed in</title>
+</head>
+<body>
+<main>
+<h1>Not signed in</h1>
+<p>Signing in did not work, or it took too long.</p>
+<p><a href="{{.}}">Try again</a></p>
+</main>
+</body>
+</html>
+`))
+
+// signInFailed offers another attempt. It does not start one by itself, which
+// could go on forever.
+func signInFailed(w http.ResponseWriter, page string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusUnauthorized)
+	if err := signInFailedPage.Execute(w, page); err != nil {
+		log.Println(err)
+	}
 }

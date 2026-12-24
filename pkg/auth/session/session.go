@@ -93,8 +93,7 @@ func (m *Manager) OIDCMiddleware(skipper func(r *http.Request) bool) func(http.H
 }
 
 func (m *Manager) CallbackHandler() http.Handler {
-	delegate := baseliboidc.CreateSTDSessionBasedOidcDelegate(m.handleIDToken, m.fallbackURL)
-	return m.oidcConfig.CreateOidcCallbackHandler(delegate)
+	return m.oidcConfig.CreateOidcCallbackHandler(m.IsAuthenticated, m.handleIDToken, m.fallbackURL)
 }
 
 func (m *Manager) LoginHandler() http.HandlerFunc {

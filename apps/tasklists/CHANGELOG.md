@@ -17,6 +17,9 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Fixed
 
+- Signing in no longer ends on a bare "Unauthorized" page when it takes longer
+  than 5 minutes: there is an hour, and a failed attempt offers to try again.
+  Several tabs can sign in at the same time and each return to their page.
 - Several people can use Tasklists in one browser. Each account has its own
   lists there. Before, the next person saw the lists of the previous one instead
   of their own, and nothing was synced.

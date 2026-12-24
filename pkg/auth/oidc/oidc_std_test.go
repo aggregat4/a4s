@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
@@ -33,19 +34,20 @@ func TestMiddlewareReusesInFlightStateCookie(t *testing.T) {
 	stateCookie := cookies[0]
 	require.Equal(t, oidcStateCookieName, stateCookie.Name)
 
-	firstState := stateFromLocation(t, first)
-	require.Equal(t, stateCookie.Value, firstState)
+	firstNonce, firstPage, _ := strings.Cut(stateFromLocation(t, first), "|")
+	require.Equal(t, stateCookie.Value, firstNonce)
 
-	// A second unauthenticated request (for example a static asset requested
-	// while the user is still at the identity provider) must not rotate the
-	// in-flight state cookie.
+	// A second unauthenticated request (for example in another tab while the
+	// user is still at the identity provider) must not invalidate the first.
 	second := httptest.NewRecorder()
 	secondRequest := httptest.NewRequest(http.MethodGet, "/second", nil)
 	secondRequest.AddCookie(stateCookie)
 	handler.ServeHTTP(second, secondRequest)
 	require.Equal(t, http.StatusFound, second.Code)
-	require.Empty(t, second.Result().Cookies())
-	require.Equal(t, firstState, stateFromLocation(t, second))
+	require.Equal(t, stateCookie.Value, second.Result().Cookies()[0].Value)
+	secondNonce, secondPage, _ := strings.Cut(stateFromLocation(t, second), "|")
+	require.Equal(t, firstNonce, secondNonce)
+	require.NotEqual(t, firstPage, secondPage)
 }
 
 func stateFromLocation(t *testing.T, rec *httptest.ResponseRecorder) string {
