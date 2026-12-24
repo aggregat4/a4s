@@ -31,15 +31,25 @@ const test = base.extend<{}, { cssCoverageReport: void }>({
     });
   },
   page: async ({ page }, use, testInfo) => {
+    // Nothing the app does may be blocked by the server's
+    // Content-Security-Policy.
+    const blocked: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Content Security Policy")) {
+        blocked.push(message.text());
+      }
+    });
     const shouldTrack =
       isCssCoverageEnabled() && testInfo.project.name === "chromium";
     if (!shouldTrack) {
       await use(page);
+      expect(blocked).toEqual([]);
       return;
     }
     const coverageSession = await startCssCoverage(page);
     await use(page);
     await stopCssCoverage(coverageSession.session, coverageSession.styleSheetIds);
+    expect(blocked).toEqual([]);
   },
   cssCoverageReport: [
     async ({}, use, workerInfo) => {

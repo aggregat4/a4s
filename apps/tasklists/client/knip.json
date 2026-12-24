@@ -1,8 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
   "entry": [
-    "src/entrypoints/main.ts!",
-    "src/entrypoints/demo-seeds.ts!",
+    "src/entrypoints/app.ts!",
     "src/sw/sw.ts!"
   ],
   "project": [

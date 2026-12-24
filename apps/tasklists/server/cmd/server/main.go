@@ -9,14 +9,17 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/httpapi"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
 //go:embed all:static
@@ -29,13 +32,19 @@ var requiredStaticAssets = []string{
 	"styles.css",
 	"manifest.json",
 	"sw.js",
-	"entrypoints/main.js",
+	"entrypoints/app.js",
 	"icons/icon-192.png",
 	"icons/icon-512.png",
 	"icons/apple-touch-icon.png",
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	addr := ":8080"
 	if port := os.Getenv("PORT"); port != "" {
 		addr = ":" + port
@@ -48,11 +57,11 @@ func main() {
 		dbPath = "data.db"
 	}
 	if err := ensureParentDir(dbPath); err != nil {
-		log.Fatalf("db path error: %v", err)
+		return fmt.Errorf("db path error: %w", err)
 	}
 	store, err := storage.OpenSQLite(dbPath)
 	if err != nil {
-		log.Fatalf("storage error: %v", err)
+		return fmt.Errorf("storage error: %w", err)
 	}
 	defer func() {
 		if err := store.Close(); err != nil {
@@ -61,7 +70,7 @@ func main() {
 	}()
 
 	if err := store.Init(context.Background()); err != nil {
-		log.Fatalf("storage init error: %v", err)
+		return fmt.Errorf("storage init error: %w", err)
 	}
 
 	issuerURL := os.Getenv("OIDC_ISSUER_URL")
@@ -77,7 +86,7 @@ func main() {
 	var authManager *session.Manager
 	if authMode != "dev" {
 		if issuerURL == "" || clientID == "" || redirectURL == "" {
-			log.Fatalf("oidc config error: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_REDIRECT_URL are required unless SERVER_AUTH_MODE=dev")
+			return errors.New("oidc config error: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_REDIRECT_URL are required unless SERVER_AUTH_MODE=dev")
 		}
 		var err error
 		authManager, err = session.NewManager(session.Config{
@@ -93,7 +102,7 @@ func main() {
 			FallbackURL:    "/",
 		})
 		if err != nil {
-			log.Fatalf("auth config error: %v", err)
+			return fmt.Errorf("auth config error: %w", err)
 		}
 	}
 
@@ -123,7 +132,7 @@ func main() {
 	serverAPI := httpapi.NewServer(store, broadcaster, version)
 	serverAPI.RegisterRoutes(mux)
 	if err := registerStatic(mux); err != nil {
-		log.Fatalf("static asset error: %v", err)
+		return fmt.Errorf("static asset error: %w", err)
 	}
 
 	// Only the application document is gated by OIDC. Static assets are public
@@ -153,16 +162,33 @@ func main() {
 		handler = authManager.OIDCMiddleware(authSkipper)(handler)
 	}
 
-	server := &http.Server{
-		Addr:              addr,
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	server := httpserver.New(addr, withSecurityHeaders(handler))
+	server.RegisterOnShutdown(broadcaster.Close)
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	log.Printf("server listening on %s", addr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("server error: %v", err)
+	if err := httpserver.Run(ctx, server); err != nil {
+		return fmt.Errorf("server error: %w", err)
 	}
+	log.Printf("server stopped")
+	return nil
+}
+
+// contentSecurityPolicy allows only the app's own files. Its stylesheet and
+// the drag image have images in data URLs. There is no form-action: Chromium
+// also applies it to redirects, and signing out leads to the OpenID Provider.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; " +
+	"base-uri 'none'; frame-ancestors 'none'"
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func ensureParentDir(path string) error {

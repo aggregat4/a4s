@@ -4,13 +4,20 @@ import "sync"
 
 // Broadcaster manages Server-Sent Event connections per user.
 type Broadcaster struct {
-	mu    sync.RWMutex
-	conns map[string][]chan struct{}
+	mu     sync.RWMutex
+	conns  map[string][]chan struct{}
+	closed chan struct{}
 }
 
 // NewBroadcaster creates a new in-memory broadcaster.
 func NewBroadcaster() *Broadcaster {
-	return &Broadcaster{conns: make(map[string][]chan struct{})}
+	return &Broadcaster{conns: make(map[string][]chan struct{}), closed: make(chan struct{})}
+}
+
+// Close ends all event streams, which otherwise keep the server from shutting
+// down. Clients reconnect. Call it once.
+func (b *Broadcaster) Close() {
+	close(b.closed)
 }
 
 // Add registers a new notification channel for the given user.

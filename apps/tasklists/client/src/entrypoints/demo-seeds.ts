@@ -1,4 +1,4 @@
-export const PROTOTYPE_TASK_TEXTS = [
+const PROTOTYPE_TASK_TEXTS = [
   "Refill the bird feeder before the sparrows file another formal request.",
   "Check the fridge light still turns off, preferably without crawling inside again.",
   "Return the umbrella to the hallway, where it insists it lives.",
@@ -21,7 +21,7 @@ export const PROTOTYPE_TASK_TEXTS = [
   "Vacuum the carpet before it develops further geological features.",
 ];
 
-export const WEEKEND_PROJECT_TEXTS = [
+const WEEKEND_PROJECT_TEXTS = [
   "Patch the garden fence before the neighbor's cat launches another inspection.",
   "Clear the garage path so the bikes stop living under a tarp monarchy.",
   "Label the mystery cables basket before it becomes household folklore.",
@@ -44,7 +44,7 @@ export const WEEKEND_PROJECT_TEXTS = [
   "Back up family photos before the cloud picks favorites.",
 ];
 
-export const WORK_FOLLOWUP_TEXTS = [
+const WORK_FOLLOWUP_TEXTS = [
   "Email the design draft to Isla before the mockups develop sentience.",
   "Confirm sprint goals with DevOps so the servers stay optimistic.",
   "Schedule the retro while memories of the bugs are still polite.",
@@ -67,26 +67,26 @@ export const WORK_FOLLOWUP_TEXTS = [
   "Send a kudos round-up so everyone remembers we're on the same team.",
 ];
 
-export const createSeedItems = (slug: string, texts: string[]) =>
+const createSeedItems = (slug: string, texts: string[]) =>
   texts.map((text: string, index: number) => ({
     id: `${slug}-task-${index + 1}`,
     text,
     done: false,
   }));
 
-export const PROTOTYPE_TASK_LIST = {
+const PROTOTYPE_TASK_LIST = {
   id: "list-prototype",
   title: "Prototype Tasks",
   items: createSeedItems("prototype", PROTOTYPE_TASK_TEXTS),
 };
 
-export const WEEKEND_PROJECT_LIST = {
+const WEEKEND_PROJECT_LIST = {
   id: "list-weekend",
   title: "Weekend Projects",
   items: createSeedItems("weekend", WEEKEND_PROJECT_TEXTS),
 };
 
-export const WORK_FOLLOWUP_LIST = {
+const WORK_FOLLOWUP_LIST = {
   id: "list-work",
   title: "Work Follow-ups",
   items: createSeedItems("work", WORK_FOLLOWUP_TEXTS),

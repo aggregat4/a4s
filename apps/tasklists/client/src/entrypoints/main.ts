@@ -184,9 +184,3 @@ export async function bootstrapListsApp(
   window.listsApp = appRoot;
   return appRoot;
 }
-
-export {
-  resetPersistentStorageIfNeeded,
-  shouldEnableSync,
-  waitForDocumentReady,
-};

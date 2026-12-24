@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -595,5 +596,35 @@ func TestEventsRejectsStaleDatasetGenerationKey(t *testing.T) {
 	}
 	if payload.DatasetGenerationKey != bootstrap.DatasetGenerationKey {
 		t.Fatalf("expected current dataset generation key, got %s", payload.DatasetGenerationKey)
+	}
+}
+
+func TestEventStreamOutlivesTheServerTimeouts(t *testing.T) {
+	mux, broadcaster := newTestMuxWithBroadcaster(t)
+	server := httptest.NewUnstartedServer(session.DevUserMiddleware("user-1")(mux))
+	server.Config.ReadTimeout = 50 * time.Millisecond
+	server.Config.WriteTimeout = 50 * time.Millisecond
+	server.Start()
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/sync/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	waitForSSESubscriber(t, broadcaster, "user-1")
+
+	time.Sleep(200 * time.Millisecond)
+	broadcaster.Notify("user-1")
+	want := ":ok\n\nevent: ops\n"
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(res.Body, got); err != nil || string(got) != want {
+		t.Fatalf("stream = %q, %v; want %q", got, err, want)
 	}
 }

@@ -17,13 +17,13 @@ test("embedded static mode serves html, css, and js assets", async ({
   expect(cssBody).toContain("--space-xs");
   expect(cssBody).not.toContain("<!doctype html>");
 
-  const mainJsResponse = await request.get("/entrypoints/main.js");
-  expect(mainJsResponse.status()).toBe(200);
-  expect(mainJsResponse.headers()["content-type"]).toContain("javascript");
-  const mainJsBody = await mainJsResponse.text();
-  expect(mainJsBody.length).toBeGreaterThan(0);
-  expect(mainJsBody).toContain("bootstrapListsApp");
-  expect(mainJsBody).not.toContain("<!doctype html>");
+  const appJsResponse = await request.get("/entrypoints/app.js");
+  expect(appJsResponse.status()).toBe(200);
+  expect(appJsResponse.headers()["content-type"]).toContain("javascript");
+  const appJsBody = await appJsResponse.text();
+  expect(appJsBody.length).toBeGreaterThan(0);
+  expect(appJsBody).toContain("bootstrapListsApp");
+  expect(appJsBody).not.toContain("<!doctype html>");
 
   await page.goto("/?resetStorage=1");
   await expect(page.locator("[data-role='lists-app']")).toBeVisible();

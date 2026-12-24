@@ -28,9 +28,14 @@ Release notes for a tag are taken from the matching version section, so the
 - Several people can use Tasklists in one browser. Each account has its own
   lists there. Before, the next person saw the lists of the previous one instead
   of their own, and nothing was synced.
+- Stopping or updating the server lets running requests finish. Before, it cut
+  them off.
 
 ### Security
 
+- The server refuses requests over 16 MiB, closes connections that stay slow or
+  silent, and tells the browser to run only the app's own scripts and not to
+  show the app inside other sites.
 - After signing in, users always stay on this site. Before, a link to it with
   two slashes in front of another site's name led there after the sign-in.
 

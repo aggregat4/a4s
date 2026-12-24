@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const distRoot = resolve(root, "dist");
 const entryPoints = {
-  "entrypoints/main": resolve(root, "src", "entrypoints", "main.ts"),
-  "entrypoints/demo-seeds": resolve(root, "src", "entrypoints", "demo-seeds.ts"),
+  "entrypoints/app": resolve(root, "src", "entrypoints", "app.ts"),
 };
 
 const appVersion = process.env.A4_APP_VERSION || "dev";

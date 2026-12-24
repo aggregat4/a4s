@@ -97,8 +97,9 @@ New and ported servers follow Notes (`apps/notes/server`):
   `Cache-Control: no-cache`.
 - SQLite through `modernc.org/sqlite` (no CGO): one connection, WAL, foreign
   keys on, `pkg/migrations`. The store takes a clock, so tests pin the time.
-- `http.Server` sets read-header, read, write and idle timeouts, and SIGTERM
-  shuts it down gracefully. Logging uses the standard `log` package; no chi
+- `pkg/httpserver` runs the server: it sets read-header, read, write and idle
+  timeouts, and shuts it down gracefully on SIGTERM. Notes still has its own
+  copy. Logging uses the standard `log` package; no chi
   middleware.
 
 ## Application-specific invariants

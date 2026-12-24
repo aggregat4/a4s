@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -12,6 +12,17 @@ import (
 
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+)
+
+// maxRequestBytes is far more than a push or a snapshot needs. Nginx has the
+// same limit (deploy/nginx/sites/tasklists.conf).
+const maxRequestBytes = 16 << 20
+
+// Event streams outlive the server's timeouts. Instead, each of their writes
+// has a deadline, so a client that stopped reading is noticed.
+const (
+	eventHeartbeat    = 30 * time.Second
+	eventWriteTimeout = 10 * time.Second
 )
 
 type jsonResponse map[string]any
@@ -81,9 +92,9 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 		DatasetGenerationKey string       `json:"datasetGenerationKey"`
 		Ops                  []storage.Op `json:"ops"`
 	}
-	if err := decodeJSON(r, &payload); err != nil {
+	if err := decodeJSON(w, r, &payload); err != nil {
 		log.Printf("sync push decode error: %v", err)
-		writeError(w, http.StatusBadRequest, err)
+		writeError(w, decodeErrorStatus(err), err)
 		return
 	}
 	if payload.ClientID == "" {
@@ -181,9 +192,9 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		DatasetGenerationKey string `json:"datasetGenerationKey"`
 		Snapshot             string `json:"snapshot"`
 	}
-	if err := decodeJSON(r, &payload); err != nil {
+	if err := decodeJSON(w, r, &payload); err != nil {
 		log.Printf("sync reset decode error: %v", err)
-		writeError(w, http.StatusBadRequest, err)
+		writeError(w, decodeErrorStatus(err), err)
 		return
 	}
 	if payload.ClientID == "" {
@@ -236,37 +247,44 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeError(w, http.StatusInternalServerError, errors.New("streaming unsupported"))
+	controller := http.NewResponseController(w)
+	if err := controller.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return
+	}
+	send := func(event string) error {
+		if err := controller.SetWriteDeadline(time.Now().Add(eventWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
+		if _, err := io.WriteString(w, event); err != nil {
+			return err
+		}
+		return controller.Flush()
 	}
 
-	if _, err := fmt.Fprint(w, ":ok\n\n"); err != nil {
+	if send(":ok\n\n") != nil {
 		return
 	}
-	flusher.Flush()
 
 	ch := s.broadcaster.Add(userID)
 	defer s.broadcaster.Remove(userID, ch)
 
 	ctx := r.Context()
-	heartbeat := time.NewTicker(30 * time.Second)
+	heartbeat := time.NewTicker(eventHeartbeat)
 	defer heartbeat.Stop()
 
 	for {
 		select {
 		case <-ch:
-			if _, err := fmt.Fprint(w, "event: ops\ndata: {}\n\n"); err != nil {
+			if send("event: ops\ndata: {}\n\n") != nil {
 				return
 			}
-			flusher.Flush()
 		case <-heartbeat.C:
-			if _, err := fmt.Fprint(w, ":heartbeat\n\n"); err != nil {
+			if send(":heartbeat\n\n") != nil {
 				return
 			}
-			flusher.Flush()
 		case <-ctx.Done():
+			return
+		case <-s.broadcaster.closed:
 			return
 		}
 	}
@@ -341,10 +359,17 @@ func requireUserID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return userID, true
 }
 
-func decodeJSON(r *http.Request, target any) error {
-	decoder := json.NewDecoder(r.Body)
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes))
 	decoder.DisallowUnknownFields()
 	return decoder.Decode(target)
+}
+
+func decodeErrorStatus(err error) int {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return http.StatusRequestEntityTooLarge
+	}
+	return http.StatusBadRequest
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

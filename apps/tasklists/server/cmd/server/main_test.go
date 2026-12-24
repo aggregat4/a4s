@@ -24,7 +24,7 @@ func TestValidateStaticAssetsRejectsMissingRequiredFile(t *testing.T) {
 	t.Parallel()
 
 	staticFS := testStaticFS()
-	delete(staticFS, "entrypoints/main.js")
+	delete(staticFS, "entrypoints/app.js")
 
 	err := validateStaticAssets(staticFS)
 	if err == nil {
@@ -35,7 +35,7 @@ func TestValidateStaticAssetsRejectsMissingRequiredFile(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected missingStaticFileError, got %T", err)
 	}
-	if missingErr.Path != "entrypoints/main.js" {
+	if missingErr.Path != "entrypoints/app.js" {
 		t.Fatalf("unexpected missing path: %s", missingErr.Path)
 	}
 	if missingErr.Err == nil || !errors.Is(missingErr.Err, fs.ErrNotExist) {
@@ -55,9 +55,9 @@ func TestRegisterEmbeddedFSServesExistingAsset(t *testing.T) {
 	t.Parallel()
 
 	staticFS := fstest.MapFS{
-		"index.html":          &fstest.MapFile{Data: []byte("<!doctype html>")},
-		"styles.css":          &fstest.MapFile{Data: []byte("body { color: red; }")},
-		"entrypoints/main.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
+		"index.html":         &fstest.MapFile{Data: []byte("<!doctype html>")},
+		"styles.css":         &fstest.MapFile{Data: []byte("body { color: red; }")},
+		"entrypoints/app.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
 	}
 
 	mux := http.NewServeMux()
@@ -82,9 +82,9 @@ func TestRegisterEmbeddedFSReturnsNotFoundForInvalidRoute(t *testing.T) {
 	t.Parallel()
 
 	staticFS := fstest.MapFS{
-		"index.html":          &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
-		"styles.css":          &fstest.MapFile{Data: []byte("body {}")},
-		"entrypoints/main.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
+		"index.html":         &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
+		"styles.css":         &fstest.MapFile{Data: []byte("body {}")},
+		"entrypoints/app.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
 	}
 
 	mux := http.NewServeMux()
@@ -103,9 +103,9 @@ func TestRegisterEmbeddedFSReturnsNotFoundForMissingAsset(t *testing.T) {
 	t.Parallel()
 
 	staticFS := fstest.MapFS{
-		"index.html":          &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
-		"styles.css":          &fstest.MapFile{Data: []byte("body {}")},
-		"entrypoints/main.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
+		"index.html":         &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
+		"styles.css":         &fstest.MapFile{Data: []byte("body {}")},
+		"entrypoints/app.js": &fstest.MapFile{Data: []byte("console.log('ok');")},
 	}
 
 	mux := http.NewServeMux()
@@ -126,7 +126,7 @@ func TestRegisterStaticDirReturnsNotFoundForMissingAsset(t *testing.T) {
 	staticDir := t.TempDir()
 	writeTestFile(t, staticDir, "index.html", "<!doctype html><title>app</title>")
 	writeTestFile(t, staticDir, "styles.css", "body {}")
-	writeTestFile(t, staticDir, "entrypoints/main.js", "console.log('ok');")
+	writeTestFile(t, staticDir, "entrypoints/app.js", "console.log('ok');")
 
 	mux := http.NewServeMux()
 	registerStaticDir(mux, staticDir)
@@ -149,7 +149,7 @@ func TestStaticCacheControl(t *testing.T) {
 		"/index.html":             "no-store",
 		"/asset-manifest.json":    "no-store",
 		"/styles.css":             "no-cache",
-		"/entrypoints/main.js":    "no-cache",
+		"/entrypoints/app.js":     "no-cache",
 		"/icons/icon-192.png":     "no-cache",
 	}
 
@@ -171,7 +171,7 @@ func TestRequiresAuthentication(t *testing.T) {
 
 	for _, requestPath := range []string{
 		"/styles.css",
-		"/entrypoints/main.js",
+		"/entrypoints/app.js",
 		"/chunks/chunk-ABC123.js",
 		"/manifest.json",
 		"/auth/callback",

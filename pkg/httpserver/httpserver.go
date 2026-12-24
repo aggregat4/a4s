@@ -1,0 +1,59 @@
+// Package httpserver runs an application's HTTP server: with timeouts, so
+// that slow or silent clients cannot hold connections forever, and with a
+// shutdown that lets running requests finish.
+package httpserver
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"time"
+)
+
+// shutdownTimeout is less than the 30 seconds after which systemd kills a
+// service that does not stop.
+const shutdownTimeout = 20 * time.Second
+
+// New returns a server for the handler. A request has a minute in all; a
+// handler that needs longer, such as an event stream, moves its deadlines
+// with an http.ResponseController.
+func New(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		WriteTimeout:      time.Minute,
+		IdleTimeout:       2 * time.Minute,
+	}
+}
+
+// Run listens on the server's address and serves until the context ends. Then
+// it takes no new requests and returns when the running ones are done.
+func Run(ctx context.Context, server *http.Server) error {
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, server, listener)
+}
+
+func serve(ctx context.Context, server *http.Server, listener net.Listener) error {
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(listener) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		return err
+	}
+	if err := <-failed; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
