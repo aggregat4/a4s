@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Register</title>
   <link rel="stylesheet" href="/public/styles/main.css">
+  <script src="/public/scripts/confirm-password.js" type="module"></script>
   <script src="/public/scripts/altcha.min.js" type="module"></script>
 </head>
 <body>
@@ -81,18 +82,6 @@
       </div>
     {{end}}
   </main>
-
-  <script>
-    document.getElementById('registerForm').addEventListener('submit', function(e) {
-      const password = document.getElementById('password').value;
-      const confirmPassword = document.getElementById('confirmPassword').value;
-      
-      if (password !== confirmPassword) {
-        e.preventDefault();
-        alert('Passwords do not match');
-      }
-    });
-  </script>
 </body>
 </html>
 {{end}} 

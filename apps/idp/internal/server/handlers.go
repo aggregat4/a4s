@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/aggregat4/a4s/apps/idp/internal/domain"
 	"github.com/aggregat4/a4s/apps/idp/internal/logging"
@@ -227,12 +228,12 @@ func (controller *Controller) handleAuthorizationCodeGrant(w http.ResponseWriter
 		return
 	}
 
-	existingCode, err := controller.Store.FindCode(code)
+	existingCode, err := controller.Store.ConsumeCode(code, clientId, redirectUri)
 	if err != nil {
 		stringResponse(w, http.StatusInternalServerError, "Internal error")
 		return
 	}
-	if existingCode == nil || existingCode.ClientId != clientId || existingCode.RedirectUri != redirectUri {
+	if existingCode == nil {
 		sendOauthAccessTokenError(w, "invalid_grant")
 		return
 	}
@@ -266,10 +267,6 @@ func (controller *Controller) handleAuthorizationCodeGrant(w http.ResponseWriter
 		return
 	}
 
-	if err := controller.Store.DeleteCode(code); err != nil {
-		stringResponse(w, http.StatusInternalServerError, "Internal error")
-		return
-	}
 	if err := controller.Store.CreateRefreshToken(refreshRecord); err != nil {
 		stringResponse(w, http.StatusInternalServerError, "Internal error")
 		return
@@ -447,22 +444,9 @@ func (controller *Controller) AuthorizeHandler(w http.ResponseWriter, r *http.Re
 	authReqState := getParam(r, "state")
 
 	// First validate the client and redirect URI before using it for error responses
-	client, clientExists := controller.Config.RegisteredClients[authReqClientId]
-	if !clientExists {
-		stringResponse(w, http.StatusBadRequest, "Invalid client")
-		return
-	}
-
-	// Create redirect URL for error responses
-	redirectUrl, err := url.Parse(authReqRedirectUri)
+	redirectUrl, err := controller.registeredRedirectUrl(authReqClientId, authReqRedirectUri)
 	if err != nil {
-		stringResponse(w, http.StatusBadRequest, "Invalid redirect URI")
-		return
-	}
-
-	// Validate that the redirect URI is registered for the client
-	if !slices.Contains(client.RedirectUris, authReqRedirectUri) {
-		stringResponse(w, http.StatusBadRequest, "Invalid redirect URI")
+		stringResponse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -511,6 +495,11 @@ func (controller *Controller) AuthorizeHandler(w http.ResponseWriter, r *http.Re
 func (controller *Controller) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	logging.Info(handlersLogger, "Login endpoint")
 
+	if r.Method != http.MethodPost {
+		controller.showLoginPage(w, r)
+		return
+	}
+
 	clientId := getFormValue(r, "clientid")
 	redirectUri := getFormValue(r, "redirecturi")
 	// Check if this is an OAuth flow by checking if client_id and redirect_uri are present
@@ -525,13 +514,6 @@ func (controller *Controller) LoginHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// if it is NOT an oauth flow, check the method: if it is GET, show the login page
-	// if it is POST, handle the login
-	method := r.Method
-	if method == "GET" {
-		controller.showLoginPage(w, r)
-		return
-	}
 	username := getFormValue(r, "username")
 	password := getFormValue(r, "password")
 	controller.handleRegularLogin(w, r, username, password)
@@ -565,10 +547,10 @@ func (controller *Controller) handleRegularLogin(w http.ResponseWriter, r *http.
 // handleOAuthLogin handles OAuth login flow
 func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Request, clientId, redirectUri, state, scopes, username, password string) {
 	logging.Info(handlersLogger, "handleOAuthLogin called clientId={ClientID} username={Username}", clientId, username)
-	// Create redirect URL for error responses
-	redirectUrl, err := url.Parse(redirectUri)
+	// Nothing, not even an error, may be sent to an address that isn't the client's
+	redirectUrl, err := controller.registeredRedirectUrl(clientId, redirectUri)
 	if err != nil {
-		stringResponse(w, http.StatusBadRequest, "Invalid redirect URI")
+		stringResponse(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -588,18 +570,6 @@ func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Re
 	if refusal != "" {
 		// See https://openid.net/specs/openid-connect-core-1_0.html#AuthError
 		sendOauthError(w, r, redirectUrl, "access_denied", refusal, state)
-		return
-	}
-
-	// OAuth flow validation
-	client, clientExists := controller.Config.RegisteredClients[clientId]
-	if !clientExists {
-		sendOauthError(w, r, redirectUrl, "invalid_client", "Client does not exist", state)
-		return
-	}
-
-	if !slices.Contains(client.RedirectUris, redirectUri) {
-		sendOauthError(w, r, redirectUrl, "invalid_client", "Invalid redirect URI", state)
 		return
 	}
 
@@ -872,14 +842,13 @@ func (controller *Controller) VerifyHandler(w http.ResponseWriter, r *http.Reque
 		controller.renderTemplate(w, "verify.html", page, http.StatusBadRequest)
 		return
 	}
-	logging.Info(handlersLogger, "verify handler received code={Code}", code)
 
 	controller.verifyWithCode(w, r, code)
 }
 
 // verifyWithCode handles verification with a specific code
 func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Request, code string) {
-	logging.Info(handlersLogger, "verifyWithCode handler called code={Code}", code)
+	logging.Info(handlersLogger, "verifyWithCode handler called")
 
 	// Find and validate token
 	verificationToken, err := controller.Store.FindVerificationToken(code)
@@ -893,7 +862,7 @@ func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Requ
 	}
 
 	if verificationToken == nil || verificationToken.Type != "registration" {
-		logging.Info(handlersLogger, "verify handler token not found code={Code}", code)
+		logging.Info(handlersLogger, "verify handler token not found")
 		page := VerifyPage{
 			Error: "Invalid or expired verification code",
 		}
@@ -903,7 +872,7 @@ func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Requ
 
 	// Check if token is expired
 	if time.Now().Unix() > verificationToken.Expires {
-		logging.Info(handlersLogger, "verify handler token expired code={Code} expires_at={ExpiresAt}", code, verificationToken.Expires)
+		logging.Info(handlersLogger, "verify handler token expired email={Email} expires_at={ExpiresAt}", verificationToken.Email, verificationToken.Expires)
 		err := controller.Store.DeleteVerificationToken(code)
 		if err != nil {
 			sendInternalOAuthError(w, r, err, nil, "Internal error")
@@ -1250,7 +1219,7 @@ func (controller *Controller) VerifyDeleteHandler(w http.ResponseWriter, r *http
 
 	// Check if token is expired
 	if time.Now().Unix() > verificationToken.Expires {
-		logging.Info(handlersLogger, "verify delete handler token expired token={Token} expires_at={ExpiresAt}", token, verificationToken.Expires)
+		logging.Info(handlersLogger, "verify delete handler token expired email={Email} expires_at={ExpiresAt}", verificationToken.Email, verificationToken.Expires)
 		page := VerifyDeletePage{
 			Error: "Verification code has expired",
 		}
@@ -1336,6 +1305,20 @@ func (controller *Controller) LandingPageHandler(w http.ResponseWriter, r *http.
 }
 
 // Helper methods
+
+// registeredRedirectUrl returns the redirect URI if it is registered for the
+// client. The text of its errors is meant for the user.
+func (controller *Controller) registeredRedirectUrl(clientId, redirectUri string) (*url.URL, error) {
+	client, clientExists := controller.Config.RegisteredClients[clientId]
+	if !clientExists {
+		return nil, errors.New("Invalid client")
+	}
+	redirectUrl, err := url.Parse(redirectUri)
+	if err != nil || !slices.Contains(client.RedirectUris, redirectUri) {
+		return nil, errors.New("Invalid redirect URI")
+	}
+	return redirectUrl, nil
+}
 
 // authenticate returns the user with these credentials, or the reason to give for
 // refusing them. Only the right password reveals that an account is unverified.

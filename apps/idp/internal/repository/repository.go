@@ -14,6 +14,10 @@ import (
 
 const sqliteBusyTimeoutMilliseconds = 5000
 
+// The longest lifetime that https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2
+// recommends for authorization codes.
+const authorizationCodeLifetime = 10 * time.Minute
+
 var mymigrations = []migrations.Migration{
 	{
 		SequenceId: 1,
@@ -360,30 +364,24 @@ func (store *Store) CreateUser(email, hashedPassword string) error {
 	return nil
 }
 
-func (store *Store) FindCode(code string) (*Code, error) {
-	rows, err := store.db.Query("SELECT email, client_id, redirect_uri, created, scopes FROM codes WHERE code = ?", code)
+// ConsumeCode removes an authorization code and returns it, or nil if there is no
+// such code for this client and redirect URI or it is too old. It is a single
+// statement so that concurrent requests cannot redeem the same code twice.
+func (store *Store) ConsumeCode(code, clientId, redirectUri string) (*Code, error) {
+	consumed := Code{Code: code, ClientId: clientId, RedirectUri: redirectUri}
+	err := store.db.QueryRow(`
+		DELETE FROM codes
+		WHERE code = ? AND client_id = ? AND redirect_uri = ? AND created >= ?
+		RETURNING email, created, scopes`,
+		code, clientId, redirectUri, time.Now().Add(-authorizationCodeLifetime).Unix(),
+	).Scan(&consumed.Email, &consumed.Created, &consumed.Scopes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	if rows.Next() {
-		var email string
-		var clientId string
-		var redirectUri string
-		var created int64
-		var scopes string
-		err = rows.Scan(&email, &clientId, &redirectUri, &created, &scopes)
-		if err != nil {
-			return nil, err
-		}
-		return &Code{code, email, clientId, redirectUri, created, scopes}, nil
-	}
-	return nil, nil
-}
-
-func (store *Store) DeleteCode(code string) error {
-	_, err := store.db.Exec("DELETE FROM codes WHERE code = ?", code)
-	return err
+	return &consumed, nil
 }
 
 func (store *Store) SaveCode(code Code) error {
@@ -870,8 +868,7 @@ func (store *Store) CleanupExpiredEmailTracking() error {
 }
 
 func (store *Store) DeleteExpiredAuthorizationCodes() error {
-	// Delete codes that are older than 10 minutes as per https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2
-	_, err := store.db.Exec("DELETE FROM codes WHERE created < ?", time.Now().Add(-10*time.Minute).Unix())
+	_, err := store.db.Exec("DELETE FROM codes WHERE created < ?", time.Now().Add(-authorizationCodeLifetime).Unix())
 	return err
 }
 

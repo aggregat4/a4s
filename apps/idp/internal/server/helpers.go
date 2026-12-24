@@ -84,10 +84,8 @@ func getParam(r *http.Request, paramName string) string {
 	return ""
 }
 
-// getFormValue safely gets a form value after parsing the form
+// getFormValue gets a value from the posted form. It ignores the query string:
+// credentials and tokens don't belong in an address.
 func getFormValue(r *http.Request, key string) string {
-	if err := r.ParseForm(); err != nil {
-		return ""
-	}
-	return r.FormValue(key)
+	return r.PostFormValue(key)
 }

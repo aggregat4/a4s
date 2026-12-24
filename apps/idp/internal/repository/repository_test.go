@@ -45,8 +45,8 @@ func TestMigrationEndsAccessOfUnverifiedUsers(t *testing.T) {
 		refreshTokens, err := store.ListRefreshTokensByEmail(email)
 		require.NoError(t, err)
 		assert.Len(t, refreshTokens, want, email)
-		code, err := store.FindCode(email + "-code")
-		require.NoError(t, err)
-		assert.Equal(t, want == 1, code != nil, email)
+		var codes int
+		require.NoError(t, store.db.QueryRow("SELECT count(*) FROM codes WHERE email = ?", email).Scan(&codes))
+		assert.Equal(t, want, codes, email)
 	}
 }

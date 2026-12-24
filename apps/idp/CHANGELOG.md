@@ -19,6 +19,16 @@ Release notes for a tag are taken from the matching version section, so the
   an account kept the password of whoever registered the address first, even
   when its owner registered and verified it later. Verification links sent by
   earlier versions no longer work: register again to get a new one.
+- The login form only redirects to addresses that are registered for the
+  client. Before, a link to the login page could send people to any site.
+- An authorization code can be redeemed only once, also by requests at the same
+  time, and only for 10 minutes. Expired codes used to work until the next
+  cleanup.
+- The log no longer contains the links for resetting a password, verifying an
+  address or deleting an account.
+- Other sites can no longer show the provider's pages in a frame, and a
+  `Content-Security-Policy` limits scripts to the provider's own.
+- Values of posted forms are no longer read from the address as well.
 
 ## [v2.2.3] - 2026-12-20
 

@@ -81,9 +81,9 @@ func InitServer(controller Controller) *chi.Mux {
 	sessionStore := sessions.NewCookieStore([]byte(uuid.New().String()))
 
 	// Middleware
-	r.Use(middleware.Logger)
-	r.Use(middleware.Recoverer)
 	r.Use(loggingMiddleware)
+	r.Use(middleware.Recoverer)
+	r.Use(securityHeaders)
 	r.Use(CreateSessionMiddleware(sessionStore))
 	r.Use(middleware.Compress(5))
 	r.Use(controller.basicAuthMiddleware)
@@ -156,16 +156,27 @@ func (controller *Controller) renderTemplate(w http.ResponseWriter, templateName
 	return nil
 }
 
-// loggingMiddleware logs all requests
+// Pages load scripts, styles and images only from the provider itself, and no
+// other site may show them in a frame. The captcha widget adds a style element
+// and runs a worker from a blob. There is deliberately no form-action: browsers
+// apply it to redirects too, and the login form ends at the client's address.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+	"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loggingMiddleware logs all requests. It leaves out the query string, which
+// can hold the secrets of emailed links.
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// // Log form data for POST requests
-		// if r.Method == http.MethodPost {
-		// 	if err := r.ParseForm(); err == nil {
-		// 		logging.Info(logger, "Parsed form data form={Form}", r.Form.Encode())
-		// 	}
-		// }
-
 		// Create a response writer wrapper to capture status
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
