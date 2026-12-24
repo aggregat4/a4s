@@ -28,6 +28,9 @@ Release notes for a tag are taken from the matching version section, so the
 - Several people can use Tasklists in one browser. Each account has its own
   lists there. Before, the next person saw the lists of the previous one instead
   of their own, and nothing was synced.
+- A search no longer disappears while you type it when a change arrives at the
+  same moment, for example from another device. Escape right after typing
+  clears the search for good.
 - Stopping or updating the server lets running requests finish. Before, it cut
   them off.
 

@@ -15,8 +15,4 @@
 
 ## Flaky tests
 
-None of these have been investigated yet.
-
-- "tasklist header mirrors title, search, and show-done state" fails only in CI (first seen in run 38133330500). A failing CI run uploads `client/test-results`, with traces, as `tasklists-test-results`; diagnose the next recurrence from that.
-- The OIDC test "expired session reauthenticates through the identity provider" failed once locally with `page.goto: net::ERR_ABORTED` and passed on rerun.
-- The PWA test "app loads from service worker cache when offline" failed once locally when waiting for the service worker timed out, and passed on rerun.
+- The PWA test "app loads from service worker cache when offline" failed once locally when waiting for the service worker timed out, and passed on rerun. It could not be reproduced on 2026-12-24 in 150 runs, most of them with only two CPUs. A failing CI run uploads `client/test-results`, with traces, as `tasklists-test-results`; diagnose the next recurrence from that.

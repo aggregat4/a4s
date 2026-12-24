@@ -52,7 +52,7 @@ type SidebarElement = HTMLElement & {
       name: string;
       countLabel?: string;
     }>,
-    options: { activeListId: ListId | null; searchQuery: string }
+    options: { activeListId: ListId | null }
   ) => void;
   setHandlers?: (handlers: Record<string, unknown>) => void;
 };
@@ -354,9 +354,8 @@ class ListsAppShellElement extends HTMLElement {
     this.sidebarElement?.setDemoSeedEnabled?.(this.demoSeedEnabled);
     const urlSearch = readSearchFromUrl();
     if (urlSearch) {
-      this.handleSearchChange(urlSearch);
+      this.setSearch(urlSearch);
     }
-    this.sidebarElement?.setSearchValue?.(this.searchQuery);
     this.render();
     this.appInitialized = true;
 
@@ -901,7 +900,6 @@ class ListsAppShellElement extends HTMLElement {
     });
     this.sidebarElement?.setLists?.(data, {
       activeListId: this.activeListId,
-      searchQuery: this.searchQuery,
     });
   }
 

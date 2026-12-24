@@ -285,6 +285,8 @@ async function setShowDone(page: Page, value: boolean) {
 
 async function gotoWithSnapshot(page: Page, url: string) {
   await page.goto(url);
+  // Until the app has started, it ignores the file.
+  await page.waitForFunction(() => window.listsApp);
   const demoSnapshotPath = join(
     process.cwd(),
     "tests",
@@ -486,6 +488,46 @@ test("tasklist header mirrors title, search, and show-done state", async ({
   const visibleTasks = page.locator(listItemsSelector);
   await expect(visibleTasks).toHaveCount(1);
   await expect(visibleTasks.first().locator(".text")).toContainText("umbrella");
+});
+
+test("a search survives a change that arrives while it is typed", async ({
+  page,
+}) => {
+  await gotoWithSnapshot(page, "/?resetStorage=1");
+  const tasks = page.locator(listItemsSelector);
+  await expect(tasks).not.toHaveCount(1);
+
+  // Both at once, so the change is drawn before the search is applied.
+  await globalSearchInput(page).evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "umbrella";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    document
+      .querySelector<HTMLInputElement>(".list-section.is-visible input.done-toggle")
+      ?.click();
+  });
+  await expect(tasks).toHaveCount(1);
+  await expect(tasks.first().locator(".text")).toContainText("umbrella");
+  await expect(globalSearchInput(page)).toHaveValue("umbrella");
+});
+
+test("Escape cancels a search that is not applied yet", async ({ page }) => {
+  await page.clock.install();
+  await gotoWithSnapshot(page, "/?resetStorage=1");
+  const tasks = page.locator(listItemsSelector);
+  const count = await tasks.count();
+  expect(count).toBeGreaterThan(1);
+
+  await globalSearchInput(page).evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "umbrella";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  await page.clock.runFor(1000);
+  await expect(globalSearchInput(page)).toHaveValue("");
+  await expect(tasks).toHaveCount(count);
+  expect(page.url()).not.toContain("umbrella");
 });
 
 test("sidebar keeps lists visible and collapses options by default", async ({

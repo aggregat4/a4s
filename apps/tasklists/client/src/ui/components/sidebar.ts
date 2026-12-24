@@ -130,6 +130,10 @@ class SidebarElement extends HTMLElement {
     this.requestRender();
   }
 
+  /**
+   * Shows a search that was not typed here. A typed one is left alone when the
+   * lists change: it may not be applied yet.
+   */
   setSearchValue(value: string) {
     const next = value ?? "";
     clearTimeout(this.searchDebounceId ?? undefined);
@@ -147,19 +151,10 @@ class SidebarElement extends HTMLElement {
 
   setLists(
     lists: SidebarListEntry[],
-    { activeListId, searchQuery }: { activeListId?: ListId | null; searchQuery?: string } = {}
+    { activeListId }: { activeListId?: ListId | null } = {}
   ) {
-    const nextLists = Array.isArray(lists) ? lists : [];
-    const nextActiveId = activeListId ?? null;
-    const nextSearch =
-      typeof searchQuery === "string" ? searchQuery : this.currentSearch;
-    const searchChanged = nextSearch !== this.currentSearch;
-    this.currentLists = nextLists;
-    this.activeListId = nextActiveId;
-    if (searchChanged) {
-      this.setSearchValue(nextSearch);
-      return;
-    }
+    this.currentLists = Array.isArray(lists) ? lists : [];
+    this.activeListId = activeListId ?? null;
     this.requestRender();
   }
 
@@ -408,15 +403,8 @@ class SidebarElement extends HTMLElement {
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      if (event.target) {
-        const target = event.target as HTMLInputElement | null;
-        if (target) {
-          target.value = "";
-        }
-      }
-      this.currentSearch = "";
+      this.setSearchValue("");
       this.handlers.onSearchChange?.("");
-      this.requestRender();
     }
   }
 
