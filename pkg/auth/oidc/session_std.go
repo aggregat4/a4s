@@ -82,7 +82,10 @@ func CreateSTDSessionBasedOidcDelegate(handleIdToken HandleIdTokenFuncStd, fallb
 				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 				return err
 			}
-			http.Redirect(w, r, string(decodedOriginalRequestUrl), http.StatusFound)
+			// Browsers read an address that starts with two slashes, or with a
+			// slash and a backslash, as another site.
+			localUrl := "/" + strings.TrimLeft(string(decodedOriginalRequestUrl), `/\`)
+			http.Redirect(w, r, localUrl, http.StatusFound)
 			return nil
 		} else {
 			// this is just for robustness, if the state is valid, but does not contain a redirect URL

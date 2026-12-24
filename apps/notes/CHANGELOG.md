@@ -16,6 +16,11 @@ Release notes for a tag are taken from the matching version section, so the
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.
 
+### Security
+
+- After signing in, users always stay on this site. Before, a link to it with
+  two slashes in front of another site's name led there after the sign-in.
+
 ## [v1.2.4] - 2026-12-20
 
 ### Changed

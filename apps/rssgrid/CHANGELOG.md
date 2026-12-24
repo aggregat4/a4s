@@ -20,6 +20,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - Feeds are only fetched from public addresses, so a subscription can no longer
   reach the server's own network. Feeds larger than 20 MB are refused.
+- After signing in, users always stay on this site. Before, a link to it with
+  two slashes in front of another site's name led there after the sign-in.
 
 ## [v1.7.0] - 2026-12-20
 

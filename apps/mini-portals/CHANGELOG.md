@@ -21,6 +21,8 @@ Release notes for a tag are taken from the matching version section, so the
 - The portal refuses to read pages from more kinds of internal address, such as
   those of VPNs, and from services that only the server itself can reach on its
   public address.
+- After signing in, users always stay on this site. Before, a link to it with
+  two slashes in front of another site's name led there after the sign-in.
 
 ## [v0.2.0] - 2026-12-20
 

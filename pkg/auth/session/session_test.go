@@ -86,6 +86,41 @@ func TestSignInRecordsTheSubject(t *testing.T) {
 	}
 }
 
+// Browsers read an address that starts with two slashes, or a slash and a
+// backslash, as another site.
+func TestSignInStaysOnTheApplicationsSite(t *testing.T) {
+	app := signInApp(t, nil)
+	for path, want := range map[string]string{
+		"//evil.example/page":    "/evil.example/page",
+		"///evil.example/page":   "/evil.example/page",
+		"//evil.example/?a=b//c": "/evil.example/?a=b//c",
+		"/\\evil.example/page":   "/%5Cevil.example/page",
+		"/page?next=//elsewhere": "/page?next=//elsewhere",
+	} {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var landed string
+		client := &http.Client{Jar: jar, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// The callback's own redirect is where the user ends up.
+			if via[len(via)-1].URL.Path == "/auth/callback" {
+				landed = req.URL.String()
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}}
+		res, err := client.Get(app.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if landed != app.URL+want {
+			t.Errorf("a sign-in from %s ends at %q, want %q", path, landed, app.URL+want)
+		}
+	}
+}
+
 func TestSignInRecordsTheUserTheApplicationResolves(t *testing.T) {
 	var issuer string
 	app := signInApp(t, func(cfg *Config) {

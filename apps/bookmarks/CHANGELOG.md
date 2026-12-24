@@ -24,6 +24,8 @@ Release notes for a tag are taken from the matching version section, so the
 - The crawler for read-later articles only connects to public addresses. Before,
   a bookmark could make it read pages of the server's own network and show them
   in the feed.
+- After signing in, users always stay on this site. Before, a link to it with
+  two slashes in front of another site's name led there after the sign-in.
 
 ## [v1.4.0] - 2026-12-20
 
