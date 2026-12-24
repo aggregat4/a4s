@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.5.0] - 2026-12-24
+
 ### Added
 
 - A "Sign out" button at the top of the page.
