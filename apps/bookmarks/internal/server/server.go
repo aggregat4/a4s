@@ -2,8 +2,10 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -124,19 +126,46 @@ func (controller *Controller) userId(r *http.Request) (int, error) {
 	return strconv.Atoi(value)
 }
 
-// render executes the named template into a buffer and only writes it to the
-// response when rendering succeeded, so a template error yields a clean 500
-// instead of a partial page.
+// render writes the page of the named template to the response.
 func (controller *Controller) render(w http.ResponseWriter, status int, name string, data any) {
+	if page, ok := controller.execute(w, name, data); ok {
+		writePage(w, status, name, page)
+	}
+}
+
+// renderIfChanged is render for a page that the browser may have a copy of
+// already: when the copy is the same, it answers 304 Not Modified. The ETag is
+// weak because the response may be compressed.
+func (controller *Controller) renderIfChanged(w http.ResponseWriter, r *http.Request, name string, data any) {
+	page, ok := controller.execute(w, name, data)
+	if !ok {
+		return
+	}
+	etag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(page))
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writePage(w, http.StatusOK, name, page)
+}
+
+// execute runs the named template before anything is written to the response,
+// so a template error yields a clean 500 instead of a partial page.
+func (controller *Controller) execute(w http.ResponseWriter, name string, data any) ([]byte, bool) {
 	var buf bytes.Buffer
 	if err := controller.templates.ExecuteTemplate(&buf, name, data); err != nil {
 		slog.Error("Error rendering template", "template", name, "err", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-		return
+		return nil, false
 	}
+	return buf.Bytes(), true
+}
+
+func writePage(w http.ResponseWriter, status int, name string, page []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 	w.WriteHeader(status)
-	if _, err := buf.WriteTo(w); err != nil {
+	if _, err := w.Write(page); err != nil {
 		slog.Warn("Error writing response", "template", name, "err", err)
 	}
 }
@@ -158,15 +187,6 @@ func (controller *Controller) showBookmarks(w http.ResponseWriter, r *http.Reque
 	userid, err := controller.userId(r)
 	if err != nil {
 		controller.handleInternalServerError(w, err)
-		return
-	}
-	currentLastModifiedDateTime, err := controller.Store.GetLastModifiedDate(userid)
-	if err != nil {
-		controller.handleInternalServerError(w, err)
-		return
-	}
-	if r.Header.Get("If-Modified-Since") == currentLastModifiedDateTime.Format(http.TimeFormat) {
-		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	query := r.URL.Query()
@@ -231,8 +251,7 @@ func (controller *Controller) showBookmarks(w http.ResponseWriter, r *http.Reque
 	}
 
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Last-Modified", currentLastModifiedDateTime.Format(http.TimeFormat))
-	controller.render(w, http.StatusOK, "bookmarks", domain.BookmarkSlice{
+	controller.renderIfChanged(w, r, "bookmarks", domain.BookmarkSlice{
 		Bookmarks:   bookmarks,
 		HasLeft:     HasLeft,
 		LeftOffset:  LeftOffset,

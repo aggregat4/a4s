@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/migrations"
@@ -39,7 +40,7 @@ func (store *Store) FindOrCreateUser(initdbUsername string) (int, error) {
 
 	if !rows.Next() {
 		feedId := uuid.New().String()
-		result, err := store.db.Exec("INSERT INTO users (username, last_update, feed_id) VALUES (?, -1, ?)", initdbUsername, feedId)
+		result, err := store.db.Exec("INSERT INTO users (username, feed_id) VALUES (?, ?)", initdbUsername, feedId)
 		if err != nil {
 			return -1, err
 		}
@@ -58,24 +59,28 @@ func (store *Store) FindOrCreateUser(initdbUsername string) (int, error) {
 	}
 }
 
-func (store *Store) GetLastModifiedDate(userid int) (time.Time, error) {
-	rows, err := store.db.Query("SELECT last_update FROM users WHERE id = ?", userid)
-	if err != nil {
-		return time.Time{}, err
+// GetBookmarks returns a page of a user's bookmarks, and one more if there are
+// further ones. A search can use SQLite's full-text query syntax. Text that is
+// not valid syntax, such as c++ or example.com, finds the bookmarks that contain
+// all of its words.
+func (store *Store) GetBookmarks(searchQuery string, direction int, userid int, offset int64, pageSize int) ([]domain.Bookmark, error) {
+	bookmarks, err := store.findBookmarks(searchQuery, direction, userid, offset, pageSize)
+	if err != nil && searchQuery != "" {
+		return store.findBookmarks(literalQuery(searchQuery), direction, userid, offset, pageSize)
 	}
-	defer rows.Close()
-	if rows.Next() {
-		var updated int64
-		err = rows.Scan(&updated)
-		if err != nil {
-			return time.Time{}, err
-		}
-		return time.Unix(updated, 0), nil
-	}
-	return time.Time{}, nil
+	return bookmarks, err
 }
 
-func (store *Store) GetBookmarks(searchQuery string, direction int, userid int, offset int64, pageSize int) ([]domain.Bookmark, error) {
+// literalQuery quotes each word, so that none of it is read as query syntax.
+func literalQuery(text string) string {
+	words := strings.Fields(strings.ReplaceAll(text, "\x00", " "))
+	for i, word := range words {
+		words[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`
+	}
+	return strings.Join(words, " ")
+}
+
+func (store *Store) findBookmarks(searchQuery string, direction int, userid int, offset int64, pageSize int) ([]domain.Bookmark, error) {
 	bookmarks := make([]domain.Bookmark, 0)
 	// This is efficient paging as per https://www2.sqlite.org/cvstrac/wiki?p=ScrollingCursor
 	// we use an anchor value and reverse the sorting based on what direction we are paging
@@ -130,7 +135,7 @@ func (store *Store) GetBookmarks(searchQuery string, direction int, userid int, 
 		}
 		bookmarks = append(bookmarks, domain.Bookmark{URL: url.String, Title: title.String, Description: description.String, Tags: tags.String, Private: private == 1, Readlater: readlater == 1, Created: time.Unix(createdInt, 0), Updated: time.Unix(updatedInt, 0)})
 	}
-	return bookmarks, nil
+	return bookmarks, rows.Err()
 }
 
 func (store *Store) GetOrCreateFeedIdForUser(userid int) (string, error) {
@@ -213,10 +218,6 @@ func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) er
 			ON CONFLICT(user_id, url) DO UPDATE SET title = ?, description = ?, tags = ?, private = ?, readlater = ?, updated = ?`,
 		userid, bookmark.URL, bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix(), time.Now().Unix(),
 		bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix())
-	if err != nil {
-		return err
-	}
-	_, err = store.db.Exec("UPDATE users SET last_update = ? WHERE id = ?", time.Now().Unix(), userid)
 	return err
 }
 

@@ -125,4 +125,10 @@ var bookmarkMigrations = []migrations.Migration{
 		END;
 		`,
 	},
+	// Browsers now recognise an unchanged page by its content
+	{SequenceId: 8,
+		Sql: `
+		ALTER TABLE users DROP COLUMN last_update;
+		`,
+	},
 }

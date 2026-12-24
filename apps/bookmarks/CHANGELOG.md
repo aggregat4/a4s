@@ -15,6 +15,9 @@ Release notes for a tag are taken from the matching version section, so the
 - Every user can bookmark the same URL. Before, saving a URL that somebody else
   had bookmarked replaced that person's title, description, tags and privacy
   setting, and the user who saved it got no bookmark.
+- Searching for text such as `c++`, `foo-bar` or `example.com` no longer fails.
+- A deleted bookmark disappears from the list right away. Before, the browser
+  could keep showing its old copy of the page.
 - A database error while collecting read-later articles no longer stops the
   server. This could happen when a bookmark was deleted at the wrong moment.
 - An upgrade that fails while it changes the database leaves the database as it
