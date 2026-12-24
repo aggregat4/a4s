@@ -10,6 +10,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- A "Sign out" button at the top of the page.
+
 ### Fixed
 
 - Every user can bookmark the same URL. Before, saving a URL that somebody else

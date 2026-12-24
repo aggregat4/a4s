@@ -296,6 +296,27 @@ func TestACrossOriginFormPostIsRejected(t *testing.T) {
 	require.NotContains(t, body(t, res), "example.org/evil")
 }
 
+func TestSigningOut(t *testing.T) {
+	a := startApp(t)
+	client := newClient(t)
+	require.Contains(t, body(t, login(t, a, client, "/bookmarks")), `action="/auth/logout"`)
+
+	res := post(t, a, client, "/auth/logout", nil, "https://evil.example")
+	res.Body.Close()
+	require.Equal(t, http.StatusForbidden, res.StatusCode, "another site cannot sign the user out")
+	res = post(t, a, client, "/auth/logout", nil, a.baseURL)
+	res.Body.Close()
+	require.Equal(t, http.StatusFound, res.StatusCode)
+
+	res, err := client.Get(a.url("/bookmarks"))
+	require.NoError(t, err)
+	res.Body.Close()
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	location, err := res.Location()
+	require.NoError(t, err)
+	require.Equal(t, "/auth", location.Path, "the page asks to sign in again")
+}
+
 func TestAnUnchangedBookmarksPageIsNotSentAgain(t *testing.T) {
 	a := startApp(t)
 	client := newClient(t)

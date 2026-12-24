@@ -85,6 +85,9 @@
         font-size: 60%;
         vertical-align: middle;
       }
+      form.signout {
+        display: inline;
+      }
       form.deletebookmark {
         display: none;
       }
@@ -134,6 +137,10 @@
           <a href="{{.RssFeedUrl}}">RSS Feed</a>
           ·
           <a href="/addbookmark">Add Bookmark</a>
+          ·
+          <form class="signout" action="/auth/logout" method="post">
+            <button type="submit">Sign out</button>
+          </form>
         </div>
       </nav>
     </header>

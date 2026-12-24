@@ -62,6 +62,7 @@ func NewHandler(controller *Controller, sessions *session.Manager) http.Handler 
 	mux := http.NewServeMux()
 	controller.routes(mux)
 	mux.Handle("GET /oidccallback", sessions.CallbackHandler())
+	mux.Handle("POST /auth/logout", sessions.LogoutHandler())
 	authenticate := sessions.OIDCMiddleware(isPublic)
 	return withMiddleware(authenticate(sessions.WithUser(mux)))
 }
