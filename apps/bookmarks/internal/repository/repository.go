@@ -328,7 +328,7 @@ func (store *Store) GetBookmarksToDownload(maxDownloadAttempts, maxBookmarksToDo
 		var url string
 		err := rows.Scan(&readLaterId, &url, &attemptCount)
 		if err != nil {
-			panic(err)
+			return nil, err
 		}
 		bookmarksToDownload = append(bookmarksToDownload, domain.ReadLaterBookmark{
 			Id:           readLaterId,

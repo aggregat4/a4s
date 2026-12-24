@@ -58,7 +58,7 @@ func ImportBookmarks(store *repository.Store, importBookmarksJsonFile, importBoo
 	log.Println("Importing", len(bookmarks), "bookmarks for user", importBookmarksUsername)
 	userId, err := store.FindOrCreateUser(importBookmarksUsername)
 	if err != nil {
-		panic(err)
+		return err
 	}
 	// now insert all the bookmarks
 	err = store.SaveBookmarks(userId, bookmarks)

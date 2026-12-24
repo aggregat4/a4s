@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -58,4 +59,52 @@ func TestCrawlerDoesNotReadInternalPages(t *testing.T) {
 	assert.False(t, articles[0].SuccessfullyRetrieved)
 	assert.NotContains(t, articles[0].Content, "internal secret")
 	assert.Zero(t, requests.Load())
+}
+
+// The crawler runs inside the server, so a panic in it stops everything.
+func TestCrawlerCarriesOnAfterDatabaseErrors(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "bookmarks.db")
+	var store repository.Store
+	require.NoError(t, store.InitAndVerifyDb(filename))
+	defer store.Close()
+	user, err := store.FindOrCreateUser("somebody")
+	require.NoError(t, err)
+	for _, path := range []string{"/1", "/2", "/3"} {
+		// The crawler refuses this address without a request.
+		require.NoError(t, store.AddOrUpdateBookmark(domain.Bookmark{URL: "http://127.0.0.1" + path, Title: path, Readlater: true}, user))
+	}
+
+	db, err := sql.Open("sqlite3", "file:"+filename)
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Exec(`
+		CREATE TRIGGER fail_insert BEFORE INSERT ON read_later WHEN NEW.bookmark_id = 1
+		BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END;
+		CREATE TRIGGER fail_update BEFORE UPDATE ON read_later WHEN NEW.bookmark_id = 2
+		BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END;`)
+	require.NoError(t, err)
+	tried := func(want int) func() bool {
+		return func() bool {
+			var count int
+			require.NoError(t, db.QueryRow("SELECT count(*) FROM read_later WHERE retrieval_attempt_count = 1").Scan(&count))
+			return count == want
+		}
+	}
+
+	quit := make(chan struct{})
+	defer close(quit)
+	crawler := Crawler{Store: &store, Config: domain.Configuration{
+		MaxContentDownloadAttempts:       1,
+		MaxContentDownloadTimeoutSeconds: 5,
+		MaxContentDownloadSizeBytes:      1 << 20,
+		MaxBookmarksToDownload:           10,
+		FeedCrawlingIntervalSeconds:      1,
+		MonthsToAddToFeed:                1,
+	}}
+	crawler.Run(quit)
+
+	require.Eventually(t, tried(1), 10*time.Second, 20*time.Millisecond, "the other bookmarks wait for the broken ones")
+	_, err = db.Exec("DROP TRIGGER fail_insert; DROP TRIGGER fail_update;")
+	require.NoError(t, err)
+	require.Eventually(t, tried(3), 10*time.Second, 20*time.Millisecond, "the failed bookmarks are not tried again")
 }

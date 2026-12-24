@@ -31,9 +31,16 @@ func (crawler *Crawler) Run(quitChannel <-chan struct{}) {
 			select {
 			case <-ticker.C:
 				log.Println("Running bookmark crawler")
-				findNewFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed)
-				pruneFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed)
-				downloadNewReadLaterItems(crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config)
+				// An error only ends its own step: the next run tries again.
+				if err := findNewFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
+					log.Printf("Error finding new feed candidates: %s", err)
+				}
+				if err := pruneFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
+					log.Printf("Error pruning feed candidates: %s", err)
+				}
+				if err := downloadNewReadLaterItems(crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
+					log.Printf("Error finding bookmarks to download: %s", err)
+				}
 			case <-quitChannel:
 				ticker.Stop()
 				return
@@ -42,22 +49,18 @@ func (crawler *Crawler) Run(quitChannel <-chan struct{}) {
 	}()
 }
 
-func pruneFeedCandidates(store *repository.Store, monthsToAddToFeed int) {
+func pruneFeedCandidates(store *repository.Store, monthsToAddToFeed int) error {
 	log.Println("Pruning feed candidates")
-	cutoffDate := calculateFeedCutoffDate(monthsToAddToFeed)
-	err := store.PruneFeedCandidates(cutoffDate)
-	if err != nil {
-		panic(err)
-	}
+	return store.PruneFeedCandidates(calculateFeedCutoffDate(monthsToAddToFeed))
 }
 
 // Download all the bookmarks that are not downladed yet and where retrieval_attempt_count is
 // not more than our threshold. We also limit the amount of bookmarks we attempt to download so
 // that we download in smaller batches and not overwhelm the system
-func downloadNewReadLaterItems(store *repository.Store, client *http.Client, sanitisationPolicy *bluemonday.Policy, config domain.Configuration) {
+func downloadNewReadLaterItems(store *repository.Store, client *http.Client, sanitisationPolicy *bluemonday.Policy, config domain.Configuration) error {
 	bookmarksToDownload, err := store.GetBookmarksToDownload(config.MaxContentDownloadAttempts, config.MaxBookmarksToDownload)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	for _, bookmark := range bookmarksToDownload {
@@ -73,9 +76,10 @@ func downloadNewReadLaterItems(store *repository.Store, client *http.Client, san
 			err = store.SaveBookmarkContent(bookmark.Id, downloadedUrl, sanitised, bookmark.AttemptCount+1)
 		}
 		if err != nil {
-			panic(err)
+			log.Printf("Error saving the download of url '%s': %s", bookmark.Url, err)
 		}
 	}
+	return nil
 }
 
 func downloadContent(urlString string, client *http.Client, maxContentDownloadSizeBytes int) (domain.ReadLaterBookmarkWithContent, error) {
@@ -122,20 +126,22 @@ func downloadContent(urlString string, client *http.Client, maxContentDownloadSi
 	}
 }
 
-func findNewFeedCandidates(store *repository.Store, defaultMonthsToAddToFeed int) {
+func findNewFeedCandidates(store *repository.Store, defaultMonthsToAddToFeed int) error {
 	log.Printf("Finding new feed candidates")
 	feed_cutoff_date := calculateFeedCutoffDate(defaultMonthsToAddToFeed)
 	feedCandidates, err := store.FindFeedCandidates(feed_cutoff_date)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	for _, feedCandidate := range feedCandidates {
 		err = store.SaveFeedCandidate(feedCandidate)
 		if err != nil {
-			panic(err)
+			// For example because the bookmark was deleted in the meantime.
+			log.Printf("Error adding bookmark %d to the feed: %s", feedCandidate.BookmarkId, err)
 		}
 	}
+	return nil
 }
 
 func calculateFeedCutoffDate(monthsToAddToFeed int) int64 {
