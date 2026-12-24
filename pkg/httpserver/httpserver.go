@@ -6,6 +6,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"time"
@@ -36,6 +37,7 @@ func Run(ctx context.Context, server *http.Server) error {
 	if err != nil {
 		return err
 	}
+	log.Printf("listening on %s", listener.Addr())
 	return serve(ctx, server, listener)
 }
 

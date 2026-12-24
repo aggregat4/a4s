@@ -167,7 +167,6 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	log.Printf("server listening on %s", addr)
 	if err := httpserver.Run(ctx, server); err != nil {
 		return fmt.Errorf("server error: %w", err)
 	}

@@ -74,7 +74,6 @@ func main() {
 
 	updater.Start(ctx)
 
-	slog.Info("Starting server", "addr", cfg.Addr)
 	serverErr := httpserver.Run(ctx, httpserver.New(cfg.Addr, srv.Handler()))
 	slog.Info("Server stopped")
 
