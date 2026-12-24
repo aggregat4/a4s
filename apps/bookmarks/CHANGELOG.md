@@ -12,6 +12,9 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Fixed
 
+- Every user can bookmark the same URL. Before, saving a URL that somebody else
+  had bookmarked replaced that person's title, description, tags and privacy
+  setting, and the user who saved it got no bookmark.
 - An upgrade that fails while it changes the database leaves the database as it
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.

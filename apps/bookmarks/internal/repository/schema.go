@@ -86,4 +86,43 @@ var bookmarkMigrations = []migrations.Migration{
 		ALTER TABLE users DROP COLUMN password;
 		`,
 	},
+	// A URL used to be unique among the bookmarks of all users, so a user who
+	// saved one that somebody else had changed that bookmark instead
+	{SequenceId: 7,
+		Sql: `
+		-- SQLite cannot change a constraint, so the table has to be rebuilt. The ids stay
+		-- the same because read_later and the search index refer to them.
+		CREATE TABLE bookmarks_new (
+		id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		url TEXT NOT NULL,
+		title TEXT,
+		description TEXT,
+		tags TEXT,
+		private INTEGER NOT NULL,
+		created INTEGER NOT NULL,
+		updated INTEGER NOT NULL,
+		readlater INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(user_id, url),
+		FOREIGN KEY(user_id) REFERENCES users(id)
+		);
+		INSERT INTO bookmarks_new (id, user_id, url, title, description, tags, private, created, updated, readlater)
+			SELECT id, user_id, url, title, description, tags, private, created, updated, readlater FROM bookmarks;
+		DROP TABLE bookmarks;
+		ALTER TABLE bookmarks_new RENAME TO bookmarks;
+
+		-- Dropping the table also dropped its index and the triggers that maintain the search index
+		CREATE INDEX bookmarks_created_idx ON bookmarks(created);
+		CREATE TRIGGER bookmarks_ai AFTER INSERT ON bookmarks BEGIN
+			INSERT INTO bookmarks_fts(rowid, url, title, description, tags) VALUES (new.id, new.url, new.title, new.description, new.tags);
+		END;
+		CREATE TRIGGER bookmarks_ad AFTER DELETE ON bookmarks BEGIN
+			INSERT INTO bookmarks_fts(bookmarks_fts, rowid, url, title, description, tags) VALUES('delete', old.id, old.url, old.title, old.description, old.tags);
+		END;
+		CREATE TRIGGER bookmarks_au AFTER UPDATE ON bookmarks BEGIN
+			INSERT INTO bookmarks_fts(bookmarks_fts, rowid, url, title, description, tags) VALUES('delete', old.id, old.url, old.title, old.description, old.tags);
+			INSERT INTO bookmarks_fts(rowid, url, title, description, tags) VALUES (new.id, new.url, new.title, new.description, new.tags);
+		END;
+		`,
+	},
 }

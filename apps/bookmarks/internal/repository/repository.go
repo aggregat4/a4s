@@ -206,11 +206,11 @@ func (store *Store) DeleteBookmark(url string, userid int) error {
 }
 
 func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) error {
-	// we perform an upsert because the URL may already be stored and we just want to update the other fields
+	// we perform an upsert because the user may already have stored the URL and we just want to update the other fields
 	_, err := store.db.Exec(`
 			INSERT INTO bookmarks (user_id, url, title, description, tags, private, readlater, created, updated) 
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(url) DO UPDATE SET title = ?, description = ?, tags = ?, private = ?, readlater = ?, updated = ?`,
+			ON CONFLICT(user_id, url) DO UPDATE SET title = ?, description = ?, tags = ?, private = ?, readlater = ?, updated = ?`,
 		userid, bookmark.URL, bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix(), time.Now().Unix(),
 		bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix())
 	if err != nil {
