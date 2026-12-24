@@ -193,25 +193,36 @@ func TestLoginPageGet(t *testing.T) {
 func TestLoginWithUnknownUser(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
-	// Don't create a test user so we can assert that we get an error
-	client := createTestHttpClient()
-	res := performAuthorizeAndLogin(t, client, TestPassword)
-	// assert that we redirected to the client with an error
-	assert.Equal(t, 302, res.StatusCode)
-	locationHeader := res.Header.Get("Location")
-	assert.Contains(t, locationHeader, "error=access_denied")
+	assertLoginRefused(t, createTestHttpClient(), TestPassword, "Invalid credentials")
 }
 
-func TestLoginWithWrongPassword(t *testing.T) {
+// A mistyped password must not send the user back to the application, which
+// can only show an error.
+func TestLoginCanBeTriedAgainAfterAWrongPassword(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
-	createTestUser(t, controller)
+	createVerifiedTestUser(t, controller, ownerEmail, ownerPassword)
 	client := createTestHttpClient()
-	res := performAuthorizeAndLogin(t, client, "WRONGPASSWORD")
-	// assert that we redirected to the client with an error
-	assert.Equal(t, 302, res.StatusCode)
-	locationHeader := res.Header.Get("Location")
-	assert.Contains(t, locationHeader, "error=access_denied")
+
+	res := logIn(t, client, "wrong-password")
+	require.Equal(t, http.StatusUnauthorized, res.StatusCode)
+	body := readBody(res)
+	assert.Contains(t, body, "Invalid credentials")
+	values := url.Values{}
+	for _, input := range parseElements(t, body, "input") {
+		values.Set(input["name"], input["value"])
+	}
+	assert.Equal(t, ownerEmail, values.Get("username"))
+	assert.Empty(t, values.Get("password"))
+
+	values.Set("password", ownerPassword)
+	res = makePostRequest(t, client, LoginUrl, values)
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	location, err := url.Parse(res.Header.Get("Location"))
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(location.String(), TestRedirectUri), location)
+	assert.NotEmpty(t, location.Query().Get("code"))
+	assert.Equal(t, TestState, location.Query().Get("state"))
 }
 
 func TestLoginWithExistingUser(t *testing.T) {

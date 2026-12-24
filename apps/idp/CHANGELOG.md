@@ -22,6 +22,8 @@ Release notes for a tag are taken from the matching version section, so the
 - The links for getting a new verification code or deletion link lead to the
   pages that send them. Before, one was broken and the other sent nothing.
 - A password reset requires at least 8 characters, like registration.
+- After a wrong password the login page says so and lets you try again. Before,
+  it sent you back to the application, which showed an error page.
 
 ## [v2.3.0] - 2026-12-24
 

@@ -63,6 +63,8 @@ type LoginPage struct {
 	RedirectUri string
 	State       string
 	Scope       string
+	Username    string
+	Error       string
 }
 
 type tokenResponse struct {
@@ -524,7 +526,7 @@ func (controller *Controller) handleRegularLogin(w http.ResponseWriter, r *http.
 	logging.Info(handlersLogger, "handleRegularLogin called username={Username}", username)
 	// Basic validation
 	if username == "" || password == "" {
-		stringResponse(w, http.StatusBadRequest, "Missing credentials")
+		controller.refuseLogin(w, LoginPage{Username: username}, http.StatusBadRequest, "Missing credentials")
 		return
 	}
 
@@ -536,7 +538,7 @@ func (controller *Controller) handleRegularLogin(w http.ResponseWriter, r *http.
 		return
 	}
 	if refusal != "" {
-		stringResponse(w, http.StatusUnauthorized, refusal)
+		controller.refuseLogin(w, LoginPage{Username: username}, http.StatusUnauthorized, refusal)
 		return
 	}
 
@@ -555,8 +557,9 @@ func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Re
 	}
 
 	// Basic validation
+	page := LoginPage{ClientId: clientId, RedirectUri: redirectUri, State: state, Scope: scopes, Username: username}
 	if username == "" || password == "" {
-		sendOauthError(w, r, redirectUrl, "invalid_request", "Missing credentials", state)
+		controller.refuseLogin(w, page, http.StatusBadRequest, "Missing credentials")
 		return
 	}
 
@@ -568,8 +571,7 @@ func (controller *Controller) handleOAuthLogin(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if refusal != "" {
-		// See https://openid.net/specs/openid-connect-core-1_0.html#AuthError
-		sendOauthError(w, r, redirectUrl, "access_denied", refusal, state)
+		controller.refuseLogin(w, page, http.StatusUnauthorized, refusal)
 		return
 	}
 
@@ -1273,6 +1275,13 @@ func (controller *Controller) registeredRedirectUrl(clientId, redirectUri string
 		return nil, errors.New("Invalid redirect URI")
 	}
 	return redirectUrl, nil
+}
+
+// refuseLogin shows the login page again with the reason, so that the user can
+// correct a mistake. The application would only have an error to show.
+func (controller *Controller) refuseLogin(w http.ResponseWriter, page LoginPage, statusCode int, reason string) {
+	page.Error = reason
+	controller.renderTemplate(w, "login.html", page, statusCode)
 }
 
 // authenticate returns the user with these credentials, or the reason to give for

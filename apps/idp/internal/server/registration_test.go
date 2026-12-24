@@ -27,14 +27,10 @@ func TestLoginRequiresVerifiedEmail(t *testing.T) {
 
 	link := registerAndGetLink(t, client, controller, ownerPassword)
 
-	params := loginRedirectParams(t, client, ownerPassword)
-	assert.Empty(t, params.Get("code"))
-	assert.Equal(t, "access_denied", params.Get("error"))
-	assert.Equal(t, "Email address not verified", params.Get("error_description"))
+	assertLoginRefused(t, client, ownerPassword, "Email address not verified")
 
 	// Only somebody who knows the password learns that the account exists.
-	params = loginRedirectParams(t, client, "wrong-password")
-	assert.Equal(t, "Invalid credentials", params.Get("error_description"))
+	assertLoginRefused(t, client, "wrong-password", "Invalid credentials")
 
 	// The login without a client is refused as well.
 	res := makePostRequest(t, client, LoginUrl, url.Values{"username": {ownerEmail}, "password": {ownerPassword}})
@@ -124,23 +120,29 @@ func passResendDelay(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func loginRedirectParams(t *testing.T, client *http.Client, password string) url.Values {
+func logIn(t *testing.T, client *http.Client, password string) *http.Response {
 	t.Helper()
-	res := performAuthorizeAndLoginForClient(t, client, TestClientid, TestRedirectUri, ownerEmail, password, "openid")
-	require.Equal(t, http.StatusFound, res.StatusCode)
-	location, err := url.Parse(res.Header.Get("Location"))
-	require.NoError(t, err)
-	return location.Query()
+	return performAuthorizeAndLoginForClient(t, client, TestClientid, TestRedirectUri, ownerEmail, password, "openid")
 }
 
 func assertCanLogIn(t *testing.T, client *http.Client, password string) {
 	t.Helper()
-	assert.NotEmpty(t, loginRedirectParams(t, client, password).Get("code"))
+	res := logIn(t, client, password)
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	location, err := url.Parse(res.Header.Get("Location"))
+	require.NoError(t, err)
+	assert.NotEmpty(t, location.Query().Get("code"))
 }
 
 func assertCannotLogIn(t *testing.T, client *http.Client, password string) {
 	t.Helper()
-	params := loginRedirectParams(t, client, password)
-	assert.Empty(t, params.Get("code"))
-	assert.Equal(t, "access_denied", params.Get("error"))
+	assertLoginRefused(t, client, password, "Invalid credentials")
+}
+
+// assertLoginRefused checks that the login page says why, and stays.
+func assertLoginRefused(t *testing.T, client *http.Client, password, reason string) {
+	t.Helper()
+	res := logIn(t, client, password)
+	assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+	assert.Contains(t, readBody(res), reason)
 }
