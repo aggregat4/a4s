@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-12-24
+
 ### Changed
 
 - You stay signed in while you use the app. The session ends after 30 days
