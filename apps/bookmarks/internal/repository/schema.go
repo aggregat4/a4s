@@ -79,12 +79,7 @@ var bookmarkMigrations = []migrations.Migration{
 		ALTER TABLE read_later ADD COLUMN content_type TEXT;
 		`,
 	},
-	{SequenceId: 5,
-		Sql: `
-		-- Enable WAL mode on the database to allow for concurrent reads and writes
-		PRAGMA journal_mode=WAL;
-		`,
-	},
+	// 5 enabled WAL mode, which is now set when the database is opened
 	{SequenceId: 6,
 		Sql: `
 		-- Removing the password column from users as we are switching to using openidconnect for authentication

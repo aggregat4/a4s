@@ -22,10 +22,6 @@ var mymigrations = []migrations.Migration{
 	{
 		SequenceId: 1,
 		Sql: `
-		-- Enable WAL mode on the database to allow for concurrent reads and writes
-		PRAGMA journal_mode=WAL;
-		PRAGMA foreign_keys = ON;
-
 		CREATE TABLE IF NOT EXISTS users (
 			id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
 			username TEXT NOT NULL UNIQUE,
@@ -46,17 +42,11 @@ var mymigrations = []migrations.Migration{
 	{
 		SequenceId: 2,
 		Sql: `
-		-- Disable foreign keys temporarily for the migration
-		PRAGMA foreign_keys = OFF;
-
 		-- Rename columns in users table
 		ALTER TABLE users RENAME COLUMN username TO email;
 
 		-- Rename columns in codes table
 		ALTER TABLE codes RENAME COLUMN username TO email;
-
-		-- Re-enable foreign keys
-		PRAGMA foreign_keys = ON;
 		`,
 	},
 	{
@@ -320,7 +310,7 @@ const refreshTokenSelectColumns = `
 `
 
 func CreateFileDbUrl(dbName string) string {
-	return fmt.Sprintf("file:%s.sqlite?_busy_timeout=%d", dbName, sqliteBusyTimeoutMilliseconds)
+	return fmt.Sprintf("file:%s.sqlite?_journal_mode=WAL&_busy_timeout=%d", dbName, sqliteBusyTimeoutMilliseconds)
 }
 
 func CreateInMemoryDbUrl() string {

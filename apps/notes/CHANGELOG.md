@@ -10,6 +10,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- An upgrade that fails while it changes the database leaves the database as it
+  was, so it can be tried again. Before, a half-finished step made every later
+  start fail.
+
 ## [v1.2.4] - 2026-12-20
 
 ### Changed
