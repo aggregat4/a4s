@@ -10,6 +10,19 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The link in the email about deleting an account opens a page with a button to
+  confirm, without a code to enter.
+
+### Fixed
+
+- Accounts can be deleted again. The page asked for a 6-digit code, which was
+  never sent, and refused the code from the email.
+- The links for getting a new verification code or deletion link lead to the
+  pages that send them. Before, one was broken and the other sent nothing.
+- A password reset requires at least 8 characters, like registration.
+
 ## [v2.3.0] - 2026-12-24
 
 ### Security

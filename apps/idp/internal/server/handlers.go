@@ -670,16 +670,9 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if password != confirmPassword {
-		logging.Info(handlersLogger, "register handler validation failed - passwords don't match")
-		controller.renderRegisterError(w, email, "Passwords do not match", altchaChallenge, http.StatusBadRequest)
-		return
-	}
-
-	// verify that the password is at least 8 characters long
-	if len(password) < 8 {
-		logging.Info(handlersLogger, "register handler validation failed - password too short")
-		controller.renderRegisterError(w, email, "Password must be at least 8 characters long", altchaChallenge, http.StatusBadRequest)
+	if problem := newPasswordProblem(password, confirmPassword); problem != "" {
+		logging.Info(handlersLogger, "register handler validation failed - {Problem}", problem)
+		controller.renderRegisterError(w, email, problem, altchaChallenge, http.StatusBadRequest)
 		return
 	}
 
@@ -1013,10 +1006,10 @@ func (controller *Controller) ResetPasswordHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if password != confirmPassword {
+	if problem := newPasswordProblem(password, confirmPassword); problem != "" {
 		page := ResetPasswordPage{
 			Token: token,
-			Error: "Passwords do not match",
+			Error: problem,
 		}
 		controller.renderTemplate(w, "reset-password.html", page, http.StatusBadRequest)
 		return
@@ -1170,20 +1163,18 @@ func (controller *Controller) DeleteAccountHandler(w http.ResponseWriter, r *htt
 	controller.renderTemplate(w, "delete-account.html", page, http.StatusOK)
 }
 
-// TODO: this implementation does not seem right, we just always show the page with an error??
-// ShowVerifyDeletePageHandler handles the verify delete page display
+// ShowVerifyDeletePageHandler asks for a confirmation when the emailed link is
+// opened. Mail programs open links too, so that alone must not delete anything.
 func (controller *Controller) ShowVerifyDeletePageHandler(w http.ResponseWriter, r *http.Request) {
 	logging.Info(handlersLogger, "Show verify delete page")
 
 	token := getParam(r, "token")
-
-	page := VerifyDeletePage{
-		Code:    token,
-		Error:   "",
-		Success: "",
+	if token == "" {
+		page := VerifyDeletePage{Error: "Open the link in the email we sent you to delete your account"}
+		controller.renderTemplate(w, "verify-delete.html", page, http.StatusBadRequest)
+		return
 	}
-
-	controller.renderTemplate(w, "verify-delete.html", page, http.StatusOK)
+	controller.renderTemplate(w, "verify-delete.html", VerifyDeletePage{Code: token}, http.StatusOK)
 }
 
 // VerifyDeleteHandler handles delete verification
@@ -1193,7 +1184,7 @@ func (controller *Controller) VerifyDeleteHandler(w http.ResponseWriter, r *http
 	token := getFormValue(r, "code")
 	if token == "" {
 		page := VerifyDeletePage{
-			Error: "Verification code is required",
+			Error: "Open the link in the email we sent you to delete your account",
 		}
 		controller.renderTemplate(w, "verify-delete.html", page, http.StatusBadRequest)
 		return
@@ -1211,7 +1202,7 @@ func (controller *Controller) VerifyDeleteHandler(w http.ResponseWriter, r *http
 
 	if verificationToken == nil || verificationToken.Type != "delete_account" {
 		page := VerifyDeletePage{
-			Error: "Invalid or expired verification code",
+			Error: "Invalid or expired deletion link",
 		}
 		controller.renderTemplate(w, "verify-delete.html", page, http.StatusBadRequest)
 		return
@@ -1221,7 +1212,7 @@ func (controller *Controller) VerifyDeleteHandler(w http.ResponseWriter, r *http
 	if time.Now().Unix() > verificationToken.Expires {
 		logging.Info(handlersLogger, "verify delete handler token expired email={Email} expires_at={ExpiresAt}", verificationToken.Email, verificationToken.Expires)
 		page := VerifyDeletePage{
-			Error: "Verification code has expired",
+			Error: "Deletion link has expired",
 		}
 		controller.renderTemplate(w, "verify-delete.html", page, http.StatusBadRequest)
 		return
@@ -1251,60 +1242,24 @@ func (controller *Controller) VerifyDeleteHandler(w http.ResponseWriter, r *http
 	controller.renderTemplate(w, "verify-delete.html", page, http.StatusOK)
 }
 
-// ResendDeleteVerificationHandler handles resending delete verification
-func (controller *Controller) ResendDeleteVerificationHandler(w http.ResponseWriter, r *http.Request) {
-	logging.Info(handlersLogger, "Resend delete verification endpoint")
-
-	email := getParam(r, "email")
-	if email == "" {
-		redirectResponse(w, r, http.StatusFound, "/delete-account")
-		return
-	}
-
-	// Check if user exists and is verified
-	user, err := controller.Store.FindUser(email)
-	if err != nil {
-		stringResponse(w, http.StatusInternalServerError, "Internal error")
-		return
-	}
-
-	if user == nil || !user.Verified {
-		redirectResponse(w, r, http.StatusFound, "/delete-account")
-		return
-	}
-
-	// Generate new delete token
-	token := uuid.New().String()
-	verificationToken := repository.VerificationToken{
-		Token:   token,
-		Email:   email,
-		Type:    "delete_account",
-		Created: time.Now().Unix(),
-		Expires: time.Now().Add(24 * time.Hour).Unix(),
-	}
-
-	err = controller.Store.CreateVerificationToken(verificationToken)
-	if err != nil {
-		stringResponse(w, http.StatusInternalServerError, "Internal error")
-		return
-	}
-
-	// Send delete verification email
-	deleteLink := fmt.Sprintf("%s/verify-delete?token=%s", controller.Config.BaseUrl, token)
-	err = controller.EmailService.SendDeleteAccountEmail(email, deleteLink)
-	if err != nil {
-		logging.Error(handlersLogger, "Failed to send delete account email: {Error}", err)
-	}
-
-	redirectResponse(w, r, http.StatusFound, "/delete-account")
-}
-
 // LandingPageHandler serves the landing page at root
 func (controller *Controller) LandingPageHandler(w http.ResponseWriter, r *http.Request) {
 	controller.renderTemplate(w, "landing.html", nil, http.StatusOK)
 }
 
 // Helper methods
+
+// newPasswordProblem returns why a new password cannot be used, or nothing. The
+// text is meant for the user.
+func newPasswordProblem(password, confirmation string) string {
+	if password != confirmation {
+		return "Passwords do not match"
+	}
+	if len(password) < 8 {
+		return "Password must be at least 8 characters long"
+	}
+	return ""
+}
 
 // registeredRedirectUrl returns the redirect URI if it is registered for the
 // client. The text of its errors is meant for the user.

@@ -5,12 +5,12 @@
   <meta charset="UTF-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Verify Account Deletion</title>
+  <title>Delete Your Account</title>
   <link rel="stylesheet" href="/public/styles/main.css">
 </head>
 <body>
   <main>
-    <h1>Verify Account Deletion</h1>
+    <h1>Delete Your Account</h1>
 
     {{if .Success}}
     <div class="message success">
@@ -26,29 +26,16 @@
       </div>
       {{end}}
 
+      {{if .Code}}
       <form action="/verify-delete" method="POST">
-        <div class="form-group">
-          <label for="code">Verification Code</label>
-          <input 
-            type="text" 
-            id="code" 
-            name="code" 
-            required 
-            autofocus
-            pattern="[0-9]{6}"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-          >
-          <div class="helper-text">
-            Enter the 6-digit code sent to your email address to confirm account deletion
-          </div>
-        </div>
-
+        <input type="hidden" name="code" value="{{.Code}}">
+        <p>This permanently deletes your account. It cannot be undone.</p>
         <button type="submit">Delete Account</button>
       </form>
+      {{end}}
 
       <div class="links">
-        <a href="/verify-delete/resend">Resend verification code</a>
+        <a href="/delete-account">Request a new link</a>
         <a href="/login">Return to Login</a>
       </div>
     {{end}}

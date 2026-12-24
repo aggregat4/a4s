@@ -133,7 +133,6 @@ func InitServer(controller Controller) *chi.Mux {
 	r.Post("/delete-account", controller.DeleteAccountHandler)
 	r.Get("/verify-delete", controller.ShowVerifyDeletePageHandler)
 	r.Post("/verify-delete", controller.VerifyDeleteHandler)
-	r.Get("/verify-delete/resend", controller.ResendDeleteVerificationHandler)
 
 	return r
 }

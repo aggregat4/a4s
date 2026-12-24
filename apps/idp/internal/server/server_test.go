@@ -1312,50 +1312,6 @@ func TestVerifyDeleteSuccess(t *testing.T) {
 	assert.Nil(t, user, "User should have been deleted")
 }
 
-func TestResendDeleteVerificationRedirectsWithoutEmail(t *testing.T) {
-	httpServer, controller := waitForServer(t)
-	defer cleanupTest(t, httpServer, controller)
-
-	client := createTestHttpClient()
-	res := makeGetRequest(t, client, "http://localhost:1323/verify-delete/resend")
-	assert.Equal(t, http.StatusFound, res.StatusCode)
-	assert.Equal(t, "/delete-account", res.Header.Get("Location"))
-}
-
-func TestResendDeleteVerificationIgnoresUnknownUser(t *testing.T) {
-	httpServer, controller := waitForServer(t)
-	defer cleanupTest(t, httpServer, controller)
-
-	client := createTestHttpClient()
-	res := makeGetRequest(t, client, "http://localhost:1323/verify-delete/resend?email=missing@example.com")
-	assert.Equal(t, http.StatusFound, res.StatusCode)
-	assert.Equal(t, "/delete-account", res.Header.Get("Location"))
-}
-
-func TestResendDeleteVerificationSendsNewTokenForVerifiedUser(t *testing.T) {
-	httpServer, controller := waitForServer(t)
-	defer cleanupTest(t, httpServer, controller)
-
-	createVerifiedTestUser(t, controller, TestUsername, TestPassword)
-
-	client := createTestHttpClient()
-	res := makeGetRequest(t, client, "http://localhost:1323/verify-delete/resend?email="+url.QueryEscape(TestUsername))
-	assert.Equal(t, http.StatusFound, res.StatusCode)
-	assert.Equal(t, "/delete-account", res.Header.Get("Location"))
-
-	tokens, err := controller.Store.FindVerificationTokenByEmail(TestUsername)
-	require.NoError(t, err)
-
-	foundDeleteToken := false
-	for _, token := range tokens {
-		if token.Type == "delete_account" {
-			foundDeleteToken = true
-			break
-		}
-	}
-	assert.True(t, foundDeleteToken)
-}
-
 func TestIdTokenWithClaims(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
