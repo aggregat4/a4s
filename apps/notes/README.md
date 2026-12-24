@@ -5,8 +5,7 @@ hierarchical tags, and browsing by date. Every device holds all notes and
 reconciles edits through CRDTs.
 
 Status: milestone 1, a local app. Notes are kept on the device; sync arrives
-in milestone 2. The spec is [`specs/notes-spec.md`](specs/notes-spec.md); a
-clickable design reference with screenshots is in [`prototype/`](prototype/).
+in milestone 2. The spec is [`specs/notes-spec.md`](specs/notes-spec.md).
 
 ## Layout
 

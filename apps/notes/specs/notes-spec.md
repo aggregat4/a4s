@@ -33,7 +33,7 @@ remain plain text), end-to-end encryption (§13), a version history view
 - The app lives in the a4s monorepo as `apps/notes` and follows its
   conventions (see `AGENTS.md` at the repository root). The product is called
   Notes.
-- The UI follows the hybrid prototype in `apps/notes/prototype/` (§9).
+- The UI follows the hybrid prototype (§9).
 - Titles and tags live in the note text: the title is the first line and tags
   are inline `#tags`. Both are derived and stored per note, not kept as
   separate fields (§4.1, §5.4).
@@ -64,7 +64,7 @@ remain plain text), end-to-end encryption (§13), a version history view
 |---|---|
 | `go-continuous-notes` (`specs/crdt-spec.md`, adapted as [`rga-spec.md`](rga-spec.md)) | RGA sequence CRDT for text, implemented in Go and TypeScript with shared JSON fixtures and seeded property tests; CodeMirror 6 adapter that maps editor changes to CRDT ops and remote ops back to the editor. |
 | `apps/tasklists` (`specs/protocol-spec.md`, `features/feature-backend-sync.md`) | Op-log sync envelope with opaque payloads, `(actor, clock, scope, resourceId)` dedupe, push/pull with server sequence cursors, client outbox, IndexedDB storage, OIDC sign-in with session cookie, dev-user cookie for parallel browser tests, Lit + TypeScript + esbuild client, service worker, sync status indicator. |
-| `apps/notes/prototype` | Layout and interactions, search ranking (BM25 + prefix matching + recency/open boost), query filter syntax, tag suggestions for triage, Obsidian vault extraction rules. Earlier exploration (concepts A–C) stays in `go-continuous-notes/prototypes` and is superseded. |
+| The Notes prototype (§9) | Layout and interactions, search ranking (BM25 + prefix matching + recency/open boost), query filter syntax, tag suggestions for triage, Obsidian vault extraction rules. Earlier exploration (concepts A–C) stays in `go-continuous-notes/prototypes` and is superseded. |
 
 The continuous-notes separator spec and fixtures do not apply (no sections
 inside notes). The RGA fixtures that do not involve separators move over as
@@ -766,10 +766,9 @@ becomes worth it only if the Shortcut proves too limited.
 
 ## 9. UI
 
-Reference: the prototype in [`../prototype/`](../prototype/) and its
-screenshots in [`../prototype/screenshots/`](../prototype/screenshots/)
-(desktop, narrow desktop and phone). The prototype is a design reference, not
-production code.
+The design started as a clickable prototype. The app has replaced it; the
+prototype and its screenshots are last in the repository at the tag
+`notes/v1.3.0`, in `apps/notes/prototype`.
 
 - **Columns:** there is no top bar. The sidebar is headed by the wordmark
   and New note (`n`), the list by the search box (`/`), in head rows as
@@ -973,8 +972,6 @@ production code.
   file has not changed since gets its embeds rewritten by an ordinary edit,
   so the change syncs and merges like typing.
 - Folders can be excluded (e.g. private ones) at import time.
-- The prototype's `extract-vault.mjs` implements a simplified version of
-  these rules.
 
 ### Pre-import verification
 
