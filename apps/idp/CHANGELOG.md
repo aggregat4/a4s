@@ -31,6 +31,8 @@ Release notes for a tag are taken from the matching version section, so the
 - A password that is too long gets a clear message instead of "Internal error".
 - After a wrong password the login page says so and lets you try again. Before,
   it sent you back to the application, which showed an error page.
+- Deleting an account also deletes its profile data, such as the name. Before,
+  that stayed in the database; the upgrade removes what earlier deletions left.
 
 ## [v2.3.0] - 2026-12-24
 

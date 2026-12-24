@@ -200,6 +200,95 @@ var mymigrations = []migrations.Migration{
 		DELETE FROM refresh_tokens WHERE email IN (SELECT email FROM users WHERE is_verified = 0);
 		`,
 	},
+	{
+		SequenceId: 9,
+		Sql: `
+		-- Deleting a user or a scope deletes everything that refers to it. SQLite
+		-- can't change a foreign key, so the tables are rebuilt. Rows of users that
+		-- were deleted while foreign keys were not enforced are left out.
+		CREATE TABLE new_scope_claims (
+			scope_name TEXT NOT NULL REFERENCES scopes(scope_name) ON DELETE CASCADE,
+			claim_name TEXT NOT NULL,
+			description TEXT,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (scope_name, claim_name)
+		);
+		INSERT INTO new_scope_claims (scope_name, claim_name, description, created_at)
+			SELECT scope_name, claim_name, description, created_at FROM scope_claims
+			WHERE scope_name IN (SELECT scope_name FROM scopes);
+		DROP TABLE scope_claims;
+		ALTER TABLE new_scope_claims RENAME TO scope_claims;
+
+		CREATE TABLE new_user_claims (
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			claim_name TEXT NOT NULL,
+			claim_value TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (user_id, claim_name)
+		);
+		INSERT INTO new_user_claims (user_id, claim_name, claim_value, created_at)
+			SELECT user_id, claim_name, claim_value, created_at FROM user_claims
+			WHERE user_id IN (SELECT id FROM users);
+		DROP TABLE user_claims;
+		ALTER TABLE new_user_claims RENAME TO user_claims;
+
+		CREATE TABLE new_codes (
+			code TEXT NOT NULL PRIMARY KEY,
+			email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+			client_id TEXT NOT NULL,
+			redirect_uri TEXT NOT NULL,
+			created INTEGER NOT NULL,
+			scopes TEXT NOT NULL DEFAULT 'openid'
+		);
+		INSERT INTO new_codes (code, email, client_id, redirect_uri, created, scopes)
+			SELECT code, email, client_id, redirect_uri, created, scopes FROM codes
+			WHERE email IN (SELECT email FROM users);
+		DROP TABLE codes;
+		ALTER TABLE new_codes RENAME TO codes;
+		CREATE INDEX idx_codes_email ON codes(email);
+
+		CREATE TABLE new_verification_tokens (
+			token TEXT NOT NULL PRIMARY KEY,
+			email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+			type TEXT NOT NULL, -- 'registration', 'password_reset', 'delete_account'
+			created INTEGER NOT NULL,
+			expires INTEGER NOT NULL,
+			password TEXT NOT NULL DEFAULT '' -- the hash a registration link activates
+		);
+		INSERT INTO new_verification_tokens (token, email, type, created, expires, password)
+			SELECT token, email, type, created, expires, password FROM verification_tokens
+			WHERE email IN (SELECT email FROM users);
+		DROP TABLE verification_tokens;
+		ALTER TABLE new_verification_tokens RENAME TO verification_tokens;
+		CREATE INDEX idx_verification_tokens_email ON verification_tokens(email);
+		CREATE INDEX idx_verification_tokens_expires ON verification_tokens(expires);
+
+		CREATE TABLE new_refresh_tokens (
+			token_hash TEXT NOT NULL PRIMARY KEY,
+			token_hint_prefix TEXT NOT NULL,
+			family_id TEXT NOT NULL,
+			client_id TEXT NOT NULL,
+			email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+			scopes TEXT NOT NULL,
+			auth_time INTEGER NOT NULL,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			rotated_at INTEGER,
+			revoked_at INTEGER
+		);
+		INSERT INTO new_refresh_tokens (token_hash, token_hint_prefix, family_id, client_id, email, scopes,
+				auth_time, created_at, expires_at, rotated_at, revoked_at)
+			SELECT token_hash, token_hint_prefix, family_id, client_id, email, scopes,
+				auth_time, created_at, expires_at, rotated_at, revoked_at FROM refresh_tokens
+			WHERE email IN (SELECT email FROM users);
+		DROP TABLE refresh_tokens;
+		ALTER TABLE new_refresh_tokens RENAME TO refresh_tokens;
+		CREATE INDEX idx_refresh_tokens_family_id ON refresh_tokens(family_id);
+		CREATE INDEX idx_refresh_tokens_email ON refresh_tokens(email);
+		CREATE INDEX idx_refresh_tokens_expires_at ON refresh_tokens(expires_at);
+		CREATE INDEX idx_refresh_tokens_revoked_at ON refresh_tokens(revoked_at);
+		`,
+	},
 }
 
 type Store struct {
@@ -310,11 +399,11 @@ const refreshTokenSelectColumns = `
 `
 
 func CreateFileDbUrl(dbName string) string {
-	return fmt.Sprintf("file:%s.sqlite?_journal_mode=WAL&_busy_timeout=%d", dbName, sqliteBusyTimeoutMilliseconds)
+	return fmt.Sprintf("file:%s.sqlite?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=%d", dbName, sqliteBusyTimeoutMilliseconds)
 }
 
 func CreateInMemoryDbUrl() string {
-	return fmt.Sprintf("file::memory:?cache=shared&_busy_timeout=%d", sqliteBusyTimeoutMilliseconds)
+	return fmt.Sprintf("file::memory:?cache=shared&_foreign_keys=on&_busy_timeout=%d", sqliteBusyTimeoutMilliseconds)
 }
 
 func (store *Store) InitAndVerifyDb(dbUrl string) error {
@@ -461,24 +550,10 @@ func (store *Store) DeleteExpiredVerificationTokens() error {
 	return err
 }
 
+// DeleteUnverifiedUsers deletes the accounts that were not verified in time, and
+// with them everything that refers to them.
 func (store *Store) DeleteUnverifiedUsers(maxAge time.Duration) error {
-	// First delete verification tokens for unverified users
-	_, err := store.db.Exec(`
-		DELETE FROM verification_tokens 
-		WHERE email IN (
-			SELECT email FROM users 
-			WHERE is_verified = 0 
-			AND last_updated < ?
-		)`, time.Now().Add(-maxAge).Unix())
-	if err != nil {
-		return err
-	}
-
-	// Then delete the unverified users
-	_, err = store.db.Exec(`
-		DELETE FROM users 
-		WHERE is_verified = 0 
-		AND last_updated < ?`, time.Now().Add(-maxAge).Unix())
+	_, err := store.db.Exec("DELETE FROM users WHERE is_verified = 0 AND last_updated < ?", time.Now().Add(-maxAge).Unix())
 	return err
 }
 
@@ -544,39 +619,10 @@ func (store *Store) UpdateLastUpdated(email string, lastUpdated int64) error {
 	return err
 }
 
+// DeleteUser deletes an account, and with it everything that refers to it.
 func (store *Store) DeleteUser(email string) error {
-	// Start a transaction to ensure all related data is deleted atomically
-	tx, err := store.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	// Delete verification tokens
-	_, err = tx.Exec("DELETE FROM verification_tokens WHERE email = ?", email)
-	if err != nil {
-		return err
-	}
-
-	// Delete refresh tokens
-	_, err = tx.Exec("DELETE FROM refresh_tokens WHERE email = ?", email)
-	if err != nil {
-		return err
-	}
-
-	// Delete authorization codes
-	_, err = tx.Exec("DELETE FROM codes WHERE email = ?", email)
-	if err != nil {
-		return err
-	}
-
-	// Delete the user
-	_, err = tx.Exec("DELETE FROM users WHERE email = ?", email)
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	_, err := store.db.Exec("DELETE FROM users WHERE email = ?", email)
+	return err
 }
 
 // Scope Management Methods
@@ -588,6 +634,7 @@ func (store *Store) CreateScope(scope Scope) error {
 	return err
 }
 
+// DeleteScope deletes a scope and its claims.
 func (store *Store) DeleteScope(scopeName string) error {
 	_, err := store.db.Exec("DELETE FROM scopes WHERE scope_name = ?", scopeName)
 	return err
