@@ -23,6 +23,9 @@ import (
 	"github.com/gorilla/sessions"
 )
 
+// CookieName is the name of the session cookie. Changing it signs everybody out.
+const CookieName = "baselib-oidc-session-cookie"
+
 type contextKey string
 
 const (
@@ -118,7 +121,7 @@ func (m *Manager) LogoutHandler() http.HandlerFunc {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+		session, err := m.sessionStore.Get(r, CookieName)
 		if err == nil {
 			session.Options = cloneOptions(m.cookieOptions)
 			session.Options.MaxAge = -1
@@ -223,7 +226,7 @@ func (m *Manager) StartSession(w http.ResponseWriter, r *http.Request, userID st
 	if userID == "" {
 		return errors.New("session user id is empty")
 	}
-	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	session, err := m.sessionStore.Get(r, CookieName)
 	if err != nil {
 		// An undecodable cookie (for example after a session key rotation)
 		// must not fail the login. gorilla returns a fresh session in that
@@ -241,7 +244,7 @@ func (m *Manager) StartSession(w http.ResponseWriter, r *http.Request, userID st
 // renewSession lets the request's session last its full time again. To send few
 // cookies it waits until a thirtieth of that time has passed: a day, usually.
 func (m *Manager) renewSession(w http.ResponseWriter, r *http.Request) error {
-	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	session, err := m.sessionStore.Get(r, CookieName)
 	if err != nil {
 		return err
 	}
@@ -264,7 +267,7 @@ type Flash struct {
 // AddFlash keeps a message of the given kind, such as "error" or "success",
 // in the session for the next page to show.
 func (m *Manager) AddFlash(w http.ResponseWriter, r *http.Request, kind, message string) error {
-	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	session, err := m.sessionStore.Get(r, CookieName)
 	if session == nil {
 		return err
 	}
@@ -276,7 +279,7 @@ func (m *Manager) AddFlash(w http.ResponseWriter, r *http.Request, kind, message
 // TakeFlashes returns the messages of the given kinds, in that order, and
 // removes them from the session.
 func (m *Manager) TakeFlashes(w http.ResponseWriter, r *http.Request, kinds ...string) ([]Flash, error) {
-	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	session, err := m.sessionStore.Get(r, CookieName)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +299,7 @@ func (m *Manager) TakeFlashes(w http.ResponseWriter, r *http.Request, kinds ...s
 }
 
 func (m *Manager) userIDFromSession(r *http.Request) (string, bool) {
-	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	session, err := m.sessionStore.Get(r, CookieName)
 	if err != nil {
 		return "", false
 	}

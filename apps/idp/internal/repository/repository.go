@@ -585,24 +585,6 @@ func (store *Store) VerifyUser(email string) error {
 	return err
 }
 
-func (store *Store) IsUserVerified(email string) (bool, error) {
-	rows, err := store.db.Query("SELECT is_verified FROM users WHERE email = ?", email)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		var isVerified int
-		err = rows.Scan(&isVerified)
-		if err != nil {
-			return false, err
-		}
-		return isVerified == 1, nil
-	}
-	return false, nil
-}
-
 func (store *Store) UpdateUserPassword(email, hashedPassword string) error {
 	_, err := store.db.Exec("UPDATE users SET password = ?, last_updated = ? WHERE email = ?",
 		hashedPassword, time.Now().Unix(), email)
@@ -622,15 +604,6 @@ func (store *Store) UpdateLastUpdated(email string, lastUpdated int64) error {
 // DeleteUser deletes an account, and with it everything that refers to it.
 func (store *Store) DeleteUser(email string) error {
 	_, err := store.db.Exec("DELETE FROM users WHERE email = ?", email)
-	return err
-}
-
-// Scope Management Methods
-func (store *Store) CreateScope(scope Scope) error {
-	_, err := store.db.Exec(
-		"INSERT INTO scopes (scope_name, description, created_at) VALUES (?, ?, ?)",
-		scope.Name, scope.Description, scope.CreatedAt,
-	)
 	return err
 }
 
@@ -657,33 +630,6 @@ func (store *Store) ListScopes() ([]Scope, error) {
 		scopes = append(scopes, scope)
 	}
 	return scopes, nil
-}
-
-func (store *Store) GetScope(scopeName string) (*Scope, error) {
-	rows, err := store.db.Query("SELECT scope_name, description, created_at FROM scopes WHERE scope_name = ?", scopeName)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		var scope Scope
-		err = rows.Scan(&scope.Name, &scope.Description, &scope.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		return &scope, nil
-	}
-	return nil, nil
-}
-
-// Scope Claims Management Methods
-func (store *Store) AddClaimToScope(claim ScopeClaim) error {
-	_, err := store.db.Exec(
-		"INSERT INTO scope_claims (scope_name, claim_name, description, created_at) VALUES (?, ?, ?, ?)",
-		claim.ScopeName, claim.ClaimName, claim.Description, claim.CreatedAt,
-	)
-	return err
 }
 
 func (store *Store) RemoveClaimFromScope(scopeName, claimName string) error {
@@ -722,11 +668,6 @@ func (store *Store) SetUserClaim(claim UserClaim) error {
 	return err
 }
 
-func (store *Store) RemoveUserClaim(userId int64, claimName string) error {
-	_, err := store.db.Exec("DELETE FROM user_claims WHERE user_id = ? AND claim_name = ?", userId, claimName)
-	return err
-}
-
 func (store *Store) GetUserClaims(userId int64) ([]UserClaim, error) {
 	rows, err := store.db.Query(
 		"SELECT user_id, claim_name, claim_value, created_at FROM user_claims WHERE user_id = ?",
@@ -747,27 +688,6 @@ func (store *Store) GetUserClaims(userId int64) ([]UserClaim, error) {
 		claims = append(claims, claim)
 	}
 	return claims, nil
-}
-
-func (store *Store) GetUserClaim(userId int64, claimName string) (*UserClaim, error) {
-	rows, err := store.db.Query(
-		"SELECT user_id, claim_name, claim_value, created_at FROM user_claims WHERE user_id = ? AND claim_name = ?",
-		userId, claimName,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		var claim UserClaim
-		err = rows.Scan(&claim.UserId, &claim.ClaimName, &claim.Value, &claim.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		return &claim, nil
-	}
-	return nil, nil
 }
 
 // Helper method to get all claims for a user based on requested scopes

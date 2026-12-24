@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +22,7 @@ func flashCookie(t *testing.T, secureCookies bool) *http.Cookie {
 	w := httptest.NewRecorder()
 	srv.addSuccessFlash(w, httptest.NewRequest("GET", "/", nil), "hello")
 	for _, c := range w.Result().Cookies() {
-		if c.Name == baseliboidc.STDSessionCookieName {
+		if c.Name == session.CookieName {
 			return c
 		}
 	}

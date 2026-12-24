@@ -19,15 +19,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/google/uuid"
-	"github.com/gorilla/sessions"
 )
 
 // Context key types to avoid string collisions
 type contextKey string
 
 const (
-	sessionContextKey  contextKey = "session"
 	clientIDContextKey contextKey = "client_id"
 )
 
@@ -78,13 +75,10 @@ func InitServer(controller Controller) *chi.Mux {
 	controller.CleanupJob = cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig)
 	controller.CleanupJob.Start()
 
-	sessionStore := sessions.NewCookieStore([]byte(uuid.New().String()))
-
 	// Middleware
 	r.Use(loggingMiddleware)
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)
-	r.Use(CreateSessionMiddleware(sessionStore))
 	r.Use(middleware.Compress(5))
 	r.Use(controller.basicAuthMiddleware)
 	// Reject cross-origin requests that change data. Browsers mark where a
@@ -188,26 +182,6 @@ func loggingMiddleware(next http.Handler) http.Handler {
 			ww.BytesWritten(),
 		)
 	})
-}
-
-func CreateSessionMiddleware(sessionStore *sessions.CookieStore) func(next http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			session, err := sessionStore.Get(r, "session")
-			if err != nil {
-				logger.Error("Failed to get session {Error}", err)
-			}
-
-			// Add session to request context
-			ctx := context.WithValue(r.Context(), sessionContextKey, session)
-			next.ServeHTTP(w, r.WithContext(ctx))
-
-			// Save session if modified
-			if session.IsNew {
-				session.Save(r, w)
-			}
-		})
-	}
 }
 
 // basicAuthMiddleware adds basic authentication for token endpoint

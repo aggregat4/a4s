@@ -378,7 +378,7 @@ func (controller *Controller) createTokenResponse(clientId string, user *reposit
 		return tokenResponse{}, err
 	}
 
-	idToken, err := GenerateIdTokenWithAuthenticationTime(controller.Config.JwtConfig, clientId, user.Email, claimsMap, authTime)
+	idToken, err := GenerateIdToken(controller.Config.JwtConfig, clientId, user.Email, claimsMap, authTime)
 	if err != nil {
 		return tokenResponse{}, err
 	}
@@ -1320,11 +1320,7 @@ func (controller *Controller) renderRegisterSuccess(w http.ResponseWriter, email
 }
 
 // GenerateIdToken See https://openid.net/specs/openid-connect-basic-1_0.html#IDToken
-func GenerateIdToken(jwtConfig domain.JwtConfiguration, clientId string, userName string, claims map[string]any) (string, error) {
-	return GenerateIdTokenWithAuthenticationTime(jwtConfig, clientId, userName, claims, 0)
-}
-
-func GenerateIdTokenWithAuthenticationTime(jwtConfig domain.JwtConfiguration, clientId string, userName string, claims map[string]any, authTime int64) (string, error) {
+func GenerateIdToken(jwtConfig domain.JwtConfiguration, clientId string, userName string, claims map[string]any, authTime int64) (string, error) {
 	// Start with standard claims
 	tokenClaims := jwt.MapClaims{
 		"iss": jwtConfig.Issuer,

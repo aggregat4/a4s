@@ -955,7 +955,7 @@ func TestOpenIDConfigurationAdvertisesRefreshSupport(t *testing.T) {
 
 func TestGenerateValidIdToken(t *testing.T) {
 	loadKeys(t)
-	token, err := server.GenerateIdToken(serverConfig.JwtConfig, TestClientid, TestUsername, map[string]any{})
+	token, err := server.GenerateIdToken(serverConfig.JwtConfig, TestClientid, TestUsername, map[string]any{}, 0)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, token)
 
@@ -978,7 +978,7 @@ func TestGenerateIdTokenWithWrongSecret(t *testing.T) {
 		IdTokenValidityMinutes: 5,
 		PrivateKey:             wrongKey,
 		PublicKey:              nil,
-	}, TestClientid, TestUsername, map[string]any{})
+	}, TestClientid, TestUsername, map[string]any{}, 0)
 	assert.NoError(t, err)
 	assert.NotEmpty(t, token)
 	_, err = decodeIdTokenClaims(token, serverConfig.JwtConfig.PublicKey)
@@ -2111,17 +2111,6 @@ func loadKeys(t *testing.T) {
 
 func createEndpointUrl(endpoint string) (*url.URL, error) {
 	return url.Parse("http://localhost:1323" + endpoint)
-}
-
-func createTestUser(t *testing.T, controller server.Controller) {
-	hashedPassword, err := crypto.HashPassword(TestPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = controller.Store.CreateUser(TestUsername, hashedPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func createTestUserWithPassword(t *testing.T, controller server.Controller, username, password string) {

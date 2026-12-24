@@ -84,10 +84,3 @@ type OpenIdConfiguration struct {
 	ScopesSupported                  []string `json:"scopes_supported"`
 	ClaimsSupported                  []string `json:"claims_supported"`
 }
-
-// ScopeConfiguration represents a scope and its associated claims
-type ScopeConfiguration struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Claims      []string `json:"claims"`
-}

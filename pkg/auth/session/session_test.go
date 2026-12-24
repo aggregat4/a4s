@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/coreos/go-oidc/v3/oidc"
 )
@@ -313,7 +312,7 @@ func testManager(t *testing.T, cfg Config) *Manager {
 func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	t.Helper()
 	for _, c := range res.Cookies() {
-		if c.Name == baseliboidc.STDSessionCookieName {
+		if c.Name == CookieName {
 			return c
 		}
 	}

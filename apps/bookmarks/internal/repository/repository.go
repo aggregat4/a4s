@@ -404,23 +404,6 @@ func (store *Store) SaveFeedCandidate(feedCandidate domain.FeedCandidate) error 
 	return err
 }
 
-func (store *Store) FindUserId(username string) (int, error) {
-	rows, err := store.db.Query("SELECT id FROM users WHERE username = ?", username)
-	if err != nil {
-		return -1, err
-	}
-	defer rows.Close()
-	if !rows.Next() {
-		return -1, errors.New("user not found")
-	}
-	var userid int
-	err = rows.Scan(&userid)
-	if err != nil {
-		return -1, err
-	}
-	return userid, nil
-}
-
 func (store *Store) SaveBookmarks(userId int, bookmarks []domain.Bookmark) error {
 	stmt, err := store.db.Prepare("INSERT INTO bookmarks (user_id, url, title, description, tags, private, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
 	if err != nil {

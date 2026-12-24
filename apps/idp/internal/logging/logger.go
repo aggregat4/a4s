@@ -13,14 +13,6 @@ var Logger = mtlog.New(
 	mtlog.WithMinimumLevel(core.InformationLevel),
 )
 
-// New creates a logger instance using the standard configuration.
-func New() core.Logger {
-	return mtlog.New(
-		mtlog.WithConsole(),
-		mtlog.WithMinimumLevel(core.InformationLevel),
-	)
-}
-
 // ForComponent returns a logger enriched with a static component name.
 func ForComponent(name string) core.Logger {
 	return Logger.With("component", name)
@@ -29,11 +21,6 @@ func ForComponent(name string) core.Logger {
 // Info logs at information level using mtlog message templates.
 func Info(logger core.Logger, template string, args ...any) {
 	logger.Info(template, args...)
-}
-
-// Debug logs at debug level using mtlog message templates.
-func Debug(logger core.Logger, template string, args ...any) {
-	logger.Debug(template, args...)
 }
 
 // Error logs at error level using mtlog message templates.
