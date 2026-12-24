@@ -7,7 +7,6 @@ applications under `apps/` and shared Go packages under `pkg/`.
 
 - `apps/rssgrid`: RSS reader and feed service
 - `apps/bookmarks`: bookmark management service
-- `apps/comments`: Comment Service
 - `apps/idp`: OpenID Provider
 - `apps/tasklists`: Tasklists client and server
 - `pkg`: shared Go libraries
@@ -60,9 +59,8 @@ Outputs are written to the ignored `dist/releases/` directory by default.
 
 Pushing an application-scoped release tag starts the
 [`Publish release`](.github/workflows/release.yml) workflow. It accepts these
-tag forms: `rssgrid/vX.Y.Z`, `bookmarks/vX.Y.Z`, `comments/vX.Y.Z`,
-`idp/vX.Y.Z`, and `tasklists/vX.Y.Z`. The tag must point to a commit reachable
-from `main`.
+tag forms: `rssgrid/vX.Y.Z`, `bookmarks/vX.Y.Z`, `idp/vX.Y.Z`, and
+`tasklists/vX.Y.Z`. The tag must point to a commit reachable from `main`.
 
 Changes accumulate under `## [Unreleased]` until a release is cut. Cutting a
 release is two steps on `main`.

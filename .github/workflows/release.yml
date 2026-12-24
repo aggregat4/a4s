@@ -7,7 +7,6 @@ on:
     tags:
       - 'rssgrid/v*'
       - 'bookmarks/v*'
-      - 'comments/v*'
       - 'idp/v*'
       - 'tasklists/v*'
       - 'notes/v*'
@@ -43,10 +42,6 @@ jobs:
             bookmarks)
               app=bookmarks
               archive_prefix=bookmarks
-              ;;
-            comments)
-              app=comments
-              archive_prefix=comments
               ;;
             idp)
               app=idp

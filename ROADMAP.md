@@ -13,8 +13,8 @@ layouts or components on applications with different needs.
 
 Current state: `web/styles` holds the shared design values, element
 defaults, button looks and the wordmark, and Tasklists uses them; Notes will
-too. RSSGrid, OpenID Provider and Comments still use their own colors and
-type. None has a dark mode.
+too. RSSGrid and OpenID Provider still use their own colors and type. None has
+a dark mode.
 
 Approach:
 

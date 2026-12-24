@@ -9,7 +9,6 @@ for (const filename of process.argv.slice(1)) {
   JSON.parse(fs.readFileSync(filename, "utf8"));
 }
 ' \
-  "$repo_root/deploy/config/comments/commentservice.json" \
   "$repo_root/deploy/config/openidprovider/openidprovider.json.example" \
   "$repo_root/deploy/config/rssgrid/rssgrid.json" \
   "$repo_root/deploy/config/mini-portals-ando/portal.json" \

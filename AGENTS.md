@@ -66,7 +66,7 @@
   patterns. Do not add web frameworks. The `middleware` package of chi may be
   used as a library (request logging, panic recovery, compression), but new
   and ported code does not use the chi router. Bookmarks follows this;
-  RSSGrid, Comments and OpenID Provider still route with chi.
+  RSSGrid and OpenID Provider still route with chi.
 - Shared packages expose standard `net/http` APIs only.
 - Reject cross-origin requests with `http.CrossOriginProtection`; do not
   write custom CSRF middleware. Exempt only endpoints that other servers
@@ -115,5 +115,5 @@ New and ported servers follow Notes (`apps/notes/server`):
   state or outbox from a tab's memory: saves merge into the stored state,
   outbox entries are records of their own, and a state and the operations
   that made it are saved in one transaction.
-- Comments and OpenID Provider use mtlog. Keep its curly-brace interpolation
-  style and do not use `.With` metadata logging in those applications.
+- OpenID Provider uses mtlog. Keep its curly-brace interpolation style and do
+  not use `.With` metadata logging there.

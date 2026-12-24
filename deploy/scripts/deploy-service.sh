@@ -27,9 +27,6 @@
 #   * a failed restart or health check reverts `current`, restarts the previous
 #     release and removes the new version directory.
 #
-# Comments is deliberately not handled: it has no unit, no /etc/a4s
-# configuration and no DNS record on the current host.
-#
 # Exit status: 0 = deployed and verified, 1 = failed (previous release restored).
 
 set -euo pipefail
@@ -99,9 +96,6 @@ case $app in
     SERVICE=mini-portals-ando; PREFIX=mini-portals
     BINARIES=(mini-portals); ENTRY=mini-portals; DATA_DIR=data; DB_GLOB='*.db'
     PORT=9087; PROBE=/healthz; EXPECT=200 ;;
-  comments)
-    die "comments is not deployed on this host: it has no unit, no /etc/a4s \
-configuration and no DNS record. See deploy/README.md before enabling it." ;;
   *)
     die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists|notes|mini-portals-ando)" ;;
 esac

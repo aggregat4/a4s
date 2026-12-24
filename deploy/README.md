@@ -30,7 +30,6 @@ can write only its state directory:
 | RSSGrid | `a4-rssgrid` | `/opt/a4services/rssgrid/data` | 1400 |
 | Tasklists | `a4-tasklists` | `/opt/a4services/tasklists/data` | 9085 |
 | Notes | `a4-notes` | `/opt/a4services/notes/data` | 9086 |
-| Comments | `a4-comments` | `/opt/a4services/comments/data` | 1333 |
 | Mini Portals: Tadao Ando | `a4-mini-portals-ando` | `/opt/a4services/mini-portals-ando/data` | 9087 |
 
 The canonical Tasklists directory, unit, executable, and release archive prefix
@@ -62,15 +61,13 @@ sudo useradd --system --user-group --no-create-home \
 sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-notes
 sudo useradd --system --user-group --no-create-home \
-  --home-dir /nonexistent --shell /usr/sbin/nologin a4-comments
-sudo useradd --system --user-group --no-create-home \
   --home-dir /nonexistent --shell /usr/sbin/nologin a4-mini-portals-ando
 ```
 
 Verify the records and their non-login shells with:
 
 ```bash
-getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-notes a4-comments \
+getent passwd a4-bookmarks a4-openidprovider a4-rssgrid a4-tasklists a4-notes \
   a4-mini-portals-ando
 ```
 
@@ -84,7 +81,6 @@ sudo install -d -o root -g root -m 0755 /opt/a4services/openidprovider
 sudo install -d -o root -g root -m 0755 /opt/a4services/rssgrid
 sudo install -d -o root -g root -m 0755 /opt/a4services/tasklists
 sudo install -d -o root -g root -m 0755 /opt/a4services/notes
-sudo install -d -o root -g root -m 0755 /opt/a4services/comments
 sudo install -d -o root -g root -m 0755 /opt/a4services/mini-portals-ando
 
 sudo install -d -o a4-bookmarks -g a4-bookmarks -m 0750 \
@@ -97,8 +93,6 @@ sudo install -d -o a4-tasklists -g a4-tasklists -m 0750 \
   /opt/a4services/tasklists/data
 sudo install -d -o a4-notes -g a4-notes -m 0750 \
   /opt/a4services/notes/data
-sudo install -d -o a4-comments -g a4-comments -m 0750 \
-  /opt/a4services/comments/data
 sudo install -d -o a4-mini-portals-ando -g a4-mini-portals-ando -m 0750 \
   /opt/a4services/mini-portals-ando/data
 ```
@@ -117,8 +111,6 @@ Runtime configuration lives under `/etc/a4s`, outside release directories:
 | `env/rssgrid.env.example` | `/etc/a4s/rssgrid.env` | `root:a4-rssgrid`, `0640` |
 | `env/tasklists.env.example` | `/etc/a4s/tasklists.env` | `root:a4-tasklists`, `0640` |
 | `env/notes.env.example` | `/etc/a4s/notes.env` | `root:a4-notes`, `0640` |
-| `config/comments/commentservice.json` | `/etc/a4s/comments/commentservice.json` | `root:a4-comments`, `0640` |
-| `env/comments.env.example` | `/etc/a4s/comments.env` | `root:a4-comments`, `0640` |
 | `config/rssgrid/rssgrid.json` | `/etc/a4s/rssgrid/rssgrid.json` | `root:a4-rssgrid`, `0644` |
 | `config/openidprovider/openidprovider.json.example` | `/etc/a4s/openidprovider/openidprovider.json` | `root:a4-openidprovider`, `0640` |
 | `env/mini-portals-ando.env.example` | `/etc/a4s/mini-portals-ando.env` | `root:a4-mini-portals-ando`, `0640` |
@@ -159,7 +151,6 @@ Provision the configuration directories before installing files:
 
 ```bash
 sudo install -d -o root -g root -m 0755 /etc/a4s
-sudo install -d -o root -g a4-comments -m 0750 /etc/a4s/comments
 sudo install -d -o root -g a4-openidprovider -m 0750 /etc/a4s/openidprovider
 sudo install -d -o root -g a4-rssgrid -m 0750 /etc/a4s/rssgrid
 sudo install -d -o root -g a4-mini-portals-ando -m 0750 /etc/a4s/mini-portals-ando
@@ -179,11 +170,9 @@ Generate independent secrets rather than reusing one value:
 
 ```bash
 openssl rand -base64 32
-openssl rand -hex 32
 ```
 
-The hexadecimal form is required for `COMMENTSERVICE_ENCRYPTION_KEY`. Review
-every `replace-with-...` value before installation. The OpenID Provider loads
+Review every `replace-with-...` value before installation. The OpenID Provider loads
 secrets directly from its JSON configuration, so that file must remain
 non-world-readable. Its signing key must remain stable across deployments;
 unexpected key replacement changes the provider's signing identity.
@@ -208,7 +197,6 @@ manager configuration:
 ```bash
 sudo install -m 0644 deploy/systemd/*.service /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/bookmarks.service \
-  /etc/systemd/system/comments.service \
   /etc/systemd/system/openidprovider.service \
   /etc/systemd/system/rssgrid.service \
   /etc/systemd/system/tasklists.service \
@@ -229,8 +217,8 @@ For backing up and restoring Notes, see
 [`notes-backups.md`](notes-backups.md): a restored database needs one more
 step before Notes starts again.
 
-OpenID Provider exposes `/status`, Tasklists, Notes and Mini Portals expose `/healthz`, and Comments
-exposes `/status`. Bookmarks and RSSGrid do not have unauthenticated health
+OpenID Provider exposes `/status`; Tasklists, Notes and Mini Portals expose
+`/healthz`. Bookmarks and RSSGrid do not have unauthenticated health
 endpoints, so use unit state, logs, and an authenticated smoke test for them.
 
 ## Nginx and certificates
@@ -249,7 +237,6 @@ sudo certbot certonly --nginx --cert-name a4services \
   -d rssgrid.aggregat4.net \
   -d tasklists.aggregat4.net \
   -d notes.aggregat4.net \
-  -d comments.aggregat4.net \
   -d ando.aggregat4.net
 ```
 
@@ -262,7 +249,6 @@ sudo install -m 0644 deploy/nginx/conf.d/a4-rate-limits.conf /etc/nginx/conf.d/
 sudo install -m 0644 deploy/nginx/snippets/*.conf /etc/nginx/snippets/
 sudo install -m 0644 deploy/nginx/sites/*.conf /etc/nginx/sites-available/
 sudo ln -s /etc/nginx/sites-available/bookmarks.conf /etc/nginx/sites-enabled/bookmarks.conf
-sudo ln -s /etc/nginx/sites-available/comments.conf /etc/nginx/sites-enabled/comments.conf
 sudo ln -s /etc/nginx/sites-available/openidprovider.conf /etc/nginx/sites-enabled/openidprovider.conf
 sudo ln -s /etc/nginx/sites-available/rssgrid.conf /etc/nginx/sites-enabled/rssgrid.conf
 sudo ln -s /etc/nginx/sites-available/tasklists.conf /etc/nginx/sites-enabled/tasklists.conf
@@ -284,8 +270,8 @@ Build one application package from the repository root:
 task package APP=rssgrid VERSION=v1.5.0
 ```
 
-`APP` accepts `rssgrid`, `bookmarks`, `comments`, `idp`, `tasklists`, `notes`,
-or `mini-portals`.
+`APP` accepts `rssgrid`, `bookmarks`, `idp`, `tasklists`, `notes`, or
+`mini-portals`.
 `VERSION` accepts either a plain semantic version or its matching namespaced
 tag, such as `rssgrid/v1.5.0`. Linux and amd64 are the default target; override
 the ignored output directory with `OUTPUT_DIR=...` when needed.
@@ -294,7 +280,6 @@ the ignored output directory with `OUTPUT_DIR=...` when needed.
 | --- | --- | --- |
 | `rssgrid` | `rssgrid` | `rssgrid` |
 | `bookmarks` | `bookmarks` | `bmimporter`, `bmserver` |
-| `comments` | `comments` | `gocomments-createencryptionkey`, `gocomments-createservice`, `gocomments-server` |
 | `idp` | `openidprovider` | `createkey`, `createuser`, `server` |
 | `tasklists` | `tasklists` | `tasklists` |
 | `notes` | `notes` | `notes` |
@@ -437,13 +422,6 @@ Check what is deployed with `readlink /opt/a4services/*/current` and whether
 anything failed with `systemctl list-units --failed`. Nginx and the certificate
 are unchanged by a release deployment; they only change when a service is added
 or removed.
-
-Comments is prepared but not deployed on this host: the release artifact exists
-under `/opt/a4services/comments`, but there is no unit, no `/etc/a4s/comments`
-configuration and no DNS record. Enabling it needs a `comments.aggregat4.net`
-record, `certbot ... -d comments.aggregat4.net` for the `a4services`
-certificate, the unit and configuration from this directory, and the Nginx site
-symlink.
 
 A Mini Portal is installed the first time with
 [`scripts/setup-mini-portal.sh`](scripts/setup-mini-portal.sh), run from the

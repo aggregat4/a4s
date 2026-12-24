@@ -5,7 +5,7 @@ usage() {
   cat >&2 <<'EOF'
 usage: scripts/package-release.sh <app> <version> [goos] [goarch] [output-dir]
 
-Apps: rssgrid, bookmarks, comments, idp, tasklists, notes, mini-portals
+Apps: rssgrid, bookmarks, idp, tasklists, notes, mini-portals
 Version: vMAJOR.MINOR.PATCH or an app-qualified tag such as rssgrid/v1.5.0
 Defaults: goos=linux, goarch=amd64, output-dir=dist/releases
 EOF
@@ -34,13 +34,6 @@ case "${release_app}" in
     release_binaries=(bmimporter bmserver)
     release_build_commands='go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/bmserver ./apps/bookmarks/cmd/server
 go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/bmimporter ./apps/bookmarks/cmd/importer'
-    ;;
-  comments)
-    release_artifact_name=comments
-    release_binaries=(gocomments-createencryptionkey gocomments-createservice gocomments-server)
-    release_build_commands='go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/gocomments-server ./apps/comments/cmd/runserver
-go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/gocomments-createencryptionkey ./apps/comments/cmd/createencryptionkey
-go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/gocomments-createservice ./apps/comments/cmd/createservice'
     ;;
   idp)
     release_artifact_name=openidprovider

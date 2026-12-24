@@ -28,11 +28,6 @@
       "redirecturis": ["https://notes.aggregat4.net/auth/callback"]
     },
     {
-      "id": "comments",
-      "basicauthsecret": "replace-with-comments-client-secret",
-      "redirecturis": ["https://comments.aggregat4.net/oidccallback"]
-    },
-    {
       "id": "mini-portals-ando",
       "basicauthsecret": "replace-with-mini-portals-ando-client-secret",
       "redirecturis": ["https://ando.aggregat4.net/auth/callback"]

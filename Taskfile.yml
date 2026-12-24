@@ -7,9 +7,6 @@ includes:
   bookmarks:
     taskfile: ./apps/bookmarks/Taskfile.yml
     dir: ./apps/bookmarks
-  comments:
-    taskfile: ./apps/comments/Taskfile.yml
-    dir: ./apps/comments
   idp:
     taskfile: ./apps/idp/Taskfile.yml
     dir: ./apps/idp
@@ -33,7 +30,6 @@ tasks:
     cmds:
       - task rssgrid:build
       - task bookmarks:build
-      - task comments:build
       - task idp:build
       - task tasklists:build
       - task notes:build
@@ -101,7 +97,6 @@ tasks:
       - task: test:go
       - task rssgrid:build
       - task bookmarks:build
-      - task comments:build
       - task idp:build
       - task mini-portals:build
       - go build ./apps/tasklists/server/...
