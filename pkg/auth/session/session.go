@@ -1,8 +1,9 @@
 // Package session signs users in through an OpenID Provider and keeps them
 // signed in with an encrypted session cookie, which records the user id: the
 // OIDC subject, or the application's own user when Config.ResolveUser maps
-// the subject to one. The cookie also carries flash messages. In dev mode,
-// DevUserMiddleware stands in for it.
+// the subject to one. A session ends when it is not used for Config.SessionTTL.
+// The cookie also carries flash messages. In dev mode, DevUserMiddleware stands
+// in for it.
 package session
 
 import (
@@ -12,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -28,11 +30,13 @@ const (
 )
 
 type Config struct {
-	IssuerURL      string
-	ClientID       string
-	ClientSecret   string
-	RedirectURL    string
-	SessionKey     string
+	IssuerURL    string
+	ClientID     string
+	ClientSecret string
+	RedirectURL  string
+	SessionKey   string
+	// SessionTTL is how long a session lasts after it was last used; 30 days
+	// by default.
 	SessionTTL     time.Duration
 	CookieSecure   bool
 	CookieSameSite http.SameSite
@@ -50,6 +54,7 @@ type Manager struct {
 	cookieOptions *sessions.Options
 	fallbackURL   string
 	resolveUser   func(ctx context.Context, idToken *oidc.IDToken) (string, error)
+	now           func() time.Time
 }
 
 func NewManager(cfg Config) (*Manager, error) {
@@ -85,6 +90,7 @@ func NewManager(cfg Config) (*Manager, error) {
 		cookieOptions: options,
 		fallbackURL:   cfg.FallbackURL,
 		resolveUser:   cfg.ResolveUser,
+		now:           time.Now,
 	}, nil
 }
 
@@ -122,10 +128,15 @@ func (m *Manager) LogoutHandler() http.HandlerFunc {
 	}
 }
 
+// WithUser puts the signed-in user in the request's context, and keeps the
+// session of a user who keeps coming back from ending.
 func (m *Manager) WithUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID, _ := m.userIDFromSession(r)
 		if userID != "" {
+			if err := m.renewSession(w, r); err != nil {
+				log.Printf("session not renewed: %v", err)
+			}
 			ctx := context.WithValue(r.Context(), userIDContextKey, userID)
 			r = r.WithContext(ctx)
 		}
@@ -223,6 +234,24 @@ func (m *Manager) StartSession(w http.ResponseWriter, r *http.Request, userID st
 	}
 	session.Options = cloneOptions(m.cookieOptions)
 	session.Values["user_id"] = userID
+	session.Values["renewed_at"] = m.now().Unix()
+	return session.Save(r, w)
+}
+
+// renewSession lets the request's session last its full time again. To send few
+// cookies it waits until a thirtieth of that time has passed: a day, usually.
+func (m *Manager) renewSession(w http.ResponseWriter, r *http.Request) error {
+	session, err := m.sessionStore.Get(r, baseliboidc.STDSessionCookieName)
+	if err != nil {
+		return err
+	}
+	// Sessions of earlier versions have no such time and are renewed at once.
+	renewedAt, _ := session.Values["renewed_at"].(int64)
+	if m.now().Unix()-renewedAt < int64(m.cookieOptions.MaxAge/30) {
+		return nil
+	}
+	session.Options = cloneOptions(m.cookieOptions)
+	session.Values["renewed_at"] = m.now().Unix()
 	return session.Save(r, w)
 }
 

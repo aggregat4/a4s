@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	baseliboidc "github.com/aggregat4/a4s/pkg/auth/oidc"
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
@@ -338,6 +339,56 @@ func TestStartSessionSetsAProtectedCookie(t *testing.T) {
 		if !manager.IsAuthenticated(req) {
 			t.Error("the session cookie does not sign the request in")
 		}
+	}
+}
+
+func TestASessionInUseIsRenewed(t *testing.T) {
+	manager := testManager(t, Config{})
+	start := time.Now()
+	manager.now = func() time.Time { return start }
+	rec := httptest.NewRecorder()
+	if err := manager.StartSession(rec, httptest.NewRequest(http.MethodGet, "/", nil), "42"); err != nil {
+		t.Fatal(err)
+	}
+	signedIn := sessionCookie(t, rec.Result())
+
+	request := func(cookie *http.Cookie, handler http.Handler) []*http.Cookie {
+		req := httptest.NewRequest(http.MethodPost, "/", nil)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		manager.WithUser(handler).ServeHTTP(rec, req)
+		return rec.Result().Cookies()
+	}
+	showUser := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if userID, _ := UserIDFromContext(r.Context()); userID != "42" {
+			t.Errorf("user %q, want 42", userID)
+		}
+	})
+
+	manager.now = func() time.Time { return start.Add(23 * time.Hour) }
+	if cookies := request(signedIn, showUser); len(cookies) != 0 {
+		t.Errorf("renewed within a day: %v", cookies)
+	}
+
+	manager.now = func() time.Time { return start.Add(25 * time.Hour) }
+	cookies := request(signedIn, showUser)
+	if len(cookies) != 1 || cookies[0].MaxAge != 30*24*3600 || !cookies[0].HttpOnly {
+		t.Fatalf("cookies %v, want a session of 30 days", cookies)
+	}
+	if again := request(cookies[0], showUser); len(again) != 0 {
+		t.Errorf("a session just renewed is renewed again: %v", again)
+	}
+
+	// Signing out wins over a renewal in the same response.
+	cookies = request(signedIn, manager.LogoutHandler())
+	if len(cookies) == 0 || cookies[len(cookies)-1].MaxAge >= 0 {
+		t.Errorf("cookies %v after signing out", cookies)
+	}
+
+	if cookies := request(nil, http.NotFoundHandler()); len(cookies) != 0 {
+		t.Errorf("cookies %v for somebody not signed in", cookies)
 	}
 }
 

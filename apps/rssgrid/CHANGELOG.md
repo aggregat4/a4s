@@ -14,6 +14,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 - A "Sign out" button at the top of the page.
 
+### Changed
+
+- You stay signed in while you use the app. The session ends after 30 days
+  without use; before, it ended 30 days after signing in.
+
 ### Fixed
 
 - Signing in no longer ends on a bare "Unauthorized" page when it takes longer
