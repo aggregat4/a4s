@@ -18,7 +18,8 @@ import (
 
 // TestSignInThroughTheProvider opens the settings page as a browser would:
 // the server sends it to the OpenID Provider, records the user it vouches
-// for, and returns it to the settings page, where a flash shows once.
+// for, and returns it to the settings page, where a flash shows once. Then it
+// signs out.
 func TestSignInThroughTheProvider(t *testing.T) {
 	store, cleanup := createTestStore(t)
 	t.Cleanup(cleanup)
@@ -80,4 +81,19 @@ func TestSignInThroughTheProvider(t *testing.T) {
 	res.Body.Close()
 	require.NoError(t, err)
 	assert.NotContains(t, string(page), "Preferences updated", "a flash shows once")
+
+	// Signing out sends the browser to the provider again.
+	assert.Contains(t, string(page), `action="/auth/logout"`)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err = client.PostForm(appURL+"/auth/logout", nil)
+	require.NoError(t, err)
+	res.Body.Close()
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	res, err = client.Get(appURL + "/settings")
+	require.NoError(t, err)
+	res.Body.Close()
+	require.Equal(t, http.StatusFound, res.StatusCode)
+	location, err := res.Location()
+	require.NoError(t, err)
+	assert.Equal(t, "/auth", location.Path)
 }

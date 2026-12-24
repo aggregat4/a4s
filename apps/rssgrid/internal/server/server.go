@@ -233,6 +233,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Public routes
 	r.Method(http.MethodGet, "/auth/callback", s.sessions.CallbackHandler())
+	r.Method(http.MethodPost, "/auth/logout", s.sessions.LogoutHandler())
 	r.Get("/favicon.svg", s.handleFavicon)
 
 	// Static files

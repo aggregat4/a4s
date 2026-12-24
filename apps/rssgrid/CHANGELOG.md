@@ -10,6 +10,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- A "Sign out" button at the top of the page.
+
 ### Fixed
 
 - An upgrade that fails while it changes the database leaves the database as it

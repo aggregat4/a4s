@@ -57,13 +57,21 @@ body {
     gap: 1rem;
     align-items: center;
 
-    a {
+    a, .nav-button {
         color: var(--text-color);
         text-decoration: none;
 
         &:hover {
             color: var(--primary-color);
         }
+    }
+
+    .nav-button {
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        cursor: pointer;
     }
 }
 
