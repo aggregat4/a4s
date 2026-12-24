@@ -806,96 +806,68 @@ func (controller *Controller) RegisterHandler(w http.ResponseWriter, r *http.Req
 	controller.renderRegisterSuccess(w, email, "Registration successful! Please check your email to verify your account.", altchaChallenge)
 }
 
-// ShowVerificationPageHandler handles the verification page display
+// ShowVerificationPageHandler asks for the password when the emailed link is
+// opened. See VerifyHandler.
 func (controller *Controller) ShowVerificationPageHandler(w http.ResponseWriter, r *http.Request) {
 	logging.Info(handlersLogger, "Show verification page")
 
 	code := getParam(r, "code")
-	if code == "" {
-		page := VerifyPage{
-			Code:  code,
-			Error: "Invalid or missing verification code",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusBadRequest)
-		return
+	if _, ok := controller.findRegistration(w, code); ok {
+		controller.renderTemplate(w, "verify.html", VerifyPage{Code: code}, http.StatusOK)
 	}
-
-	controller.verifyWithCode(w, r, code)
 }
 
-// VerifyHandler handles email verification
+// VerifyHandler verifies an email address and activates the password it was
+// registered with, which the user has to enter: anybody can register an address,
+// and its owner must not let them in by opening the link in the email.
 func (controller *Controller) VerifyHandler(w http.ResponseWriter, r *http.Request) {
 	logging.Info(handlersLogger, "Verify endpoint")
 
 	code := getFormValue(r, "code")
-	// basic validation
-	if code == "" {
-		logging.Info(handlersLogger, "verify handler validation failed - code is empty")
-		page := VerifyPage{
-			Error: "Verification code is required",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusBadRequest)
+	registration, ok := controller.findRegistration(w, code)
+	if !ok {
+		return
+	}
+	if !crypto.CheckPasswordHash(getFormValue(r, "password"), registration.HashedPassword) {
+		logging.Info(handlersLogger, "verify handler wrong password email={Email}", registration.Email)
+		page := VerifyPage{Code: code, Error: "This is not the password this link was requested with"}
+		controller.renderTemplate(w, "verify.html", page, http.StatusUnauthorized)
+		return
+	}
+	if err := controller.Store.CompleteRegistration(*registration); err != nil {
+		logging.Error(handlersLogger, "verify handler error verifying user: {Error}", err)
+		controller.renderTemplate(w, "verify.html", VerifyPage{Code: code, Error: "Internal error"}, http.StatusInternalServerError)
 		return
 	}
 
-	controller.verifyWithCode(w, r, code)
+	logging.Info(handlersLogger, "verify handler verification successful email={Email}", registration.Email)
+	controller.renderTemplate(w, "verify.html", VerifyPage{Success: "Verification successful"}, http.StatusOK)
 }
 
-// verifyWithCode handles verification with a specific code
-func (controller *Controller) verifyWithCode(w http.ResponseWriter, r *http.Request, code string) {
-	logging.Info(handlersLogger, "verifyWithCode handler called")
-
-	// Find and validate token
-	verificationToken, err := controller.Store.FindVerificationToken(code)
+// findRegistration returns the registration that a verification link is for. If
+// there is none to complete, it answers the request with the reason.
+func (controller *Controller) findRegistration(w http.ResponseWriter, code string) (*repository.VerificationToken, bool) {
+	refuse := func(statusCode int, reason string) (*repository.VerificationToken, bool) {
+		controller.renderTemplate(w, "verify.html", VerifyPage{Error: reason}, statusCode)
+		return nil, false
+	}
+	if code == "" {
+		return refuse(http.StatusBadRequest, "Open the link in the email we sent you to verify your address")
+	}
+	token, err := controller.Store.FindVerificationToken(code)
 	if err != nil {
 		logging.Error(handlersLogger, "verify handler error finding token: {Error}", err)
-		page := VerifyPage{
-			Error: "Internal error",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusInternalServerError)
-		return
+		return refuse(http.StatusInternalServerError, "Internal error")
 	}
-
-	if verificationToken == nil || verificationToken.Type != "registration" {
+	if token == nil || token.Type != "registration" {
 		logging.Info(handlersLogger, "verify handler token not found")
-		page := VerifyPage{
-			Error: "Invalid or expired verification code",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusBadRequest)
-		return
+		return refuse(http.StatusBadRequest, "Invalid or expired verification link")
 	}
-
-	// Check if token is expired
-	if time.Now().Unix() > verificationToken.Expires {
-		logging.Info(handlersLogger, "verify handler token expired email={Email} expires_at={ExpiresAt}", verificationToken.Email, verificationToken.Expires)
-		err := controller.Store.DeleteVerificationToken(code)
-		if err != nil {
-			sendInternalOAuthError(w, r, err, nil, "Internal error")
-			return
-		}
-		page := VerifyPage{
-			Error: "Verification link has expired",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusBadRequest)
-		return
+	if time.Now().Unix() > token.Expires {
+		logging.Info(handlersLogger, "verify handler token expired email={Email} expires_at={ExpiresAt}", token.Email, token.Expires)
+		return refuse(http.StatusBadRequest, "Verification link has expired")
 	}
-
-	// Mark user as verified
-	err = controller.Store.CompleteRegistration(*verificationToken)
-	if err != nil {
-		logging.Error(handlersLogger, "verify handler error verifying user: {Error}", err)
-		page := VerifyPage{
-			Error: "Internal error",
-		}
-		controller.renderTemplate(w, "verify.html", page, http.StatusInternalServerError)
-		return
-	}
-
-	logging.Info(handlersLogger, "verify handler verification successful email={Email}", verificationToken.Email)
-	page := VerifyPage{
-		Success: "Verification successful",
-	}
-	controller.renderTemplate(w, "verify.html", page, http.StatusOK)
+	return token, true
 }
 
 // ShowForgotPasswordPageHandler handles the forgot password page display
@@ -1259,6 +1231,10 @@ func newPasswordProblem(password, confirmation string) string {
 	}
 	if len(password) < 8 {
 		return "Password must be at least 8 characters long"
+	}
+	// bcrypt takes no more than 72 bytes.
+	if len(password) > 72 {
+		return "Password is too long: use at most 72 characters, or fewer with accents or emoji"
 	}
 	return ""
 }

@@ -1714,6 +1714,13 @@ func TestRegistrationWithInvalidData(t *testing.T) {
 			expectedError:   "Password must be at least 8 characters long",
 		},
 		{
+			name:            "Password too long",
+			email:           "test@example.com",
+			password:        strings.Repeat("ü", 37),
+			confirmPassword: strings.Repeat("ü", 37),
+			expectedError:   "Password is too long",
+		},
+		{
 			name:            "Passwords don't match",
 			email:           "test@example.com",
 			password:        "password1",
@@ -1746,35 +1753,6 @@ func TestRegistrationWithInvalidData(t *testing.T) {
 	}
 }
 
-func TestRegistrationVerification(t *testing.T) {
-	httpServer, controller := waitForServer(t)
-	defer cleanupTest(t, httpServer, controller)
-
-	// Create an unverified user and verification token
-	email := "verify@example.com"
-	createTestUserWithPassword(t, controller, email, "password")
-	code := uuid.New().String()
-	createVerificationToken(t, controller, code, email, "registration",
-		time.Now().Unix(),
-		time.Now().Add(24*time.Hour).Unix())
-
-	client := createTestHttpClient()
-	data := url.Values{}
-	data.Set("code", code)
-
-	res := makePostRequest(t, client, "http://localhost:1323/verify", data)
-	assert.Equal(t, 200, res.StatusCode)
-	body := readBody(res)
-	assert.Contains(t, body, "Verification successful")
-
-	// Verify that the user is now verified
-	user, err := controller.Store.FindUser(email)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assert.True(t, user.Verified, "User should be verified after verification")
-}
-
 func TestRegistrationVerificationWithInvalidToken(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
@@ -1786,7 +1764,7 @@ func TestRegistrationVerificationWithInvalidToken(t *testing.T) {
 	res := makePostRequest(t, client, "http://localhost:1323/verify", data)
 	assert.Equal(t, 400, res.StatusCode)
 	body := readBody(res)
-	assert.Contains(t, body, "Invalid or expired verification code")
+	assert.Contains(t, body, "Invalid or expired verification link")
 }
 
 func TestRegistrationVerificationWithExpiredToken(t *testing.T) {

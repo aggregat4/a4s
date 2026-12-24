@@ -10,6 +10,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Security
+
+- The page behind a verification link asks for the password the address was
+  registered with. Before, opening the link was enough, so the owner of an
+  address could activate the password of somebody else who registered it.
+
 ### Changed
 
 - The link in the email about deleting an account opens a page with a button to
@@ -22,6 +28,7 @@ Release notes for a tag are taken from the matching version section, so the
 - The links for getting a new verification code or deletion link lead to the
   pages that send them. Before, one was broken and the other sent nothing.
 - A password reset requires at least 8 characters, like registration.
+- A password that is too long gets a clear message instead of "Internal error".
 - After a wrong password the login page says so and lets you try again. Before,
   it sent you back to the application, which showed an error page.
 

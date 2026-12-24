@@ -31,13 +31,13 @@ func TestTheEmailedLinkDeletesTheAccount(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	assertCanLogIn(t, client, ownerPassword)
 
-	res = submitForm(t, client, res)
+	res = submitForm(t, client, res, nil)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	assert.Contains(t, readBody(res), "deleted successfully")
 	assertCannotLogIn(t, client, ownerPassword)
 }
 
-func TestResetPasswordRequiresEightCharacters(t *testing.T) {
+func TestResetPasswordChecksTheLength(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
 	client := createTestHttpClient()
@@ -55,11 +55,14 @@ func TestResetPasswordRequiresEightCharacters(t *testing.T) {
 	res := reset("1234567")
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	assert.Contains(t, readBody(res), "Password must be at least 8 characters long")
+	res = reset(strings.Repeat("x", 73))
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+	assert.Contains(t, readBody(res), "Password is too long")
 	assertCanLogIn(t, client, ownerPassword)
 
-	// The link still works for a second attempt.
-	assert.Equal(t, http.StatusOK, reset("12345678").StatusCode)
-	assertCanLogIn(t, client, "12345678")
+	// The link still works for another attempt.
+	assert.Equal(t, http.StatusOK, reset(strings.Repeat("x", 72)).StatusCode)
+	assertCanLogIn(t, client, strings.Repeat("x", 72))
 }
 
 func TestLinksOnThePagesLeadSomewhere(t *testing.T) {
@@ -80,14 +83,18 @@ func TestLinksOnThePagesLeadSomewhere(t *testing.T) {
 }
 
 // submitForm sends the form on a page with the values it came with, if a
-// browser would let them pass.
-func submitForm(t *testing.T, client *http.Client, page *http.Response) *http.Response {
+// browser would let them pass, and what the user entered.
+func submitForm(t *testing.T, client *http.Client, page *http.Response, entered url.Values) *http.Response {
 	t.Helper()
 	body := readBody(page)
 	form := parseElements(t, body, "form")
 	require.Len(t, form, 1)
 	values := url.Values{}
 	for _, input := range parseElements(t, body, "input") {
+		if entered.Has(input["name"]) {
+			values[input["name"]] = entered[input["name"]]
+			continue
+		}
 		value := input["value"]
 		if _, required := input["required"]; required {
 			require.NotEmpty(t, value, "input %s", input["name"])

@@ -122,10 +122,10 @@ func (s *EmailService) sendViaSMTP(msg *mail.Msg) error {
 
 func (s *EmailService) SendVerificationEmail(toEmail, verificationLink string) error {
 	subject := "Verify your email address"
-	plainTextContent := fmt.Sprintf(`Please verify your email address by clicking the following link:
+	plainTextContent := fmt.Sprintf(`Please verify your email address by opening the following link and entering the password you registered with:
 %s
 
-If you did not request this verification, please ignore this email.
+If you did not register, please ignore this email.
 
 Best regards,
 %s`, verificationLink, s.smtpConfig.FromName)
@@ -134,9 +134,9 @@ Best regards,
 <!DOCTYPE html>
 <html>
 <body>
-    <p>Please verify your email address by clicking the following link:</p>
+    <p>Please verify your email address by opening the following link and entering the password you registered with:</p>
     <p><a href="%s">Verify Email Address</a></p>
-    <p>If you did not request this verification, please ignore this email.</p>
+    <p>If you did not register, please ignore this email.</p>
     <br>
     <p>Best regards,<br>%s</p>
 </body>

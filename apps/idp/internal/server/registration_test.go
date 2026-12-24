@@ -36,7 +36,7 @@ func TestLoginRequiresVerifiedEmail(t *testing.T) {
 	res := makePostRequest(t, client, LoginUrl, url.Values{"username": {ownerEmail}, "password": {ownerPassword}})
 	assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
 
-	assert.Equal(t, http.StatusOK, makeGetRequest(t, client, link).StatusCode)
+	assert.Equal(t, http.StatusOK, verify(t, client, link, ownerPassword).StatusCode)
 	assertCanLogIn(t, client, ownerPassword)
 }
 
@@ -60,7 +60,7 @@ func TestVerificationLinkActivatesThePasswordItWasRequestedWith(t *testing.T) {
 				passResendDelay(t)
 			}
 
-			assert.Equal(t, http.StatusOK, makeGetRequest(t, client, links[ownerPassword]).StatusCode)
+			assert.Equal(t, http.StatusOK, verify(t, client, links[ownerPassword], ownerPassword).StatusCode)
 			assertCanLogIn(t, client, ownerPassword)
 			assertCannotLogIn(t, client, intruderPassword)
 
@@ -70,6 +70,36 @@ func TestVerificationLinkActivatesThePasswordItWasRequestedWith(t *testing.T) {
 			assertCannotLogIn(t, client, intruderPassword)
 		})
 	}
+}
+
+// The owner of an address gets the link when somebody else registers it, and may
+// open it. That must not let the other person in.
+func TestOpeningAVerificationLinkActivatesNothing(t *testing.T) {
+	httpServer, controller := waitForServer(t)
+	defer cleanupTest(t, httpServer, controller)
+	client := createTestHttpClient()
+
+	link := registerAndGetLink(t, client, controller, intruderPassword)
+	assert.Equal(t, http.StatusOK, makeGetRequest(t, client, link).StatusCode)
+	assertLoginRefused(t, client, intruderPassword, "Email address not verified")
+
+	for _, password := range []string{ownerPassword, ""} {
+		res := verify(t, client, link, password)
+		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+		body := readBody(res)
+		assert.Contains(t, body, "not the password")
+		// The page asks again, for the same link.
+		assert.Len(t, parseElements(t, body, "form"), 1)
+	}
+	assertLoginRefused(t, client, intruderPassword, "Email address not verified")
+	assertCannotLogIn(t, client, ownerPassword)
+
+	// The owner can still take the address over with a password of their own.
+	passResendDelay(t)
+	link = registerAndGetLink(t, client, controller, ownerPassword)
+	assert.Equal(t, http.StatusOK, verify(t, client, link, ownerPassword).StatusCode)
+	assertCanLogIn(t, client, ownerPassword)
+	assertCannotLogIn(t, client, intruderPassword)
 }
 
 func TestVerificationRejectsOtherKindsOfToken(t *testing.T) {
@@ -86,6 +116,14 @@ func TestVerificationRejectsOtherKindsOfToken(t *testing.T) {
 	res := makeGetRequest(t, client, "http://localhost:1323/verify?code="+tokens[0].Token)
 	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	assertCanLogIn(t, client, ownerPassword)
+}
+
+// verify opens a verification link and enters the password on its page.
+func verify(t *testing.T, client *http.Client, link, password string) *http.Response {
+	t.Helper()
+	page := makeGetRequest(t, client, link)
+	require.Equal(t, http.StatusOK, page.StatusCode)
+	return submitForm(t, client, page, url.Values{"password": {password}})
 }
 
 // registerAndGetLink registers the owner's address and returns the link that

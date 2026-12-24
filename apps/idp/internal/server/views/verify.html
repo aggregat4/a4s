@@ -26,27 +26,32 @@
       </div>
       {{end}}
 
+      {{if .Code}}
       <form action="/verify" method="POST">
+        <input type="hidden" name="code" value="{{.Code}}">
         <div class="form-group">
-          <label for="code">Verification Code</label>
-          <input 
-            type="text" 
-            id="code" 
-            name="code" 
-            required 
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            name="password"
+            autocomplete="current-password"
+            aria-describedby="passwordHelp"
+            required
             autofocus
-            pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
           >
-          <div class="helper-text">
-            Enter the code sent to your email address
+          <div class="helper-text" id="passwordHelp">
+            Enter the password you registered with. If you did not register, you
+            can close this page: the account stays inactive.
           </div>
         </div>
 
         <button type="submit">Verify Email</button>
       </form>
+      {{end}}
 
       <div class="links">
-        <a href="/register">Register again to get a new code</a>
+        <a href="/register">Register again to get a new link</a>
         <a href="/login">Return to Login</a>
       </div>
     {{end}}
