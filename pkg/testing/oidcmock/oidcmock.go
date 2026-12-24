@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 
@@ -30,7 +30,7 @@ type Server struct {
 	redirectURI  string
 	codes        map[string]codeEntry
 	claims       map[string]any
-	host         string
+	issuer       string
 }
 
 type codeEntry struct {
@@ -43,28 +43,20 @@ type codeEntry struct {
 // If host is non-empty the server listens on all interfaces so it is reachable
 // from other machines on the network, and Issuer() returns a URL using that host.
 func Run(clientID, clientSecret, redirectURI string, claims map[string]any, host string) (*Server, error) {
-	m, err := newServer(clientID, clientSecret, redirectURI, claims, host)
+	listenAddr := "0.0.0.0:0"
+	if host == "" {
+		listenAddr = "127.0.0.1:0"
+		// Use localhost instead of 127.0.0.1 so the mock IdP is same-site
+		// with the application (which typically runs on localhost). This avoids
+		// browsers treating the redirect back from the IdP as cross-site.
+		host = "localhost"
+	}
+	l, err := net.Listen("tcp", listenAddr)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listen on %s: %w", listenAddr, err)
 	}
-
-	if host != "" {
-		l, err := net.Listen("tcp", "0.0.0.0:0")
-		if err != nil {
-			return nil, fmt.Errorf("listen on all interfaces: %w", err)
-		}
-		m.Server = httptest.NewUnstartedServer(m.handler())
-		m.Server.Listener = l
-		m.Server.Start()
-		_, port, err := net.SplitHostPort(m.Server.Listener.Addr().String())
-		if err != nil {
-			return nil, fmt.Errorf("get listener port: %w", err)
-		}
-		m.Server.URL = "http://" + net.JoinHostPort(host, port)
-	} else {
-		m.Server = httptest.NewServer(m.handler())
-	}
-	return m, nil
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	return start(l, "http://"+net.JoinHostPort(host, port), clientID, clientSecret, redirectURI, claims)
 }
 
 // RunAt starts a mock OIDC server listening on listenAddr and advertising
@@ -72,41 +64,39 @@ func Run(clientID, clientSecret, redirectURI string, claims map[string]any, host
 // need a fixed, mutually reachable address for both the application under test
 // and the browser.
 func RunAt(listenAddr, issuerURL, clientID, clientSecret, redirectURI string, claims map[string]any) (*Server, error) {
-	m, err := newServer(clientID, clientSecret, redirectURI, claims, issuerURL)
-	if err != nil {
-		return nil, err
-	}
 	l, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		return nil, fmt.Errorf("listen on %s: %w", listenAddr, err)
 	}
-	m.Server = httptest.NewUnstartedServer(m.handler())
-	m.Server.Listener = l
-	m.Server.Start()
-	m.Server.URL = issuerURL
-	return m, nil
+	return start(l, issuerURL, clientID, clientSecret, redirectURI, claims)
 }
 
-func newServer(clientID, clientSecret, redirectURI string, claims map[string]any, host string) (*Server, error) {
+// start serves on the listener. Everything the handlers read is set before,
+// as a request can arrive at once.
+func start(l net.Listener, issuer, clientID, clientSecret, redirectURI string, claims map[string]any) (*Server, error) {
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
+		_ = l.Close()
 		return nil, fmt.Errorf("generate rsa key: %w", err)
 	}
 
-	return &Server{
+	m := &Server{
 		privateKey:   priv,
 		clientID:     clientID,
 		clientSecret: clientSecret,
 		redirectURI:  redirectURI,
 		codes:        make(map[string]codeEntry),
 		claims:       claims,
-		host:         host,
+		issuer:       issuer,
 		jwkSet: jose.JSONWebKeySet{
 			Keys: []jose.JSONWebKey{
 				{Key: &priv.PublicKey, Use: "sig", Algorithm: string(jose.RS256), KeyID: "mock-key-1"},
 			},
 		},
-	}, nil
+	}
+	m.Server = &httptest.Server{Listener: l, Config: &http.Server{Handler: m.handler()}}
+	m.Start()
+	return m, nil
 }
 
 func (m *Server) handler() http.Handler {
@@ -119,13 +109,7 @@ func (m *Server) handler() http.Handler {
 }
 
 func (m *Server) Issuer() string {
-	if m.host != "" {
-		return m.URL
-	}
-	// Use localhost instead of 127.0.0.1 so the mock IdP is same-site
-	// with the application (which typically runs on localhost). This avoids
-	// browsers treating the redirect back from the IdP as cross-site.
-	return strings.Replace(m.URL, "127.0.0.1", "localhost", 1)
+	return m.issuer
 }
 
 func (m *Server) SetRedirectURI(uri string) {
@@ -148,7 +132,10 @@ func (m *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid client_id", http.StatusBadRequest)
 		return
 	}
-	if r.URL.Query().Get("redirect_uri") != m.redirectURI {
+	m.mu.Lock()
+	redirectURI := m.redirectURI
+	m.mu.Unlock()
+	if r.URL.Query().Get("redirect_uri") != redirectURI {
 		http.Error(w, "invalid redirect_uri", http.StatusBadRequest)
 		return
 	}
