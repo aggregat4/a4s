@@ -13,6 +13,7 @@ import (
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/feed"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/server"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/coreos/go-oidc/v3/oidc"
 )
 
@@ -68,24 +69,18 @@ func main() {
 
 	updater := feed.NewUpdater(store, cfg.UpdateInterval, cfg.MaxPostsPerFeed)
 
-	// Create context that will be canceled on shutdown
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	updater.Start(ctx)
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	slog.Info("Starting server", "addr", cfg.Addr)
+	serverErr := httpserver.Run(ctx, httpserver.New(cfg.Addr, srv.Handler()))
+	slog.Info("Server stopped")
 
-	go func() {
-		<-sigChan
-		slog.Info("Shutting down")
-		cancel()
-	}()
-
-	serverErr := srv.StartWithContext(ctx, cfg.Addr)
-
-	// Wait for an in-flight feed update to finish before closing the store.
+	// Stop the updater too if the server failed, and wait for an in-flight
+	// feed update to finish before closing the store.
+	stop()
 	updater.Stop()
 	if err := store.Close(); err != nil {
 		slog.Error("Error closing database", "err", err)

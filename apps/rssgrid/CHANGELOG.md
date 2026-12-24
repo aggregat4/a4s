@@ -29,9 +29,13 @@ Release notes for a tag are taken from the matching version section, so the
 - An upgrade that fails while it changes the database leaves the database as it
   was, so it can be tried again. Before, a half-finished step made every later
   start fail.
+- The server exits with an error when its address is already in use. Before, it
+  kept running without answering.
 
 ### Security
 
+- The server closes connections that stay slow or silent, so they cannot pile
+  up.
 - Feeds are only fetched from public addresses, so a subscription can no longer
   reach the server's own network. Feeds larger than 20 MB are refused.
 - After signing in, users always stay on this site. Before, a link to it with

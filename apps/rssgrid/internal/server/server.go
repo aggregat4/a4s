@@ -257,39 +257,6 @@ func (s *Server) Handler() http.Handler {
 	return r
 }
 
-func (s *Server) StartWithContext(ctx context.Context, addr string) error {
-	server := &http.Server{
-		Addr:    addr,
-		Handler: s.Handler(),
-	}
-
-	slog.Info("Starting server", "addr", addr)
-
-	// Start server in a goroutine
-	go func() {
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("HTTP server error", "err", err)
-		}
-	}()
-
-	// Wait for context cancellation
-	<-ctx.Done()
-
-	slog.Info("Shutting down HTTP server")
-
-	// Create a context with timeout for graceful shutdown
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		slog.Error("Error during server shutdown", "err", err)
-		return err
-	}
-
-	slog.Info("HTTP server shutdown complete")
-	return nil
-}
-
 func splitFeedsIntoColumns[T any](feeds []T, numCols int) [][]T {
 	if numCols < 1 {
 		numCols = 1
