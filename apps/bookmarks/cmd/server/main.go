@@ -1,14 +1,40 @@
+// Command server serves Bookmarks and downloads the articles to read later.
+// It is released as `bmserver`.
+//
+// Configuration comes from the environment:
+//
+//	PORT                the port to listen on (default 8080)
+//	BOOKMARKS_DB_PATH   the SQLite database (default data/bookmarks.db)
+//	BOOKMARKS_BASE_URL  the public address, used in the feed (default
+//	                    http://localhost:PORT)
+//
+// Signing in through the OpenID Provider:
+//
+//	OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL
+//	BOOKMARKS_SESSION_KEY    at least 32 bytes, or base64 of them; without it
+//	                         sessions end when the server restarts
+//	BOOKMARKS_COOKIE_SECURE  "false" to allow the session cookie over plain HTTP
+//
+// Tuning, which is optional:
+//
+//	BOOKMARKS_PAGE_SIZE                 bookmarks on a page (default 50)
+//	BOOKMARKS_FEED_MONTHS               age of the articles in the feed (default 6)
+//	BOOKMARKS_CRAWL_INTERVAL_SECONDS    time between downloads (default 300)
+//	BOOKMARKS_CRAWL_BATCH               articles to download each time (default 20)
+//	BOOKMARKS_DOWNLOAD_ATTEMPTS         tries for an article (default 3)
+//	BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS  time for one (default 20)
+//	BOOKMARKS_DOWNLOAD_MAX_BYTES        size of one (default 2097152)
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
-	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/crawler"
@@ -20,7 +46,6 @@ import (
 	"github.com/aggregat4/a4s/pkg/env"
 	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -30,33 +55,35 @@ func main() {
 }
 
 func run() error {
-	err := godotenv.Load()
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("error loading .env file: %w", err)
+	port := env.GetIntFromEnv("PORT", 8080)
+	config := domain.Configuration{
+		MaxContentDownloadAttempts:       env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_ATTEMPTS", 3),
+		MaxContentDownloadTimeoutSeconds: env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS", 20),
+		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_MAX_BYTES", 2*1024*1024),
+		MaxBookmarksToDownload:           env.GetIntFromEnv("BOOKMARKS_CRAWL_BATCH", 20),
+		FeedCrawlingIntervalSeconds:      env.GetIntFromEnv("BOOKMARKS_CRAWL_INTERVAL_SECONDS", 5*60),
+		MonthsToAddToFeed:                env.GetIntFromEnv("BOOKMARKS_FEED_MONTHS", 6),
+		BookmarksPageSize:                env.GetIntFromEnv("BOOKMARKS_PAGE_SIZE", 50),
+		DeliciousBookmarksBaseUrl:        strings.TrimRight(env.GetStringFromEnv("BOOKMARKS_BASE_URL", "http://localhost:"+strconv.Itoa(port)), "/"),
 	}
-	var dbFilename = env.RequireStringFromEnv("DELBM_DB_FILENAME")
+
+	dbPath := env.GetStringFromEnv("BOOKMARKS_DB_PATH", filepath.Join("data", "bookmarks.db"))
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+		return err
+	}
 	var store repository.Store
-	err = store.InitAndVerifyDb(dbFilename)
-	if err != nil {
+	if err := store.InitAndVerifyDb(dbPath); err != nil {
 		return err
 	}
 	defer store.Close()
-	// Without a configured key, the server makes up one, which logs everyone
-	// out on every restart.
-	redirectURL := env.RequireStringFromEnv("DELBM_OIDC_REDIRECT_URI")
-	parsedRedirectURL, err := url.Parse(redirectURL)
-	if err != nil {
-		return fmt.Errorf("invalid DELBM_OIDC_REDIRECT_URI: %w", err)
-	}
+
 	sessions, err := session.NewManager(session.Config{
-		IssuerURL:    env.RequireStringFromEnv("DELBM_OIDC_IDP_SERVER"),
-		ClientID:     env.RequireStringFromEnv("DELBM_OIDC_CLIENT_ID"),
-		ClientSecret: env.RequireStringFromEnv("DELBM_OIDC_CLIENT_SECRET"),
-		RedirectURL:  redirectURL,
-		SessionKey:   env.GetStringFromEnv("DELBM_SESSION_COOKIE_SECRET_KEY", ""),
-		// The login cookie is only sent over HTTPS when the server is
-		// reached over HTTPS, as its OIDC callback is.
-		CookieSecure: parsedRedirectURL.Scheme == "https",
+		IssuerURL:    os.Getenv("OIDC_ISSUER_URL"),
+		ClientID:     os.Getenv("OIDC_CLIENT_ID"),
+		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+		RedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
+		SessionKey:   os.Getenv("BOOKMARKS_SESSION_KEY"),
+		CookieSecure: os.Getenv("BOOKMARKS_COOKIE_SECURE") != "false",
 		FallbackURL:  "/bookmarks",
 		ResolveUser: func(_ context.Context, idToken *oidc.IDToken) (string, error) {
 			return server.UserForSubject(&store, idToken.Subject)
@@ -64,18 +91,6 @@ func run() error {
 	})
 	if err != nil {
 		return fmt.Errorf("sign-in: %w", err)
-	}
-	// Get and init config
-	config := domain.Configuration{
-		MaxContentDownloadAttempts:       env.GetIntFromEnv("DELBM_MAX_CONTENT_DOWNLOAD_ATTEMPTS", 3),
-		MaxContentDownloadTimeoutSeconds: env.GetIntFromEnv("DELBM_MAX_CONTENT_DOWNLOAD_TIMEOUT_SECONDS", 20),
-		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("DELBM_MAX_CONTENT_DOWNLOAD_SIZE_BYTES", 2*1024*1024),
-		MaxBookmarksToDownload:           env.GetIntFromEnv("DELBM_MAX_BOOKMARKS_TO_DOWNLOAD", 20),
-		FeedCrawlingIntervalSeconds:      env.GetIntFromEnv("DELBM_FEED_CRAWLING_INTERVAL_SECONDS", 5*60),
-		MonthsToAddToFeed:                env.GetIntFromEnv("DELBM_MONTHS_TO_ADD_TO_FEED", 6),
-		BookmarksPageSize:                env.GetIntFromEnv("DELBM_PAGE_SIZE", 50),
-		DeliciousBookmarksBaseUrl:        env.RequireStringFromEnv("DELBM_BASE_URL"),
-		ServerPort:                       env.GetIntFromEnv("DELBM_SERVER_PORT", 1323),
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -94,7 +109,7 @@ func run() error {
 	}()
 
 	handler := server.NewHandler(&server.Controller{Store: &store, Config: config}, sessions)
-	if err := httpserver.Run(ctx, httpserver.New(":"+strconv.Itoa(config.ServerPort), handler)); err != nil {
+	if err := httpserver.Run(ctx, httpserver.New(":"+strconv.Itoa(port), handler)); err != nil {
 		return err
 	}
 	log.Print("server stopped")

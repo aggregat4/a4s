@@ -49,7 +49,6 @@ func setupTestServer(t *testing.T) *TestServer {
 		MonthsToAddToFeed:                6,
 		BookmarksPageSize:                10,
 		DeliciousBookmarksBaseUrl:        "https://api.delicious.com",
-		ServerPort:                       8080,
 	}
 
 	// Create test user

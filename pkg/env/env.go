@@ -6,14 +6,6 @@ import (
 	"strconv"
 )
 
-func RequireStringFromEnv(s string) string {
-	value := os.Getenv(s)
-	if value == "" {
-		panic(fmt.Errorf("env variable %s is required", s))
-	}
-	return value
-}
-
 func GetIntFromEnv(key string, defaultValue int) int {
 	value := os.Getenv(key)
 	if value == "" {

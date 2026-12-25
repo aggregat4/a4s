@@ -6,25 +6,37 @@ In addition to storing, editing and searching bookmarks, the system also contain
 
 ## Starting the Server
 
-The service will generate a random session key, which invalidates existing
-login cookies after a restart. Configure a stable production key with
-`DELBM_SESSION_COOKIE_SECRET_KEY`: base64 of at least 32 bytes, such as the
-output of `openssl rand -base64 32`, or text of at least 32 characters. The
-login cookie is marked `Secure` when `DELBM_OIDC_REDIRECT_URI` is an `https`
-URL.
-
-The default port is `1323`; override it with `DELBM_SERVER_PORT`. The server
-loads a local `.env` file when one exists, but all settings can instead be
-provided directly by the environment. Database and OpenID Connect settings are
-required. See the canonical production example in
-[`../../deploy/env/bookmarks.env.example`](../../deploy/env/bookmarks.env.example).
-
-Build and start the server from the monorepo root with:
+Bookmarks needs an OpenID Provider where it is registered as a client with the
+redirect URL `<address>/oidccallback`. To run it on `http://localhost:8080`:
 
 ```bash
-task bookmarks:build
-./apps/bookmarks/bin/bmserver
+OIDC_ISSUER_URL=http://localhost:1323 \
+OIDC_CLIENT_ID=bookmarks \
+OIDC_CLIENT_SECRET=<secret> \
+OIDC_REDIRECT_URL=http://localhost:8080/oidccallback \
+BOOKMARKS_COOKIE_SECURE=false \
+go run ./cmd/server
 ```
+
+Settings come from environment variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PORT` | Port to listen on | `8080` |
+| `BOOKMARKS_DB_PATH` | The SQLite database file | `data/bookmarks.db` |
+| `BOOKMARKS_BASE_URL` | The public address, used in the feed | `http://localhost:<PORT>` |
+| `OIDC_ISSUER_URL` | The OpenID Provider | required |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Bookmarks' registration there | required |
+| `OIDC_REDIRECT_URL` | Bookmarks' own address with `/oidccallback` | required |
+| `BOOKMARKS_SESSION_KEY` | Encrypts the session cookie: at least 32 random bytes, for example from `openssl rand -base64 32` | a new one at every start, which signs everyone out |
+| `BOOKMARKS_COOKIE_SECURE` | `false` allows the session cookie over plain HTTP | `true` |
+| `BOOKMARKS_PAGE_SIZE` | Bookmarks on a page | `50` |
+| `BOOKMARKS_FEED_MONTHS` | Age in months of the articles in the feed | `6` |
+| `BOOKMARKS_CRAWL_INTERVAL_SECONDS` | Time between downloads of articles | `300` |
+| `BOOKMARKS_CRAWL_BATCH` | Articles to download each time | `20` |
+| `BOOKMARKS_DOWNLOAD_ATTEMPTS` | Tries for an article | `3` |
+| `BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS` | Time for one download | `20` |
+| `BOOKMARKS_DOWNLOAD_MAX_BYTES` | Size of one download | `2097152` |
 
 ## Security
 

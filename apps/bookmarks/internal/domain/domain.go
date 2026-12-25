@@ -44,7 +44,6 @@ type Configuration struct {
 	MonthsToAddToFeed                int
 	BookmarksPageSize                int
 	DeliciousBookmarksBaseUrl        string
-	ServerPort                       int
 }
 
 const (

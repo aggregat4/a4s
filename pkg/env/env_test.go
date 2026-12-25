@@ -5,24 +5,6 @@ import (
 	"testing"
 )
 
-func TestRequireStringFromEnv(t *testing.T) {
-	// Test case: Valid environment variable
-	os.Setenv("TEST_ENV_VAR", "test_value")
-	defer os.Unsetenv("TEST_ENV_VAR")
-	value := RequireStringFromEnv("TEST_ENV_VAR")
-	if value != "test_value" {
-		t.Errorf("Expected 'test_value', got '%s'", value)
-	}
-
-	// Test case: Missing environment variable
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected panic, but didn't get one")
-		}
-	}()
-	_ = RequireStringFromEnv("MISSING_ENV_VAR")
-}
-
 func TestGetIntFromEnv(t *testing.T) {
 	// Test case: Valid environment variable
 	os.Setenv("TEST_INT_ENV_VAR", "42")

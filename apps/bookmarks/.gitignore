@@ -7,3 +7,4 @@ tmp/
 bin/
 coverage.*
 .idea/
+data/

@@ -21,7 +21,7 @@ Release notes for a tag are taken from the matching version section, so the
 - All settings come from environment variables, which the README lists, with the
   names that the other applications use: `PORT` replaces `addr`,
   `RSSGRID_COOKIE_SECURE` replaces `secure_cookies` and is on by default, and the
-  `RSSGRID_OIDC_…` variables lose their prefix. `deploy/migrations/rssgrid-env.sh`
+  `RSSGRID_OIDC_…` variables lose their prefix. `deploy/migrations/standard-env.sh`
   moves the settings of an installed server.
 
 ### Removed

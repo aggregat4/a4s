@@ -18,9 +18,14 @@ Release notes for a tag are taken from the matching version section, so the
 ### Changed
 
 - "Delete..." opens its confirmation without a script.
+- The settings have the names that the other applications use, which the README
+  lists: `OIDC_ISSUER_URL` instead of `DELBM_OIDC_IDP_SERVER`, for example. The
+  default port is 8080. `deploy/migrations/standard-env.sh` moves the settings of
+  an installed server.
 
 ### Removed
 
+- A `.env` file in the working directory is not read any more.
 - `DELBM_SERVER_READ_TIMEOUT_SECONDS` and `DELBM_SERVER_WRITE_TIMEOUT_SECONDS`:
   every request has a minute.
 

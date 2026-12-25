@@ -57,11 +57,12 @@ does not change a running service until its new unit is installed and started.
 Prepare configuration from the committed templates, but preserve all existing
 secret values and the OpenID Provider signing key pair:
 
-- Move Bookmarks configuration to `/etc/a4s/bookmarks.env`. Its binary now
-  accepts systemd-provided variables without requiring a local `.env`.
+- Move Bookmarks configuration to `/etc/a4s/bookmarks.env`. Versions after
+  v1.5.0 read no local `.env` and use other names, to which
+  [`standard-env.sh`](standard-env.sh) moves the settings.
 - Move RSSGrid's non-secret JSON to `/etc/a4s/rssgrid/rssgrid.json` and its
   session/OIDC secrets to `/etc/a4s/rssgrid.env`. Versions after v1.8.0 read
-  only the latter; [`rssgrid-env.sh`](rssgrid-env.sh) moves the settings.
+  only the latter; [`standard-env.sh`](standard-env.sh) moves the settings.
 - Copy the OpenID Provider configuration to
   `/etc/a4s/openidprovider/openidprovider.json`, update its database/key paths,
   and copy the existing `private.pem` and `public.pem` unchanged into that

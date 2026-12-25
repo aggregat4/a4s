@@ -121,16 +121,6 @@ dev runs read too, so edit it here and install it again; the server reads it
 at start, so restart the portal after a change. The model's API key belongs
 in the portal's env file as `MINIPORTALS_MODEL_API_KEY`.
 
-Bookmarks is the one exception: `bmserver` also calls `godotenv.Load()` for a
-`.env` file in its working directory, so `/opt/a4services/bookmarks/.env` is
-read when present. It is optional (a missing file is not an error), and
-variables already supplied by `EnvironmentFile` win, because godotenv does not
-override the environment. It can still carry
-`DELBM_OIDC_CLIENT_SECRET`, so keep it `root:a4-bookmarks` mode `0640` - never
-world-readable - and treat it as a second source of truth for the same
-settings. No other application reads a `.env`; the leftover
-`/opt/a4services/tasklists/.env` was stale and has been retired.
-
 Only the JSON configuration lives under `/etc/a4s`. The OpenID Provider keeps
 its signing key pair and SQLite database in its state directory, and its
 configuration points there:

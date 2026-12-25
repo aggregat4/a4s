@@ -16,12 +16,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/stretchr/testify/require"
 )
@@ -85,7 +87,8 @@ type app struct {
 func (a app) url(path string) string { return a.baseURL + path }
 
 // startApp starts bmserver with a fresh database and its own OpenID provider.
-func startApp(t *testing.T) app {
+// The given settings replace the usual ones.
+func startApp(t *testing.T, settings ...string) app {
 	t.Helper()
 	bin := serverBinary(t)
 	port := freePort(t)
@@ -97,16 +100,18 @@ func startApp(t *testing.T) app {
 	cmd := exec.Command(bin)
 	cmd.Dir = t.TempDir()
 	cmd.Env = append(os.Environ(),
-		"DELBM_DB_FILENAME="+filepath.Join(cmd.Dir, "bookmarks.sqlite"),
-		"DELBM_OIDC_IDP_SERVER="+idp.Issuer(),
-		"DELBM_OIDC_CLIENT_ID=bookmarks",
-		"DELBM_OIDC_CLIENT_SECRET=secret",
-		"DELBM_OIDC_REDIRECT_URI="+baseURL+"/oidccallback",
-		"DELBM_BASE_URL="+baseURL,
-		"DELBM_SERVER_PORT="+fmt.Sprint(port),
-		"DELBM_SESSION_COOKIE_SECRET_KEY=e2e-session-secret-0123456789abcdef",
-		"DELBM_FEED_CRAWLING_INTERVAL_SECONDS=3600",
+		"BOOKMARKS_DB_PATH="+filepath.Join(cmd.Dir, "bookmarks.sqlite"),
+		"OIDC_ISSUER_URL="+idp.Issuer(),
+		"OIDC_CLIENT_ID=bookmarks",
+		"OIDC_CLIENT_SECRET=secret",
+		"OIDC_REDIRECT_URL="+baseURL+"/oidccallback",
+		"BOOKMARKS_BASE_URL="+baseURL,
+		"PORT="+fmt.Sprint(port),
+		"BOOKMARKS_SESSION_KEY=e2e-session-secret-0123456789abcdef",
+		"BOOKMARKS_COOKIE_SECURE=false",
+		"BOOKMARKS_CRAWL_INTERVAL_SECONDS=3600",
 	)
+	cmd.Env = append(cmd.Env, settings...)
 	output := &syncBuffer{}
 	cmd.Stdout = output
 	cmd.Stderr = output
@@ -217,6 +222,23 @@ func TestLoginReturnsToTheRequestedPage(t *testing.T) {
 	page := body(t, res)
 	require.Contains(t, page, "https://example.org/page")
 	require.Contains(t, page, "Example page")
+}
+
+func TestTheSessionCookieIsForHTTPSOnlyUnlessConfigured(t *testing.T) {
+	a := startApp(t, "BOOKMARKS_COOKIE_SECURE=")
+	client := newClient(t)
+	callback, err := client.Get(a.url("/bookmarks"))
+	require.NoError(t, err)
+	for callback.Request.URL.Path != "/oidccallback" {
+		require.Equal(t, http.StatusFound, callback.StatusCode)
+		callback.Body.Close()
+		callback, err = client.Get(callback.Header.Get("Location"))
+		require.NoError(t, err)
+	}
+	callback.Body.Close()
+	i := slices.IndexFunc(callback.Cookies(), func(c *http.Cookie) bool { return c.Name == session.CookieName })
+	require.GreaterOrEqual(t, i, 0, "no session cookie")
+	require.True(t, callback.Cookies()[i].Secure)
 }
 
 func TestCallbackWithAForeignStateIsRejected(t *testing.T) {
