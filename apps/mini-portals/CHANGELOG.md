@@ -21,6 +21,8 @@ Release notes for a tag are taken from the matching version section, so the
   message, instead of a crash.
 - A change is on disk before the server confirms it, so a power failure no longer
   undoes the last ones.
+- The cookie that belongs to a sign-in in progress is sent over HTTPS only, like
+  the session cookie.
 
 ## [v0.3.0] - 2026-12-24
 

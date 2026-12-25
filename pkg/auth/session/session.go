@@ -87,7 +87,7 @@ func NewManager(cfg Config) (*Manager, error) {
 	store.Options = options
 	store.MaxAge(options.MaxAge)
 
-	provider, err := baseliboidc.CreateOidcConfiguration(cfg.IssuerURL, cfg.ClientID, cfg.ClientSecret, cfg.RedirectURL)
+	provider, err := baseliboidc.CreateOidcConfiguration(cfg.IssuerURL, cfg.ClientID, cfg.ClientSecret, cfg.RedirectURL, cfg.CookieSecure)
 	if err != nil {
 		return nil, err
 	}

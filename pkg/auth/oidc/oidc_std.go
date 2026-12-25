@@ -25,11 +25,13 @@ type OidcConfiguration struct {
 	Skipper      func(r *http.Request) bool
 	oidcProvider *oidc.Provider
 	oidcConfig   oauth2.Config
+	cookieSecure bool
 }
 
 // CreateOidcConfiguration creates a new OIDC middleware instance using standard
 // net/http. It asks the provider for its addresses, so it fails without it.
-func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret string, redirectUrl string) (*OidcConfiguration, error) {
+// With cookieSecure, browsers send its cookie over HTTPS only.
+func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret string, redirectUrl string, cookieSecure bool) (*OidcConfiguration, error) {
 	ctx := context.Background()
 	createdOidcProvider, err := oidc.NewProvider(ctx, idpServerUrl)
 	if err != nil {
@@ -48,6 +50,7 @@ func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret 
 			Endpoint:     createdOidcProvider.Endpoint(),
 			Scopes:       []string{oidc.ScopeOpenID},
 		},
+		cookieSecure: cookieSecure,
 	}, nil
 }
 
@@ -76,17 +79,22 @@ func (oidcMiddleware *OidcConfiguration) CreateOidcAuthenticationMiddleware(isAu
 				}
 				nonce = generated
 			}
-			http.SetCookie(w, &http.Cookie{
-				Name:     oidcStateCookieName,
-				Value:    nonce,
-				Path:     "/",
-				MaxAge:   int(signInTime.Seconds()),
-				HttpOnly: true,
-				SameSite: http.SameSiteLaxMode,
-			})
+			oidcMiddleware.setStateCookie(w, nonce, int(signInTime.Seconds()))
 			http.Redirect(w, r, oidcMiddleware.oidcConfig.AuthCodeURL(newState(nonce, r)), http.StatusFound)
 		})
 	}
+}
+
+func (oidcMiddleware *OidcConfiguration) setStateCookie(w http.ResponseWriter, nonce string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     oidcStateCookieName,
+		Value:    nonce,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   oidcMiddleware.cookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // newState returns the state of an authorization request: the nonce and, after
@@ -163,7 +171,7 @@ func (oidcMiddleware *OidcConfiguration) CreateOidcCallbackHandler(
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: oidcStateCookieName, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		oidcMiddleware.setStateCookie(w, "", -1)
 		http.Redirect(w, r, page, http.StatusFound)
 	}
 }

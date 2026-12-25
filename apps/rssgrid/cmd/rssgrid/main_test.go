@@ -8,17 +8,14 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,25 +40,14 @@ func TestStartingWithTheDocumentedSettings(t *testing.T) {
 		return true
 	}, 10*time.Second, 20*time.Millisecond, "the server did not start")
 
-	// Signing in ends with a session cookie for HTTPS only, unless the
-	// settings say otherwise.
-	jar, err := cookiejar.New(nil)
-	require.NoError(t, err)
-	var signedIn *http.Response
-	client := &http.Client{Jar: jar, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if strings.HasPrefix(via[len(via)-1].URL.String(), baseURL+"/auth/callback") {
-			signedIn = req.Response
-			return http.ErrUseLastResponse
-		}
-		return nil
-	}}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Get(baseURL + "/")
 	require.NoError(t, err)
 	_ = res.Body.Close()
-	require.NotNil(t, signedIn, output.String())
-	i := slices.IndexFunc(signedIn.Cookies(), func(c *http.Cookie) bool { return c.Name == session.CookieName })
-	require.GreaterOrEqual(t, i, 0, "no session cookie")
-	assert.True(t, signedIn.Cookies()[i].Secure)
+	assert.Equal(t, http.StatusFound, res.StatusCode)
+	assert.Contains(t, res.Header.Get("Location"), "client_id=rssgrid")
+	require.Len(t, res.Cookies(), 1)
+	assert.True(t, res.Cookies()[0].Secure, "cookies are for HTTPS only unless the settings say otherwise")
 	assert.FileExists(t, dbPath)
 
 	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
@@ -105,7 +91,7 @@ func TestMain(m *testing.M) {
 func command(t *testing.T, port int, baseURL string, settings ...string) (*exec.Cmd, *bytes.Buffer) {
 	t.Helper()
 	redirectURL := baseURL + "/auth/callback"
-	idp, err := oidcmock.Run("rssgrid", "secret", redirectURL, map[string]any{"sub": "somebody"}, "127.0.0.1")
+	idp, err := oidcmock.Run("rssgrid", "secret", redirectURL, nil, "127.0.0.1")
 	require.NoError(t, err)
 	t.Cleanup(idp.Close)
 	output := new(bytes.Buffer)

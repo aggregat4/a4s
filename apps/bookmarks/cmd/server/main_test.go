@@ -16,14 +16,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/testing/oidcmock"
 	"github.com/stretchr/testify/require"
 )
@@ -224,21 +222,13 @@ func TestLoginReturnsToTheRequestedPage(t *testing.T) {
 	require.Contains(t, page, "Example page")
 }
 
-func TestTheSessionCookieIsForHTTPSOnlyUnlessConfigured(t *testing.T) {
+func TestCookiesAreForHTTPSOnlyUnlessConfigured(t *testing.T) {
 	a := startApp(t, "BOOKMARKS_COOKIE_SECURE=")
-	client := newClient(t)
-	callback, err := client.Get(a.url("/bookmarks"))
+	res, err := newClient(t).Get(a.url("/bookmarks"))
 	require.NoError(t, err)
-	for callback.Request.URL.Path != "/oidccallback" {
-		require.Equal(t, http.StatusFound, callback.StatusCode)
-		callback.Body.Close()
-		callback, err = client.Get(callback.Header.Get("Location"))
-		require.NoError(t, err)
-	}
-	callback.Body.Close()
-	i := slices.IndexFunc(callback.Cookies(), func(c *http.Cookie) bool { return c.Name == session.CookieName })
-	require.GreaterOrEqual(t, i, 0, "no session cookie")
-	require.True(t, callback.Cookies()[i].Secure)
+	res.Body.Close()
+	require.Len(t, res.Cookies(), 1)
+	require.True(t, res.Cookies()[0].Secure)
 }
 
 func TestCallbackWithAForeignStateIsRejected(t *testing.T) {

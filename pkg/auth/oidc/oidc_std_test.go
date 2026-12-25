@@ -16,7 +16,7 @@ func TestMiddlewareReusesInFlightStateCookie(t *testing.T) {
 	require.NoError(t, err)
 	defer idp.Close()
 
-	cfg, err := CreateOidcConfiguration(idp.Issuer(), "client", "secret", "http://127.0.0.1/callback")
+	cfg, err := CreateOidcConfiguration(idp.Issuer(), "client", "secret", "http://127.0.0.1/callback", false)
 	require.NoError(t, err)
 	neverAuthenticated := func(r *http.Request) bool { return false }
 	neverSkipped := func(r *http.Request) bool { return false }

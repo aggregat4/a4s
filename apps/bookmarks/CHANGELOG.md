@@ -37,6 +37,8 @@ Release notes for a tag are taken from the matching version section, so the
   message, instead of a crash.
 - The feed listed articles that were not downloaded yet, without title and
   text, and feed readers showed them again once they were.
+- The cookie that belongs to a sign-in in progress is sent over HTTPS only, like
+  the session cookie.
 
 ## [v1.5.0] - 2026-12-24
 

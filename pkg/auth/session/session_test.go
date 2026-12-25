@@ -341,6 +341,42 @@ func TestStartSessionSetsAProtectedCookie(t *testing.T) {
 	}
 }
 
+// A browser that signs in gets a cookie at the start and others at the end.
+func TestEveryCookieOfASignInFollowsTheSetting(t *testing.T) {
+	for _, secure := range []bool{true, false} {
+		app := signInApp(t, func(cfg *Config) { cfg.CookieSecure = secure })
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		// The client keeps no cookies: Go's cookie jar does not send secure
+		// ones to this server, which has no HTTPS.
+		var cookies []*http.Cookie
+		address := app.URL + "/page"
+		for range 3 { // the page, the provider and the callback
+			req, err := http.NewRequest(http.MethodGet, address, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, cookie := range cookies {
+				req.AddCookie(cookie)
+			}
+			res, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.Body.Close()
+			cookies = append(cookies, res.Cookies()...)
+			address = res.Header.Get("Location")
+		}
+		if address != "/page" || len(cookies) != 3 {
+			t.Fatalf("the sign-in led to %q with cookies %v", address, cookies)
+		}
+		for _, cookie := range cookies {
+			if cookie.Secure != secure {
+				t.Errorf("%s (max age %d): secure = %v, want %v", cookie.Name, cookie.MaxAge, cookie.Secure, secure)
+			}
+		}
+	}
+}
+
 func TestASessionInUseIsRenewed(t *testing.T) {
 	manager := testManager(t, Config{})
 	start := time.Now()

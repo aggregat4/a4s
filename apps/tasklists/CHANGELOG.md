@@ -26,6 +26,8 @@ Release notes for a tag are taken from the matching version section, so the
   busy database and refuses to write. Before, only the first one did.
 - A change is on disk before the server confirms it, so a power failure no longer
   undoes the last ones.
+- The cookie that belongs to a sign-in in progress is sent over HTTPS only, like
+  the session cookie.
 
 ## [v1.12.0] - 2026-12-24
 
