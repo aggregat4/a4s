@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.3.1] - 2026-12-25
+
 ### Fixed
 
 - An OpenID Provider that cannot be reached at start is reported as an error
