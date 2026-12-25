@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-25
+
 ### Added
 
 - A portal's file may have `//` and `/* */` comments and trailing commas, and
