@@ -330,6 +330,10 @@ func parseSessionKey(raw string) ([]byte, error) {
 		return key, nil
 	}
 	trimmed := strings.TrimSpace(raw)
+	// The environment templates are public; their key would protect nothing.
+	if strings.HasPrefix(trimmed, "replace-with") {
+		return nil, errors.New("session key is still the example; make one with: openssl rand -base64 32")
+	}
 	if decoded, err := base64.StdEncoding.DecodeString(trimmed); err == nil && len(decoded) >= 32 {
 		return decoded, nil
 	}

@@ -8,6 +8,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -506,5 +508,34 @@ func TestAnUnreachableProviderIsAnError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), idp.URL) {
 		t.Fatalf("err = %v, want one that names %s", err, idp.URL)
+	}
+}
+
+// The environment templates are public, so a key from them protects nothing.
+func TestTheExampleSessionKeysAreRefused(t *testing.T) {
+	templates, err := filepath.Glob("../../../deploy/env/*.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, path := range templates {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(content)) {
+			name, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+			if !strings.HasSuffix(name, "_SESSION_KEY") {
+				continue
+			}
+			found++
+			_, err := parseSessionKey(value)
+			if err == nil || !strings.Contains(err.Error(), "example") {
+				t.Errorf("%s of %s: got %v, want an error about the example", name, filepath.Base(path), err)
+			}
+		}
+	}
+	if found < 5 {
+		t.Errorf("found %d session keys in the templates, want one for each of the 5 applications", found)
 	}
 }

@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- The server refuses to start with the example text of the environment template
+  as its `NOTES_SESSION_KEY`. Anyone who knew it could forge a session.
+
 ## [v1.3.1] - 2026-12-25
 
 ### Fixed
