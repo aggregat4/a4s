@@ -111,7 +111,6 @@ Runtime configuration lives under `/etc/a4s`, outside release directories:
 | `env/rssgrid.env.example` | `/etc/a4s/rssgrid.env` | `root:a4-rssgrid`, `0640` |
 | `env/tasklists.env.example` | `/etc/a4s/tasklists.env` | `root:a4-tasklists`, `0640` |
 | `env/notes.env.example` | `/etc/a4s/notes.env` | `root:a4-notes`, `0640` |
-| `config/rssgrid/rssgrid.json` | `/etc/a4s/rssgrid/rssgrid.json` | `root:a4-rssgrid`, `0644` |
 | `config/openidprovider/openidprovider.json.example` | `/etc/a4s/openidprovider/openidprovider.json` | `root:a4-openidprovider`, `0640` |
 | `env/mini-portals-ando.env.example` | `/etc/a4s/mini-portals-ando.env` | `root:a4-mini-portals-ando`, `0640` |
 | `config/mini-portals-ando/portal.json` and `theme/` | `/etc/a4s/mini-portals-ando/` | `root:a4-mini-portals-ando`, `0644` |
@@ -152,7 +151,6 @@ Provision the configuration directories before installing files:
 ```bash
 sudo install -d -o root -g root -m 0755 /etc/a4s
 sudo install -d -o root -g a4-openidprovider -m 0750 /etc/a4s/openidprovider
-sudo install -d -o root -g a4-rssgrid -m 0750 /etc/a4s/rssgrid
 sudo install -d -o root -g a4-mini-portals-ando -m 0750 /etc/a4s/mini-portals-ando
 ```
 

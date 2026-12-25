@@ -18,13 +18,18 @@ Release notes for a tag are taken from the matching version section, so the
 ### Changed
 
 - Links inside a post open in a new tab.
+- All settings come from environment variables, which the README lists, with the
+  names that the other applications use: `PORT` replaces `addr`,
+  `RSSGRID_COOKIE_SECURE` replaces `secure_cookies` and is on by default, and the
+  `RSSGRID_OIDC_…` variables lose their prefix. `deploy/migrations/rssgrid-env.sh`
+  moves the settings of an installed server.
+
+### Removed
+
+- The configuration file `rssgrid.json` and the `-config` flag.
 
 ### Fixed
 
-- `-config` crashed when given a file. It takes the file, or the folder with
-  `rssgrid.json` as before.
-- The example configuration could not be loaded, because it had comments. The
-  README explains the settings instead.
 - An OpenID Provider that cannot be reached at start is reported as an error
   message, instead of a crash.
 - Posts whose feed gives no date were sorted in the server's time zone and the
