@@ -87,8 +87,12 @@ func NewManager(cfg Config) (*Manager, error) {
 	store.Options = options
 	store.MaxAge(options.MaxAge)
 
+	provider, err := baseliboidc.CreateOidcConfiguration(cfg.IssuerURL, cfg.ClientID, cfg.ClientSecret, cfg.RedirectURL)
+	if err != nil {
+		return nil, err
+	}
 	return &Manager{
-		oidcConfig:    baseliboidc.CreateOidcConfiguration(cfg.IssuerURL, cfg.ClientID, cfg.ClientSecret, cfg.RedirectURL),
+		oidcConfig:    provider,
 		sessionStore:  store,
 		cookieOptions: options,
 		fallbackURL:   cfg.FallbackURL,

@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- An OpenID Provider that cannot be reached at start is reported as an error
+  message, instead of a crash.
+
 ## [v0.3.0] - 2026-12-24
 
 ### Changed

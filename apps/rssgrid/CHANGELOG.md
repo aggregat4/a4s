@@ -25,6 +25,8 @@ Release notes for a tag are taken from the matching version section, so the
   `rssgrid.json` as before.
 - The example configuration could not be loaded, because it had comments. The
   README explains the settings instead.
+- An OpenID Provider that cannot be reached at start is reported as an error
+  message, instead of a crash.
 
 ## [v1.8.0] - 2026-12-24
 

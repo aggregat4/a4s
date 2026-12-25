@@ -459,3 +459,16 @@ func TestParseSessionKey(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnreachableProviderIsAnError(t *testing.T) {
+	idp := httptest.NewServer(http.NotFoundHandler())
+	idp.Close()
+	_, err := NewManager(Config{
+		IssuerURL:   idp.URL,
+		ClientID:    "app",
+		RedirectURL: "http://app.example/auth/callback",
+	})
+	if err == nil || !strings.Contains(err.Error(), idp.URL) {
+		t.Fatalf("err = %v, want one that names %s", err, idp.URL)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -26,12 +27,13 @@ type OidcConfiguration struct {
 	oidcConfig   oauth2.Config
 }
 
-// CreateOidcConfiguration creates a new OIDC middleware instance using standard net/http
-func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret string, redirectUrl string) *OidcConfiguration {
+// CreateOidcConfiguration creates a new OIDC middleware instance using standard
+// net/http. It asks the provider for its addresses, so it fails without it.
+func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret string, redirectUrl string) (*OidcConfiguration, error) {
 	ctx := context.Background()
 	createdOidcProvider, err := oidc.NewProvider(ctx, idpServerUrl)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("OpenID Provider %s: %w", idpServerUrl, err)
 	}
 	return &OidcConfiguration{
 		IdpServerUrl: idpServerUrl,
@@ -46,7 +48,7 @@ func CreateOidcConfiguration(idpServerUrl string, clientId string, clientSecret 
 			Endpoint:     createdOidcProvider.Endpoint(),
 			Scopes:       []string{oidc.ScopeOpenID},
 		},
-	}
+	}, nil
 }
 
 // oidcStateCookieName is the cookie that proves that a callback answers an
