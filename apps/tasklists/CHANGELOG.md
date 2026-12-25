@@ -14,6 +14,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - An OpenID Provider that cannot be reached at start is reported as an error
   message, instead of a crash.
+- Every database connection that only reads now waits up to 5 seconds for a
+  busy database and refuses to write. Before, only the first one did.
 
 ## [v1.12.0] - 2026-12-24
 

@@ -169,3 +169,25 @@ func TestCancelledWritesDoNotBreakLaterWrites(t *testing.T) {
 		}
 	}
 }
+
+// A pool opens connections as requests need them, and each needs the settings.
+func TestEveryReadConnectionWaitsAndCannotWrite(t *testing.T) {
+	store := newSQLiteStore(t)
+	for i := range 3 {
+		conn, err := store.dbRead.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		var timeout int
+		if err := conn.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&timeout); err != nil {
+			t.Fatal(err)
+		}
+		if timeout != 5000 {
+			t.Errorf("connection %d: busy_timeout = %d, want 5000", i, timeout)
+		}
+		if _, err := conn.ExecContext(t.Context(), "DELETE FROM users"); err == nil {
+			t.Errorf("connection %d can write", i)
+		}
+	}
+}

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aggregat4/a4s/pkg/sqlite"
 	"github.com/google/uuid"
-	_ "modernc.org/sqlite"
 )
 
 const schema = `
@@ -79,64 +79,38 @@ func OpenSQLite(path string) (*SQLiteStore, error) {
 	if path == "" {
 		return nil, errors.New("sqlite path is required")
 	}
-	db, err := sql.Open("sqlite", path)
+	db, err := sqlite.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open sqlite: %w", err)
+		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
 	return &SQLiteStore{dbWrite: db, path: path}, nil
 }
 
 func (s *SQLiteStore) Init(ctx context.Context) error {
-	if _, err := s.dbWrite.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
-		return fmt.Errorf("enable foreign keys: %w", err)
-	}
-	if _, err := s.dbWrite.ExecContext(ctx, "PRAGMA journal_mode = WAL;"); err != nil {
-		return fmt.Errorf("enable wal: %w", err)
-	}
-	if _, err := s.dbWrite.ExecContext(ctx, "PRAGMA synchronous = NORMAL;"); err != nil {
-		return fmt.Errorf("set synchronous: %w", err)
-	}
-	if _, err := s.dbWrite.ExecContext(ctx, "PRAGMA busy_timeout = 5000;"); err != nil {
-		return fmt.Errorf("set busy timeout: %w", err)
-	}
 	_, err := s.dbWrite.ExecContext(ctx, schema)
 	if err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
 	if s.dbRead == nil {
-		readDB, err := sql.Open("sqlite", s.path)
+		readDB, err := sqlite.OpenReadOnly(s.path)
 		if err != nil {
-			return fmt.Errorf("open read sqlite: %w", err)
+			return err
 		}
 		readDB.SetMaxOpenConns(10)
 		readDB.SetMaxIdleConns(10)
-		if _, err := readDB.ExecContext(ctx, "PRAGMA query_only = ON;"); err != nil {
-			return fmt.Errorf("set query only: %w", err)
-		}
-		if _, err := readDB.ExecContext(ctx, "PRAGMA busy_timeout = 5000;"); err != nil {
-			return fmt.Errorf("set read busy timeout: %w", err)
-		}
-		if _, err := readDB.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
-			return fmt.Errorf("enable read foreign keys: %w", err)
-		}
 		s.dbRead = readDB
 	}
 	return nil
 }
 
+// Close closes the readers first: the last connection to close moves what is
+// still in the write-ahead log into the database, which only a writer can do.
 func (s *SQLiteStore) Close() error {
 	var err error
-	if s.dbWrite != nil {
-		err = s.dbWrite.Close()
-	}
 	if s.dbRead != nil {
-		if closeErr := s.dbRead.Close(); closeErr != nil && err == nil {
-			err = closeErr
-		}
+		err = s.dbRead.Close()
 	}
-	return err
+	return errors.Join(err, s.dbWrite.Close())
 }
 
 func (s *SQLiteStore) resolveUserID(ctx context.Context, userExternalID string) (int64, error) {
