@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-25
+
 ### Added
 
 - Pages tell the browser to run no scripts at all, and not to let other sites
