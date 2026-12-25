@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/migrations"
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 	"github.com/microcosm-cc/bluemonday"
 )
 
@@ -122,20 +121,15 @@ DELETE FROM user_preferences WHERE user_id NOT IN (SELECT id FROM users);
 CREATE INDEX IF NOT EXISTS idx_posts_feed_published ON posts(feed_id, published_at DESC);
 `,
 	},
-}
-
-// connectionParams are applied by the sqlite3 driver to every connection in
-// the pool. PRAGMAs executed through db.Exec only affect a single connection,
-// so per-connection settings such as foreign key enforcement must live here.
-const connectionParams = "_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000"
-
-// dsn appends the per-connection parameters to a database path.
-func dsn(dbPath string) string {
-	sep := "?"
-	if strings.Contains(dbPath, "?") {
-		sep = "&"
-	}
-	return dbPath + sep + connectionParams
+	{
+		SequenceId: 7,
+		Sql: `
+-- Posts are sorted by the text of their date, so all must be in UTC. Those whose
+-- feed gave no date used to be in the time zone of the server.
+UPDATE posts SET published_at = strftime('%Y-%m-%d %H:%M:%f+00:00', published_at)
+WHERE published_at NOT LIKE '%+00:00' AND strftime('%s', published_at) IS NOT NULL;
+`,
+	},
 }
 
 // sanitizer is the HTML policy applied to post content before it is stored.
@@ -219,26 +213,23 @@ func (store *Store) swapWithNeighbour(userID, feedID int64, up bool) error {
 	return nil
 }
 
+// NewStore opens or creates the database at dbPath and brings its schema up to
+// date.
 func NewStore(dbPath string) (*Store, error) {
-	store := &Store{}
-	if err := store.InitAndVerifyDb(dbPath); err != nil {
+	db, err := sqlite.Open(dbPath)
+	if err != nil {
 		return nil, err
 	}
-	return store, nil
+	if err := migrations.MigrateSchema(db, mymigrations); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("error migrating database: %w", err)
+	}
+	return &Store{db: db}, nil
 }
 
 // Close closes the underlying database connection.
 func (store *Store) Close() error {
 	return store.db.Close()
-}
-
-func (store *Store) InitAndVerifyDb(dbPath string) error {
-	var err error
-	store.db, err = sql.Open("sqlite3", dsn(dbPath))
-	if err != nil {
-		return fmt.Errorf("error opening database: %w", err)
-	}
-	return migrations.MigrateSchema(store.db, mymigrations)
 }
 
 func (store *Store) GetOrCreateUser(oidcSubject, oidcIssuer string) (int64, error) {

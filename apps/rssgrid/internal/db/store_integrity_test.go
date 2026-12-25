@@ -23,9 +23,8 @@ func tempDBPath(t *testing.T) string {
 	return f.Name()
 }
 
-// Foreign keys must be enforced on every pooled connection, including after
-// a restart when the first migration (which used to set the PRAGMA) does not
-// run again.
+// Foreign keys must be enforced after a restart too, when the first migration
+// (which used to set the PRAGMA) does not run again.
 func TestForeignKeysEnforcedAfterReopen(t *testing.T) {
 	path := tempDBPath(t)
 
@@ -36,17 +35,6 @@ func TestForeignKeysEnforcedAfterReopen(t *testing.T) {
 	store, err = NewStore(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
-
-	// Check several concurrently held connections.
-	ctx := context.Background()
-	for i := 0; i < 3; i++ {
-		conn, err := store.db.Conn(ctx)
-		require.NoError(t, err)
-		defer conn.Close()
-		var fk int
-		require.NoError(t, conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk))
-		assert.Equal(t, 1, fk, "connection %d must enforce foreign keys", i)
-	}
 
 	userID, err := store.GetOrCreateUser("sub", "iss")
 	require.NoError(t, err)

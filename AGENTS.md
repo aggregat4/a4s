@@ -101,8 +101,8 @@ New and ported servers follow Notes (`apps/notes/server`):
   connection by default; Tasklists adds a read-only pool. The store takes a
   clock, so tests pin the time.
 - The driver is `modernc.org/sqlite`: slower than `mattn/go-sqlite3`, but it
-  needs no C compiler, so releases are plain `go build`s. RSSGrid, Bookmarks
-  and OpenID Provider still use `mattn/go-sqlite3`. Update `modernc.org/libc`
+  needs no C compiler, so releases are plain `go build`s. Bookmarks and OpenID
+  Provider still use `mattn/go-sqlite3`. Update `modernc.org/libc`
   only together with it, to the version in the driver's own `go.mod`.
 - `pkg/httpserver` runs the server: it sets read-header, read, write and idle
   timeouts, and shuts it down gracefully on SIGTERM. Its `SecurityHeaders`

@@ -27,6 +27,9 @@ Release notes for a tag are taken from the matching version section, so the
   README explains the settings instead.
 - An OpenID Provider that cannot be reached at start is reported as an error
   message, instead of a crash.
+- Posts whose feed gives no date were sorted in the server's time zone and the
+  others in UTC, so they could be hours out of place. Existing ones are
+  corrected too.
 
 ## [v1.8.0] - 2026-12-24
 
