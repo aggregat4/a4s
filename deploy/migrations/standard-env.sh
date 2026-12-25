@@ -161,6 +161,9 @@ finish() {
   log "done; the old files are in ${BACKUP_DIR}"
 }
 
+[[ -n $ROOT || $EUID -eq 0 ]] || die "run as root (sudo)"
+[[ -f $ENV_FILE ]] || die "missing ${ENV_FILE}"
+mkdir -p -m 0700 "$BACKUP_DIR"
 case ${2:-} in
   prepare) prepare ;;
   finish) finish ;;
