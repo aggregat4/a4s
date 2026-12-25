@@ -1,3 +1,24 @@
+// Command server serves Tasklists and syncs its lists. It is released as
+// `tasklists`.
+//
+// Configuration comes from the environment:
+//
+//	PORT                  the port to listen on (default 8080)
+//	TASKLISTS_DB_PATH     the SQLite database (default data/tasklists.db)
+//	TASKLISTS_STATIC_DIR  serve the client from this directory instead of the
+//	                      one built into the binary
+//	TASKLISTS_AUTH_MODE   "oidc" (default) or "dev"
+//
+// Signing in through the OpenID Provider (TASKLISTS_AUTH_MODE=oidc):
+//
+//	OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL
+//	TASKLISTS_SESSION_KEY    at least 32 bytes, or base64 of them; without it
+//	                         sessions end when the server restarts
+//	TASKLISTS_COOKIE_SECURE  "false" to allow the session cookie over plain HTTP
+//	TASKLISTS_COOKIE_DOMAIN  shares the session cookie with subdomains
+//
+// In dev mode, the user is the a4_dev_user cookie, or else TASKLISTS_DEV_USER
+// (default dev-user).
 package main
 
 import (
@@ -12,6 +33,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +41,7 @@ import (
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/httpapi"
 	"github.com/aggregat4/a4s/apps/tasklists/server/internal/storage"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/env"
 	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
@@ -45,18 +68,15 @@ func main() {
 }
 
 func run() error {
-	addr := ":8080"
-	if port := os.Getenv("PORT"); port != "" {
-		addr = ":" + port
+	if err := checkOldNames(); err != nil {
+		return err
 	}
+	port := env.GetIntFromEnv("PORT", 8080)
 
 	log.Printf("starting tasklists version=%s", version)
 
-	dbPath := os.Getenv("SERVER_DB_PATH")
-	if dbPath == "" {
-		dbPath = "data.db"
-	}
-	if err := ensureParentDir(dbPath); err != nil {
+	dbPath := env.GetStringFromEnv("TASKLISTS_DB_PATH", filepath.Join("data", "tasklists.db"))
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return fmt.Errorf("db path error: %w", err)
 	}
 	store, err := storage.OpenSQLite(dbPath)
@@ -73,36 +93,29 @@ func run() error {
 		return fmt.Errorf("storage init error: %w", err)
 	}
 
-	issuerURL := os.Getenv("OIDC_ISSUER_URL")
-	clientID := os.Getenv("OIDC_CLIENT_ID")
-	clientSecret := os.Getenv("OIDC_CLIENT_SECRET")
-	redirectURL := os.Getenv("OIDC_REDIRECT_URL")
-	sessionKey := os.Getenv("SERVER_SESSION_KEY")
-	cookieSecure := envBoolDefault("SERVER_COOKIE_SECURE", true)
-	cookieDomain := os.Getenv("SERVER_COOKIE_DOMAIN")
-	authMode := strings.ToLower(strings.TrimSpace(os.Getenv("SERVER_AUTH_MODE")))
-	devUserID := os.Getenv("SERVER_DEV_USER_ID")
+	authMode := env.GetStringFromEnv("TASKLISTS_AUTH_MODE", "oidc")
+	if authMode != "oidc" && authMode != "dev" {
+		return fmt.Errorf(`TASKLISTS_AUTH_MODE must be "oidc" or "dev", not %q`, authMode)
+	}
+	cookieSecure := os.Getenv("TASKLISTS_COOKIE_SECURE") != "false"
 
 	var authManager *session.Manager
-	if authMode != "dev" {
-		if issuerURL == "" || clientID == "" || redirectURL == "" {
-			return errors.New("oidc config error: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_REDIRECT_URL are required unless SERVER_AUTH_MODE=dev")
-		}
+	if authMode == "oidc" {
 		var err error
 		authManager, err = session.NewManager(session.Config{
-			IssuerURL:      issuerURL,
-			ClientID:       clientID,
-			ClientSecret:   clientSecret,
-			RedirectURL:    redirectURL,
-			SessionKey:     sessionKey,
+			IssuerURL:      os.Getenv("OIDC_ISSUER_URL"),
+			ClientID:       os.Getenv("OIDC_CLIENT_ID"),
+			ClientSecret:   os.Getenv("OIDC_CLIENT_SECRET"),
+			RedirectURL:    os.Getenv("OIDC_REDIRECT_URL"),
+			SessionKey:     os.Getenv("TASKLISTS_SESSION_KEY"),
 			SessionTTL:     30 * 24 * time.Hour,
 			CookieSecure:   cookieSecure,
 			CookieSameSite: http.SameSiteLaxMode,
-			CookieDomain:   cookieDomain,
+			CookieDomain:   os.Getenv("TASKLISTS_COOKIE_DOMAIN"),
 			FallbackURL:    "/",
 		})
 		if err != nil {
-			return fmt.Errorf("auth config error: %w", err)
+			return fmt.Errorf("sign-in: %w", err)
 		}
 	}
 
@@ -150,7 +163,7 @@ func run() error {
 
 	handler := withAccountOnDocument(cookieSecure, mux)
 	if authMode == "dev" {
-		handler = session.DevUserMiddleware(devUserID)(handler)
+		handler = session.DevUserMiddleware(os.Getenv("TASKLISTS_DEV_USER"))(handler)
 	} else {
 		handler = authManager.WithUser(handler)
 	}
@@ -162,7 +175,7 @@ func run() error {
 		handler = authManager.OIDCMiddleware(authSkipper)(handler)
 	}
 
-	server := httpserver.New(addr, httpserver.SecurityHeaders(contentSecurityPolicy, handler))
+	server := httpserver.New(":"+strconv.Itoa(port), httpserver.SecurityHeaders(contentSecurityPolicy, handler))
 	server.RegisterOnShutdown(broadcaster.Close)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -180,17 +193,22 @@ func run() error {
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; " +
 	"base-uri 'none'; frame-ancestors 'none'"
 
-func ensureParentDir(path string) error {
-	dir := filepath.Dir(path)
-	if dir == "." || dir == "" {
-		return nil
+// checkOldNames refuses settings under the names they had up to v1.12.0. With
+// the database's path ignored, the server would start with an empty one.
+func checkOldNames() error {
+	for _, name := range []string{
+		"DB_PATH", "STATIC_DIR", "AUTH_MODE", "SESSION_KEY", "COOKIE_SECURE", "COOKIE_DOMAIN",
+	} {
+		if os.Getenv("SERVER_"+name) != "" && os.Getenv("TASKLISTS_"+name) == "" {
+			return fmt.Errorf("the setting SERVER_%s is now TASKLISTS_%s", name, name)
+		}
 	}
-	return os.MkdirAll(dir, 0o755)
+	return nil
 }
 
 func registerStatic(mux *http.ServeMux) error {
 	// Priority 1: External static directory (for development or custom builds)
-	staticDir := os.Getenv("SERVER_STATIC_DIR")
+	staticDir := os.Getenv("TASKLISTS_STATIC_DIR")
 	if staticDir != "" {
 		if err := validateStaticAssets(os.DirFS(staticDir)); err != nil {
 			return err
@@ -210,7 +228,7 @@ func registerStatic(mux *http.ServeMux) error {
 		}
 	}
 
-	return errors.New("no static assets found; set SERVER_STATIC_DIR or build with embedded assets")
+	return errors.New("no static assets found; set TASKLISTS_STATIC_DIR or build with embedded assets")
 }
 
 func validateStaticAssets(staticFS fs.FS) error {
@@ -326,19 +344,4 @@ func staticLookupPath(requestPath string) string {
 		return "index.html"
 	}
 	return lookupPath
-}
-
-func envBoolDefault(key string, defaultValue bool) bool {
-	value := strings.TrimSpace(os.Getenv(key))
-	if value == "" {
-		return defaultValue
-	}
-	switch strings.ToLower(value) {
-	case "1", "true", "yes", "y", "on":
-		return true
-	case "0", "false", "no", "n", "off":
-		return false
-	default:
-		return defaultValue
-	}
 }

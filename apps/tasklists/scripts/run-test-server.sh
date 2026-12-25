@@ -30,8 +30,8 @@ cd "${ROOT_DIR}/server"
 case "${MODE}" in
   dev)
     go build -o "${WORK_DIR}/server" ./cmd/server
-    export SERVER_STATIC_DIR="${ROOT_DIR}/client/dist"
-    export SERVER_AUTH_MODE=dev
+    export TASKLISTS_STATIC_DIR="${ROOT_DIR}/client/dist"
+    export TASKLISTS_AUTH_MODE=dev
     ;;
   embedded)
     rm -rf "${EMBEDDED_STATIC_DIR:?}"/*
@@ -42,7 +42,7 @@ case "${MODE}" in
     if [ "${build_status}" -ne 0 ]; then
       exit "${build_status}"
     fi
-    export SERVER_AUTH_MODE=dev
+    export TASKLISTS_AUTH_MODE=dev
     ;;
   oidc)
     issuer_url="http://127.0.0.1:${IDP_PORT}"
@@ -60,11 +60,11 @@ case "${MODE}" in
       fi
       sleep 0.5
     done
-    export SERVER_STATIC_DIR="${ROOT_DIR}/client/dist"
+    export TASKLISTS_STATIC_DIR="${ROOT_DIR}/client/dist"
     export OIDC_ISSUER_URL="${issuer_url}" OIDC_CLIENT_ID=tasklists
     export OIDC_CLIENT_SECRET=tasklists-secret OIDC_REDIRECT_URL="${redirect_url}"
-    export SERVER_SESSION_KEY=oidc-e2e-session-key-0123456789abcdef
-    export SERVER_COOKIE_SECURE=false
+    export TASKLISTS_SESSION_KEY=oidc-e2e-session-key-0123456789abcdef
+    export TASKLISTS_COOKIE_SECURE=false
     ;;
   *)
     echo "unknown mode: ${MODE}" >&2
@@ -72,7 +72,7 @@ case "${MODE}" in
     ;;
 esac
 
-export SERVER_DB_PATH="${WORK_DIR}/test.db"
+export TASKLISTS_DB_PATH="${WORK_DIR}/test.db"
 export PORT="${APP_PORT}"
 # Not exec: the traps must still stop the mock IdP and remove the work directory.
 "${WORK_DIR}/server" &

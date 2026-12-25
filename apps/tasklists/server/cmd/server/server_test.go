@@ -36,7 +36,7 @@ func startServer(t *testing.T) (*exec.Cmd, string) {
 	}
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), runServerVariable+"=1", "PORT=0",
-		"SERVER_AUTH_MODE=dev", "SERVER_STATIC_DIR="+staticDir, "SERVER_DB_PATH="+t.TempDir()+"/test.db")
+		"TASKLISTS_AUTH_MODE=dev", "TASKLISTS_STATIC_DIR="+staticDir, "TASKLISTS_DB_PATH="+t.TempDir()+"/test.db")
 	logs, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +57,29 @@ func startServer(t *testing.T) (*exec.Cmd, string) {
 	}
 	t.Fatalf("the server did not start:\n%s", output.String())
 	return nil, ""
+}
+
+// A server that ignored the old name of the database's path would start with
+// an empty database, and look healthy.
+func TestServerRefusesOldNamesOfSettings(t *testing.T) {
+	t.Parallel()
+	for setting, want := range map[string]string{
+		"SERVER_DB_PATH=lists.db":  "SERVER_DB_PATH is now TASKLISTS_DB_PATH",
+		"TASKLISTS_AUTH_MODE=none": `TASKLISTS_AUTH_MODE must be "oidc" or "dev"`,
+	} {
+		cmd := exec.Command(os.Args[0])
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), runServerVariable+"=1", "PORT=0", "TASKLISTS_AUTH_MODE=dev", setting)
+		output, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(output), want) {
+			t.Errorf("%s: %v, %s", setting, err, output)
+		}
+		if setting == "SERVER_DB_PATH=lists.db" {
+			if files, _ := os.ReadDir(cmd.Dir); len(files) > 0 {
+				t.Errorf("the server created %v", files)
+			}
+		}
+	}
 }
 
 func TestServerSetsSecurityHeaders(t *testing.T) {

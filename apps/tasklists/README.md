@@ -37,10 +37,10 @@ Run the full app locally (build frontend, run server in dev auth mode):
 
 Defaults used by `run-local.sh`:
 
-- `SERVER_AUTH_MODE=dev`
+- `TASKLISTS_AUTH_MODE=dev`
 - `PORT=8080`
-- `SERVER_DB_PATH=./server/data.db`
-- `SERVER_STATIC_DIR=./client/dist`
+- `TASKLISTS_DB_PATH=./server/data.db`
+- `TASKLISTS_STATIC_DIR=./client/dist`
 
 Open `http://localhost:8080`.
 

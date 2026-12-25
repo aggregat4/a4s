@@ -6,7 +6,8 @@
 # Usage: sudo standard-env.sh <app> prepare   before deploying the new version
 #        sudo standard-env.sh <app> finish    once that version runs well
 #
-#   app   bookmarks (versions after v1.5.0) | rssgrid (versions after v1.8.0)
+#   app   bookmarks (versions after v1.5.0) | rssgrid (versions after v1.8.0) |
+#         tasklists (versions after v1.12.0)
 #
 # "prepare" only adds settings, so the old version keeps working and can be
 # restored. "finish" removes the old ones, after which the old version does not
@@ -52,7 +53,18 @@ case $app in
       RSSGRID_OIDC_REDIRECT_URL=OIDC_REDIRECT_URL
       RSSGRID_SECURE_COOKIES="
     ;;
-  *) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  tasklists)
+    OLD_FILE=
+    NAMES="
+      SERVER_DB_PATH=TASKLISTS_DB_PATH
+      SERVER_SESSION_KEY=TASKLISTS_SESSION_KEY
+      SERVER_COOKIE_SECURE=TASKLISTS_COOKIE_SECURE
+      SERVER_COOKIE_DOMAIN=TASKLISTS_COOKIE_DOMAIN
+      SERVER_AUTH_MODE=TASKLISTS_AUTH_MODE
+      SERVER_DEV_USER_ID=TASKLISTS_DEV_USER
+      SERVER_STATIC_DIR=TASKLISTS_STATIC_DIR"
+    ;;
+  *) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 
 ENV_FILE=${ROOT}/etc/a4s/${app}.env
@@ -128,7 +140,7 @@ PY
 }
 
 finish() {
-  grep -q '^OIDC_ISSUER_URL=' "$ENV_FILE" || die "run prepare first"
+  grep -q "^${app^^}_DB_PATH=" "$ENV_FILE" && grep -q '^OIDC_ISSUER_URL=' "$ENV_FILE" || die "run prepare first"
   local old_names
   old_names=$(grep -oE '[A-Z_]+=' <<< "$(sed -E 's/=.*/=/' <<< "$NAMES")" | paste -sd '|')
   backup "$ENV_FILE"

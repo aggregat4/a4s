@@ -70,7 +70,8 @@ secret values and the OpenID Provider signing key pair:
 - Move Tasklists configuration from
   `/opt/a4services/a4tasklists/.env` to `/etc/a4s/tasklists.env`, preserving its
   OIDC and session secrets while changing the database path to the canonical
-  `tasklists` directory.
+  `tasklists` directory. Versions after v1.12.0 use other names, to which
+  [`standard-env.sh`](standard-env.sh) moves the settings.
 - Leave Comments disabled until its configuration, OIDC registration, DNS, and
   certificate name are ready.
 

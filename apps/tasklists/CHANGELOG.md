@@ -10,6 +10,14 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The settings that began with `SERVER_` begin with `TASKLISTS_`, and
+  `SERVER_DEV_USER_ID` is `TASKLISTS_DEV_USER`. The server does not start with
+  the old names; `deploy/migrations/standard-env.sh` moves the settings of an
+  installed server.
+- Without a configured path, the database is `data/tasklists.db`.
+
 ### Fixed
 
 - An OpenID Provider that cannot be reached at start is reported as an error
