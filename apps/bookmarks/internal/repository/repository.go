@@ -238,11 +238,9 @@ func (store *Store) FindUserIdForFeedId(feedId string) (string, error) {
 	return "", errors.New("feed not found")
 }
 
-// FindReadLaterBookmarksWithContent queries the database to find read later bookmarks
-// for the given user that have content retrieved, limiting results to those
-// that succeeded or had at least maxDownloadAttempts. It returns a slice of
-// ReadLaterBookmarkWithContent structs containing the bookmark url, content,
-// and metadata.
+// FindReadLaterBookmarksWithContent returns the read later bookmarks of a user
+// that are downloaded, and those where maxDownloadAttempts downloads failed. It
+// leaves out those still waiting for a download.
 func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownloadAttempts int) ([]domain.ReadLaterBookmarkWithContent, error) {
 	rows, err := store.db.Query(
 		`
@@ -250,7 +248,7 @@ func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownload
 		FROM read_later rl, bookmarks b
 		WHERE rl.user_id = ?
 		AND rl.bookmark_id = b.id
-		AND (rl.retrieval_status = 0 OR rl.retrieval_attempt_count >= ?)		
+		AND (rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?)
 		`, userId, maxDownloadAttempts)
 	if err != nil {
 		return nil, err

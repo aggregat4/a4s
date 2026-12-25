@@ -30,6 +30,8 @@ Release notes for a tag are taken from the matching version section, so the
   off.
 - An OpenID Provider that cannot be reached at start is reported as an error
   message, instead of a crash.
+- The feed listed articles that were not downloaded yet, without title and
+  text, and feed readers showed them again once they were.
 
 ## [v1.5.0] - 2026-12-24
 

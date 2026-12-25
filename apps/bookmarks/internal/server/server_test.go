@@ -389,6 +389,33 @@ func TestIntegration_RSSFeed(t *testing.T) {
 	assert.Contains(t, body, "https://example.com/article2")
 }
 
+// Once downloaded, an article has another id, so readers would show it twice.
+func TestTheFeedLeavesOutArticlesThatAreNotDownloadedYet(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	require.NoError(t, ts.Store.AddOrUpdateBookmark(domain.Bookmark{URL: "https://example.com/article", Title: "An article", Readlater: true}, ts.TestUserID))
+	candidates, err := ts.Store.FindFeedCandidates(0)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	require.NoError(t, ts.Store.SaveFeedCandidate(candidates[0]))
+	feedID, err := ts.Store.GetOrCreateFeedIdForUser(ts.TestUserID)
+	require.NoError(t, err)
+	feed := func() string {
+		rec := httptest.NewRecorder()
+		ts.Server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/feeds/"+feedID, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	assert.NotContains(t, feed(), "<item>")
+
+	waiting, err := ts.Store.GetBookmarksToDownload(3, 10)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	require.NoError(t, ts.Store.SaveBookmarkContent(waiting[0].Id, domain.ReadLaterBookmarkWithContent{Title: "An article", RetrievalTime: time.Unix(1, 0)}, "", 1))
+	assert.Contains(t, feed(), "<item>", "a page without readable content is still listed")
+}
+
 func TestIntegration_Pagination(t *testing.T) {
 	ts := setupTestServer(t)
 	defer ts.cleanup()
