@@ -32,19 +32,17 @@ type AltchaConfiguration struct {
 }
 
 type Configuration struct {
-	DatabaseFilename          string
-	ServerReadTimeoutSeconds  int
-	ServerWriteTimeoutSeconds int
-	ServerPort                int
-	BaseUrl                   string
-	RegisteredClients         map[ClientId]Client
-	JwtConfig                 JwtConfiguration
-	TokenConfig               TokenConfiguration
-	SMTPConfig                SMTPConfiguration
-	EmailRateLimitConfig      EmailRateLimitConfiguration
-	CleanupConfig             CleanupConfiguration
-	MockEmailDemoServerURL    string
-	AltchaConfig              AltchaConfiguration
+	DatabaseFilename       string
+	ServerPort             int
+	BaseUrl                string
+	RegisteredClients      map[ClientId]Client
+	JwtConfig              JwtConfiguration
+	TokenConfig            TokenConfiguration
+	SMTPConfig             SMTPConfiguration
+	EmailRateLimitConfig   EmailRateLimitConfiguration
+	CleanupConfig          CleanupConfiguration
+	MockEmailDemoServerURL string
+	AltchaConfig           AltchaConfiguration
 }
 
 type SMTPConfiguration struct {

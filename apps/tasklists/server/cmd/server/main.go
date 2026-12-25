@@ -162,7 +162,7 @@ func run() error {
 		handler = authManager.OIDCMiddleware(authSkipper)(handler)
 	}
 
-	server := httpserver.New(addr, withSecurityHeaders(handler))
+	server := httpserver.New(addr, httpserver.SecurityHeaders(contentSecurityPolicy, handler))
 	server.RegisterOnShutdown(broadcaster.Close)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -179,16 +179,6 @@ func run() error {
 // also applies it to redirects, and signing out leads to the OpenID Provider.
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; " +
 	"base-uri 'none'; frame-ancestors 'none'"
-
-func withSecurityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		next.ServeHTTP(w, r)
-	})
-}
 
 func ensureParentDir(path string) error {
 	dir := filepath.Dir(path)

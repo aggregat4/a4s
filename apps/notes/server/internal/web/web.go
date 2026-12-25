@@ -17,6 +17,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
 // The built client, copied here when a release is packaged.
@@ -136,17 +138,7 @@ func Register(mux *http.ServeMux, client fs.FS, version string) error {
 // since no endpoint is called by other sites, and sets the security headers
 // of every response.
 func Protect(next http.Handler) http.Handler {
-	return securityHeaders(http.NewCrossOriginProtection().Handler(next))
-}
-
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		next.ServeHTTP(w, r)
-	})
+	return httpserver.SecurityHeaders(contentSecurityPolicy, http.NewCrossOriginProtection().Handler(next))
 }
 
 func loadAssets(client fs.FS) (map[string]asset, error) {

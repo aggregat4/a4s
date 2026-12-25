@@ -10,6 +10,18 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Removed
+
+- `DELBM_SERVER_READ_TIMEOUT_SECONDS` and `DELBM_SERVER_WRITE_TIMEOUT_SECONDS`:
+  every request has a minute.
+
+### Fixed
+
+- Restarting the server lets running requests finish, instead of cutting them
+  off.
+- An OpenID Provider that cannot be reached at start is reported as an error
+  message, instead of a crash.
+
 ## [v1.5.0] - 2026-12-24
 
 ### Added

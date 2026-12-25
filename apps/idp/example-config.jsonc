@@ -27,13 +27,6 @@
   // Generate with: openssl rsa -in private.pem -pubout -out public.pem
   "publickeypemfilename": "public.pem",
   
-  // Server Timeouts
-  // HTTP server read timeout in seconds. Default: 5
-  "serverreadtimeoutseconds": 30,
-  
-  // HTTP server write timeout in seconds. Default: 10
-  "serverwritetimeoutseconds": 30,
-  
   // OAuth 2.0 Client Configuration
   // Array of OAuth 2.0 clients that are allowed to use this OpenID Provider.
   "registeredclients": [

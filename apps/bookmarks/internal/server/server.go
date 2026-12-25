@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -36,21 +35,6 @@ type Controller struct {
 	Config domain.Configuration
 
 	templates *template.Template
-}
-
-// RunServer serves Bookmarks until the server fails.
-func RunServer(controller Controller, sessions *session.Manager) {
-	server := &http.Server{
-		Addr:    ":" + strconv.Itoa(controller.Config.ServerPort),
-		Handler: NewHandler(&controller, sessions),
-		// Set server timeouts based on advice from https://blog.cloudflare.com/the-complete-guide-to-golang-net-http-timeouts/#1687428081
-		ReadTimeout:  time.Duration(controller.Config.ServerReadTimeoutSeconds) * time.Second,
-		WriteTimeout: time.Duration(controller.Config.ServerWriteTimeoutSeconds) * time.Second,
-	}
-	slog.Info("Starting server", "addr", server.Addr)
-	err := server.ListenAndServe()
-	slog.Error("Server stopped", "err", err)
-	os.Exit(1)
 }
 
 // NewHandler returns the Bookmarks handler: every page needs a logged-in

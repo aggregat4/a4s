@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"context"
 	"fmt"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
@@ -21,32 +22,32 @@ type Crawler struct {
 	Config domain.Configuration
 }
 
-func (crawler *Crawler) Run(quitChannel <-chan struct{}) {
+// Run crawls at every interval until the context ends. A download that this
+// interrupts does not count as an attempt.
+func (crawler *Crawler) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Duration(crawler.Config.FeedCrawlingIntervalSeconds) * time.Second)
+	defer ticker.Stop()
 	log.Println("Starting bookmark crawler")
 	downloadHttpClient := publichttp.NewClient(time.Duration(crawler.Config.MaxContentDownloadTimeoutSeconds) * time.Second)
 	sanitisationPolicy := bluemonday.UGCPolicy()
-	go func() {
-		for {
-			select {
-			case <-ticker.C:
-				log.Println("Running bookmark crawler")
-				// An error only ends its own step: the next run tries again.
-				if err := findNewFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
-					log.Printf("Error finding new feed candidates: %s", err)
-				}
-				if err := pruneFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
-					log.Printf("Error pruning feed candidates: %s", err)
-				}
-				if err := downloadNewReadLaterItems(crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
-					log.Printf("Error finding bookmarks to download: %s", err)
-				}
-			case <-quitChannel:
-				ticker.Stop()
-				return
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			log.Println("Running bookmark crawler")
+			// An error only ends its own step: the next run tries again.
+			if err := findNewFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
+				log.Printf("Error finding new feed candidates: %s", err)
+			}
+			if err := pruneFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
+				log.Printf("Error pruning feed candidates: %s", err)
+			}
+			if err := downloadNewReadLaterItems(ctx, crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
+				log.Printf("Error finding bookmarks to download: %s", err)
 			}
 		}
-	}()
+	}
 }
 
 func pruneFeedCandidates(store *repository.Store, monthsToAddToFeed int) error {
@@ -57,14 +58,17 @@ func pruneFeedCandidates(store *repository.Store, monthsToAddToFeed int) error {
 // Download all the bookmarks that are not downladed yet and where retrieval_attempt_count is
 // not more than our threshold. We also limit the amount of bookmarks we attempt to download so
 // that we download in smaller batches and not overwhelm the system
-func downloadNewReadLaterItems(store *repository.Store, client *http.Client, sanitisationPolicy *bluemonday.Policy, config domain.Configuration) error {
+func downloadNewReadLaterItems(ctx context.Context, store *repository.Store, client *http.Client, sanitisationPolicy *bluemonday.Policy, config domain.Configuration) error {
 	bookmarksToDownload, err := store.GetBookmarksToDownload(config.MaxContentDownloadAttempts, config.MaxBookmarksToDownload)
 	if err != nil {
 		return err
 	}
 
 	for _, bookmark := range bookmarksToDownload {
-		downloadedUrl, err := downloadContent(bookmark.Url, client, config.MaxContentDownloadSizeBytes)
+		downloadedUrl, err := downloadContent(ctx, bookmark.Url, client, config.MaxContentDownloadSizeBytes)
+		if ctx.Err() != nil {
+			return nil
+		}
 		if err != nil {
 			// TODO: figure out what go logging semantics are since I need this info to debug
 			log.Printf("Error downloading content for url '%s' and marking it as failed to download: %s", bookmark.Url, err)
@@ -82,10 +86,10 @@ func downloadNewReadLaterItems(store *repository.Store, client *http.Client, san
 	return nil
 }
 
-func downloadContent(urlString string, client *http.Client, maxContentDownloadSizeBytes int) (domain.ReadLaterBookmarkWithContent, error) {
+func downloadContent(ctx context.Context, urlString string, client *http.Client, maxContentDownloadSizeBytes int) (domain.ReadLaterBookmarkWithContent, error) {
 	log.Printf("Downloading content for url %s", urlString)
 
-	req, err := http.NewRequest("GET", urlString, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlString, nil)
 	if err != nil {
 		return domain.ReadLaterBookmarkWithContent{}, err
 	}

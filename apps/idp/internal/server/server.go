@@ -9,13 +9,12 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/logging"
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 	"github.com/aggregat4/a4s/apps/idp/pkg/email"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 	"html/template"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -32,7 +31,6 @@ type Controller struct {
 	Store           *repository.Store
 	Config          domain.Configuration
 	EmailService    email.EmailSender
-	CleanupJob      *cleanup.CleanupJob
 	CaptchaVerifier CaptchaVerifier
 }
 
@@ -49,36 +47,28 @@ var styles embed.FS
 //go:embed public/scripts/*.js
 var scripts embed.FS
 
-// RunServer starts the Chi-based server
-func RunServer(controller Controller) {
-	router := InitServer(controller)
-
-	server := &http.Server{
-		Addr:         ":" + strconv.Itoa(controller.Config.ServerPort),
-		Handler:      router,
-		ReadTimeout:  time.Duration(controller.Config.ServerReadTimeoutSeconds) * time.Second,
-		WriteTimeout: time.Duration(controller.Config.ServerWriteTimeoutSeconds) * time.Second,
-	}
-
-	logger.Info("Server starting on port {Port}", controller.Config.ServerPort)
-	if err := server.ListenAndServe(); err != nil {
-		logger.Error("Server failed to start {Error}", err)
-		os.Exit(1)
-	}
+// RunServer serves the provider and runs its cleanup job until the context ends.
+func RunServer(ctx context.Context, controller Controller) error {
+	ctx, stop := context.WithCancel(ctx)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig).Run(ctx)
+	}()
+	defer func() {
+		stop()
+		<-cleanupDone
+	}()
+	return httpserver.Run(ctx, httpserver.New(":"+strconv.Itoa(controller.Config.ServerPort), InitServer(controller)))
 }
 
 // InitServer initializes the Chi router with all routes and middleware
-func InitServer(controller Controller) *chi.Mux {
+func InitServer(controller Controller) http.Handler {
 	r := chi.NewRouter()
-
-	// Start cleanup job
-	controller.CleanupJob = cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig)
-	controller.CleanupJob.Start()
 
 	// Middleware
 	r.Use(loggingMiddleware)
 	r.Use(middleware.Recoverer)
-	r.Use(securityHeaders)
 	r.Use(middleware.Compress(5))
 	r.Use(controller.basicAuthMiddleware)
 	// Reject cross-origin requests that change data. Browsers mark where a
@@ -128,7 +118,7 @@ func InitServer(controller Controller) *chi.Mux {
 	r.Get("/verify-delete", controller.ShowVerifyDeletePageHandler)
 	r.Post("/verify-delete", controller.VerifyDeleteHandler)
 
-	return r
+	return httpserver.SecurityHeaders(contentSecurityPolicy, r)
 }
 
 // renderTemplate renders an HTML template
@@ -155,16 +145,6 @@ func (controller *Controller) renderTemplate(w http.ResponseWriter, templateName
 // apply it to redirects too, and the login form ends at the client's address.
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
 	"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-
-func securityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		next.ServeHTTP(w, r)
-	})
-}
 
 // loggingMiddleware logs all requests. It leaves out the query string, which
 // can hold the secrets of emailed links.

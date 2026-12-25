@@ -36,14 +36,12 @@ import (
 	"fmt"
 	"log"
 	"maps"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
-	"time"
 
 	"github.com/aggregat4/a4s/apps/notes/server/internal/app"
 	"github.com/aggregat4/a4s/apps/notes/server/internal/backup"
@@ -51,6 +49,7 @@ import (
 	"github.com/aggregat4/a4s/apps/notes/server/internal/web"
 	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/env"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
 // Set at release time with -ldflags "-X main.version=…".
@@ -164,35 +163,12 @@ func serve(port int, cfg app.Config) error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{
-		Addr:              ":" + strconv.Itoa(port),
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	errs := make(chan error, 1)
-	go func() {
-		log.Printf("notes %s listening on %s", version, server.Addr)
-		errs <- server.ListenAndServe()
-	}()
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-	}
-	log.Printf("shutting down")
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := server.Shutdown(shutdown); err != nil {
+	log.Printf("notes %s", version)
+	if err := httpserver.Run(ctx, httpserver.New(":"+strconv.Itoa(port), handler)); err != nil {
 		return err
 	}
-	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
+	log.Printf("server stopped")
 	return nil
 }

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"os"
+	"os/signal"
+	"syscall"
+
 	"github.com/aggregat4/a4s/apps/idp/internal/config"
 	"github.com/aggregat4/a4s/apps/idp/internal/logging"
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
@@ -40,10 +45,16 @@ func main() {
 		emailSender = email.NewEmailService(config.SMTPConfig, config.EmailRateLimitConfig, &store)
 	}
 
-	server.RunServer(server.Controller{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err = server.RunServer(ctx, server.Controller{
 		Store:           &store,
 		Config:          config,
 		EmailService:    emailSender,
 		CaptchaVerifier: server.NewAltchaVerifier(config.AltchaConfig),
 	})
+	if err != nil {
+		logging.Fatal(logger, "Server failed: {Error}", err)
+	}
+	logging.Info(logger, "Server stopped")
 }

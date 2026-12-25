@@ -20,6 +20,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imaging"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/aggregat4/a4s/web/styles"
 )
 
@@ -144,14 +145,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 // since no endpoint is called by other sites, and sets the security headers
 // of every response.
 func Protect(next http.Handler) http.Handler {
-	protected := http.NewCrossOriginProtection().Handler(next)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		protected.ServeHTTP(w, r)
-	})
+	return httpserver.SecurityHeaders(contentSecurityPolicy, http.NewCrossOriginProtection().Handler(next))
 }
 
 // isPublic tells the sign-in middleware which requests need no sign-in:

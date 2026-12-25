@@ -49,8 +49,6 @@ func setupTestServer(t *testing.T) *TestServer {
 		MonthsToAddToFeed:                6,
 		BookmarksPageSize:                10,
 		DeliciousBookmarksBaseUrl:        "https://api.delicious.com",
-		ServerReadTimeoutSeconds:         30,
-		ServerWriteTimeoutSeconds:        30,
 		ServerPort:                       8080,
 	}
 

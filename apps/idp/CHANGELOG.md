@@ -10,6 +10,16 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Removed
+
+- The settings `serverreadtimeoutseconds` and `serverwritetimeoutseconds`: every
+  request has a minute.
+
+### Fixed
+
+- Restarting the server lets running requests finish, instead of cutting them
+  off.
+
 ## [v2.4.0] - 2026-12-24
 
 ### Security

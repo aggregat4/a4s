@@ -40,7 +40,6 @@ import (
 	"fmt"
 	"log"
 	"math"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -63,6 +62,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/web"
 	"github.com/aggregat4/a4s/pkg/auth/session"
 	"github.com/aggregat4/a4s/pkg/env"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
 // Set at release time with -ldflags "-X main.version=…".
@@ -193,15 +193,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{
-		Addr:              ":" + strconv.Itoa(port),
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -213,24 +204,10 @@ func run() error {
 			log.Printf("submissions: %v", err)
 		}
 	}()
-	errs := make(chan error, 1)
-	go func() {
-		log.Printf("mini-portals %s serving %q on %s", version, portal.Title, server.Addr)
-		errs <- server.ListenAndServe()
-	}()
-	select {
-	case err := <-errs:
-		return err
-	case <-ctx.Done():
-	}
-	log.Printf("shutting down")
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := server.Shutdown(shutdown); err != nil {
+	log.Printf("mini-portals %s serving %q", version, portal.Title)
+	if err := httpserver.Run(ctx, httpserver.New(":"+strconv.Itoa(port), handler)); err != nil {
 		return err
 	}
-	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
+	log.Printf("server stopped")
 	return nil
 }

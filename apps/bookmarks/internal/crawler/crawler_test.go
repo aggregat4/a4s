@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// start runs the crawler and returns the function that stops it.
+func start(crawler *Crawler) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		crawler.Run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
 
 // Anybody with an account can bookmark any address, and what the crawler reads
 // there ends up in their feed.
@@ -35,8 +50,6 @@ func TestCrawlerDoesNotReadInternalPages(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.AddOrUpdateBookmark(domain.Bookmark{URL: internal.URL, Title: "Internal", Readlater: true}, user))
 
-	quit := make(chan struct{})
-	defer close(quit)
 	crawler := Crawler{Store: &store, Config: domain.Configuration{
 		MaxContentDownloadAttempts:       1,
 		MaxContentDownloadTimeoutSeconds: 5,
@@ -45,7 +58,7 @@ func TestCrawlerDoesNotReadInternalPages(t *testing.T) {
 		FeedCrawlingIntervalSeconds:      1,
 		MonthsToAddToFeed:                1,
 	}}
-	crawler.Run(quit)
+	defer start(&crawler)()
 
 	// Once there is nothing left to download, the crawler has tried the page.
 	var articles []domain.ReadLaterBookmarkWithContent
@@ -91,8 +104,6 @@ func TestCrawlerCarriesOnAfterDatabaseErrors(t *testing.T) {
 		}
 	}
 
-	quit := make(chan struct{})
-	defer close(quit)
 	crawler := Crawler{Store: &store, Config: domain.Configuration{
 		MaxContentDownloadAttempts:       1,
 		MaxContentDownloadTimeoutSeconds: 5,
@@ -101,7 +112,7 @@ func TestCrawlerCarriesOnAfterDatabaseErrors(t *testing.T) {
 		FeedCrawlingIntervalSeconds:      1,
 		MonthsToAddToFeed:                1,
 	}}
-	crawler.Run(quit)
+	defer start(&crawler)()
 
 	require.Eventually(t, tried(1), 10*time.Second, 20*time.Millisecond, "the other bookmarks wait for the broken ones")
 	_, err = db.Exec("DROP TRIGGER fail_insert; DROP TRIGGER fail_update;")

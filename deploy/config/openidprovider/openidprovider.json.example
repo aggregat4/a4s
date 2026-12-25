@@ -4,8 +4,6 @@
   "baseurl": "https://openidprovider.aggregat4.net",
   "privatekeypemfilename": "/etc/a4s/openidprovider/private.pem",
   "publickeypemfilename": "/etc/a4s/openidprovider/public.pem",
-  "serverreadtimeoutseconds": 30,
-  "serverwritetimeoutseconds": 30,
   "registeredclients": [
     {
       "id": "bookmarks",

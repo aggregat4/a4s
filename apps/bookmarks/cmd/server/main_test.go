@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -78,6 +79,7 @@ func (b *syncBuffer) String() string {
 
 type app struct {
 	baseURL string
+	cmd     *exec.Cmd
 }
 
 func (a app) url(path string) string { return a.baseURL + path }
@@ -127,7 +129,7 @@ func startApp(t *testing.T) app {
 		require.True(t, time.Now().Before(deadline), "bmserver did not start:\n%s", output.String())
 		time.Sleep(50 * time.Millisecond)
 	}
-	return app{baseURL: baseURL}
+	return app{baseURL: baseURL, cmd: cmd}
 }
 
 // newClient returns a browser-like client that keeps cookies but does not
@@ -444,4 +446,14 @@ func TestABookmarkWithoutAURLIsABadRequest(t *testing.T) {
 	res := post(t, a, client, "/bookmarks", url.Values{"title": {"No address"}}, a.baseURL)
 	require.Equal(t, http.StatusBadRequest, res.StatusCode)
 	require.Contains(t, body(t, res), "url parameter is required")
+}
+
+// systemd stops the server with SIGTERM. It exits by itself once it has
+// finished its work, instead of dying from the signal.
+func TestStoppingTheServer(t *testing.T) {
+	a := startApp(t)
+	body(t, login(t, a, newClient(t), "/bookmarks"))
+
+	require.NoError(t, a.cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, a.cmd.Wait())
 }

@@ -29,14 +29,6 @@ func ReadConfig(configFileLocation string) domain.Configuration {
 	if databaseFilename == "" {
 		logging.Fatal(logger, "Database filename is required in the configuration")
 	}
-	serverReadTimeoutSeconds := k.Int("serverreadtimeoutseconds")
-	if serverReadTimeoutSeconds == 0 {
-		serverReadTimeoutSeconds = 5
-	}
-	serverWriteTimeoutSeconds := k.Int("serverwritetimeoutseconds")
-	if serverWriteTimeoutSeconds == 0 {
-		serverWriteTimeoutSeconds = 10
-	}
 	serverPort := k.Int("serverport")
 	if serverPort == 0 {
 		serverPort = 1323
@@ -178,12 +170,10 @@ func ReadConfig(configFileLocation string) domain.Configuration {
 	}
 
 	return domain.Configuration{
-		DatabaseFilename:          databaseFilename,
-		ServerReadTimeoutSeconds:  serverReadTimeoutSeconds,
-		ServerWriteTimeoutSeconds: serverWriteTimeoutSeconds,
-		ServerPort:                serverPort,
-		BaseUrl:                   baseUrl,
-		RegisteredClients:         registeredClients,
+		DatabaseFilename:  databaseFilename,
+		ServerPort:        serverPort,
+		BaseUrl:           baseUrl,
+		RegisteredClients: registeredClients,
 		JwtConfig: domain.JwtConfiguration{
 			Issuer:                 baseUrl,
 			IdTokenValidityMinutes: idTokenValidityMinutes,

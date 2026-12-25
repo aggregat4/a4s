@@ -2,9 +2,11 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"database/sql"
+	"github.com/aggregat4/a4s/apps/idp/internal/cleanup"
 	"github.com/aggregat4/a4s/apps/idp/internal/domain"
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 	"github.com/aggregat4/a4s/apps/idp/internal/server"
@@ -48,10 +50,8 @@ const LoginUrl = "http://localhost:1323/login"
 const TestJwtissuer = "testissuer"
 
 var serverConfig = domain.Configuration{
-	ServerReadTimeoutSeconds:  50,
-	ServerWriteTimeoutSeconds: 100,
-	ServerPort:                1323,
-	BaseUrl:                   "http://localhost:1323",
+	ServerPort: 1323,
+	BaseUrl:    "http://localhost:1323",
 	RegisteredClients: map[domain.ClientId]domain.Client{
 		TestClientid: {
 			Id:              TestClientid,
@@ -845,6 +845,7 @@ func TestVerifyDeleteSuccessRemovesRefreshTokens(t *testing.T) {
 func TestCleanupDeletesExpiredAndOldRevokedRefreshTokens(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
+	defer startCleanupJob(controller)()
 
 	createVerifiedTestUser(t, controller, TestUsername, TestPassword)
 
@@ -1111,9 +1112,21 @@ func TestResetPasswordSuccess(t *testing.T) {
 	assert.Contains(t, locationHeader, "code=")
 }
 
+// startCleanupJob runs the cleanup job and returns the function that stops it.
+func startCleanupJob(controller server.Controller) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var job sync.WaitGroup
+	job.Go(func() { cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig).Run(ctx) })
+	return func() {
+		cancel()
+		job.Wait()
+	}
+}
+
 func TestCleanupJob(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)
+	defer startCleanupJob(controller)()
 
 	// Create test data
 	// Create an unverified user that's older than max age
@@ -1934,13 +1947,7 @@ func waitForServerWithDatabaseUrl(t *testing.T, dbUrl string, config domain.Conf
 }
 
 func cleanupTest(t *testing.T, httpServer *http.Server, controller server.Controller) {
-	// First stop the cleanup job if it exists
-	if controller.CleanupJob != nil {
-		controller.CleanupJob.Stop()
-		// Give it a moment to finish any ongoing operations
-		time.Sleep(100 * time.Millisecond)
-	}
-	// Then close the HTTP server
+	// First close the HTTP server
 	if httpServer != nil {
 		if err := httpServer.Close(); err != nil {
 			t.Errorf("Error closing server: %v", err)
