@@ -1,14 +1,13 @@
 package server_test
 
 import (
-	"database/sql"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 	"github.com/aggregat4/a4s/apps/idp/internal/server"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,7 +150,7 @@ func registerAndGetLink(t *testing.T, client *http.Client, controller server.Con
 // requested.
 func passResendDelay(t *testing.T) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", repository.CreateInMemoryDbUrl())
+	db, err := sqlite.Open(activeDatabasePath)
 	require.NoError(t, err)
 	defer db.Close()
 	_, err = db.Exec("UPDATE verification_tokens SET created = created - 600")

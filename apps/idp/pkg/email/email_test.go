@@ -5,8 +5,6 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 	"testing"
 	"time"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 func TestNewEmailService(t *testing.T) {
@@ -64,7 +62,7 @@ func TestEmailTrackingWithNullBlockedAt(t *testing.T) {
 
 	// Create an in-memory database for testing
 	store := &repository.Store{}
-	err := store.InitAndVerifyDb(repository.CreateInMemoryDbUrl())
+	err := store.InitAndVerifyDb(":memory:")
 	if err != nil {
 		t.Fatalf("Failed to initialize database: %v", err)
 	}

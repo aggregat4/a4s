@@ -10,9 +10,8 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/tokens"
 
 	"github.com/aggregat4/a4s/pkg/migrations"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 )
-
-const sqliteBusyTimeoutMilliseconds = 5000
 
 // The longest lifetime that https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2
 // recommends for authorization codes.
@@ -398,19 +397,17 @@ const refreshTokenSelectColumns = `
 	revoked_at
 `
 
-func CreateFileDbUrl(dbName string) string {
-	return fmt.Sprintf("file:%s.sqlite?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=%d", dbName, sqliteBusyTimeoutMilliseconds)
+// DatabasePath returns the file of the database with a configured name, which
+// does not include the extension.
+func DatabasePath(name string) string {
+	return name + ".sqlite"
 }
 
-func CreateInMemoryDbUrl() string {
-	return fmt.Sprintf("file::memory:?cache=shared&_foreign_keys=on&_busy_timeout=%d", sqliteBusyTimeoutMilliseconds)
-}
-
-func (store *Store) InitAndVerifyDb(dbUrl string) error {
+func (store *Store) InitAndVerifyDb(path string) error {
 	var err error
-	store.db, err = sql.Open("sqlite3", dbUrl)
+	store.db, err = sqlite.Open(path)
 	if err != nil {
-		return fmt.Errorf("error opening database: %w", err)
+		return err
 	}
 	return migrations.MigrateSchema(store.db, mymigrations)
 }

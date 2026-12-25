@@ -6,8 +6,6 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 
 	"github.com/aggregat4/a4s/pkg/crypto"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 var logger = logging.ForComponent("cmd.createuser")
@@ -27,7 +25,7 @@ func main() {
 
 	if initdbPassword != "" && initdbUsername != "" {
 		var store repository.Store
-		err := store.InitAndVerifyDb(repository.CreateFileDbUrl(dbName))
+		err := store.InitAndVerifyDb(repository.DatabasePath(dbName))
 		if err != nil {
 			logging.Fatal(logger, "Error initializing database: {Error}", err)
 		}

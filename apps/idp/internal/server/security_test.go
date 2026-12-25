@@ -73,8 +73,7 @@ func TestAuthorizationCodeExpiresWithoutTheCleanupJob(t *testing.T) {
 
 func TestConcurrentRequestsRedeemAnAuthorizationCodeOnce(t *testing.T) {
 	loadKeys(t)
-	dbUrl := repository.CreateFileDbUrl(filepath.Join(t.TempDir(), "idp"))
-	httpServer, controller := waitForServerWithDatabaseUrl(t, dbUrl, serverConfig, &MockEmailService{}, &MockCaptchaVerifier{})
+	httpServer, controller := waitForServerWithDatabase(t, filepath.Join(t.TempDir(), "idp.sqlite"), serverConfig, &MockEmailService{}, &MockCaptchaVerifier{})
 	defer cleanupTest(t, httpServer, controller)
 	createVerifiedTestUser(t, controller, TestUsername, TestPassword)
 

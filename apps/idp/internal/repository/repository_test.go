@@ -3,13 +3,12 @@ package repository
 import (
 	"database/sql"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/migrations"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,8 +16,8 @@ import (
 // Databases from before sign-in required a verified address can hold access
 // that was given to unverified users.
 func TestMigrationEndsAccessOfUnverifiedUsers(t *testing.T) {
-	dbUrl := CreateFileDbUrl(filepath.Join(t.TempDir(), "idp"))
-	db, err := sql.Open("sqlite3", dbUrl)
+	path := filepath.Join(t.TempDir(), "idp.sqlite")
+	db, err := sqlite.Open(path)
 	require.NoError(t, err)
 	require.NoError(t, migrations.MigrateSchema(db, mymigrations[:7]))
 	_, err = db.Exec(`
@@ -33,7 +32,7 @@ func TestMigrationEndsAccessOfUnverifiedUsers(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	var store Store
-	require.NoError(t, store.InitAndVerifyDb(dbUrl))
+	require.NoError(t, store.InitAndVerifyDb(path))
 	defer store.Close()
 
 	link, err := store.FindVerificationToken("old-link")
@@ -58,7 +57,7 @@ func TestMigrationEndsAccessOfUnverifiedUsers(t *testing.T) {
 func newStore(t *testing.T) *Store {
 	t.Helper()
 	var store Store
-	require.NoError(t, store.InitAndVerifyDb(CreateFileDbUrl(filepath.Join(t.TempDir(), "idp"))))
+	require.NoError(t, store.InitAndVerifyDb(filepath.Join(t.TempDir(), "idp.sqlite")))
 	t.Cleanup(func() { _ = store.Close() })
 	for _, email := range []string{"leaving", "staying"} {
 		require.NoError(t, store.CreateUser(email, "p"))
@@ -118,8 +117,10 @@ func TestNothingRefersToAUserWhoDoesNotExist(t *testing.T) {
 
 // Deleting an account used to leave its claims behind.
 func TestMigrationRemovesDataOfDeletedUsers(t *testing.T) {
-	dbUrl := CreateFileDbUrl(filepath.Join(t.TempDir(), "idp"))
-	db, err := sql.Open("sqlite3", strings.Replace(dbUrl, "_foreign_keys=on", "_foreign_keys=off", 1))
+	path := filepath.Join(t.TempDir(), "idp.sqlite")
+	db, err := sqlite.Open(path)
+	require.NoError(t, err)
+	_, err = db.Exec("PRAGMA foreign_keys = OFF")
 	require.NoError(t, err)
 	require.NoError(t, migrations.MigrateSchema(db, mymigrations[:8]))
 	_, err = db.Exec(`
@@ -134,7 +135,7 @@ func TestMigrationRemovesDataOfDeletedUsers(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	var store Store
-	require.NoError(t, store.InitAndVerifyDb(dbUrl))
+	require.NoError(t, store.InitAndVerifyDb(path))
 	defer store.Close()
 	assertOnlyStayingIsLeft(t, &store)
 

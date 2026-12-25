@@ -14,8 +14,6 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/pkg/email"
 
 	"github.com/aggregat4/a4s/pkg/lang"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 var logger = logging.ForComponent("cmd.server")
@@ -29,7 +27,7 @@ func main() {
 	config := config.ReadConfig(lang.IfElse(configFileLocation == "", config.GetDefaultConfigPath(), configFileLocation))
 
 	var store repository.Store
-	err := store.InitAndVerifyDb(repository.CreateFileDbUrl(config.DatabaseFilename))
+	err := store.InitAndVerifyDb(repository.DatabasePath(config.DatabaseFilename))
 	if err != nil {
 		logging.Fatal(logger, "Error initializing database: {Error}", err)
 	}

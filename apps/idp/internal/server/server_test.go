@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -653,9 +652,9 @@ func TestRevokeWrongClientReturnsSuccessAndDoesNothing(t *testing.T) {
 }
 
 func TestConcurrentRefreshAttemptsProduceOneSuccessfulRotation(t *testing.T) {
-	httpServer, controller := waitForServerWithDatabaseUrl(
+	httpServer, controller := waitForServerWithDatabase(
 		t,
-		repository.CreateFileDbUrl(filepath.Join(t.TempDir(), "openidprovider")),
+		filepath.Join(t.TempDir(), "idp.sqlite"),
 		serverConfig,
 		&MockEmailService{},
 		&MockCaptchaVerifier{},
@@ -1908,7 +1907,10 @@ func (m *MockCaptchaVerifier) VerifySolution(solution string) (bool, error) {
 	return true, nil
 }
 
-var activeHandler http.Handler
+var (
+	activeHandler      http.Handler
+	activeDatabasePath string
+)
 
 func waitForServer(t *testing.T) (*http.Server, server.Controller) {
 	loadKeys(t)
@@ -1916,10 +1918,10 @@ func waitForServer(t *testing.T) (*http.Server, server.Controller) {
 }
 
 func waitForServerWithDependencies(t *testing.T, config domain.Configuration, emailService email.EmailSender, captchaVerifier server.CaptchaVerifier) (*http.Server, server.Controller) {
-	return waitForServerWithDatabaseUrl(t, repository.CreateInMemoryDbUrl(), config, emailService, captchaVerifier)
+	return waitForServerWithDatabase(t, filepath.Join(t.TempDir(), "idp.sqlite"), config, emailService, captchaVerifier)
 }
 
-func waitForServerWithDatabaseUrl(t *testing.T, dbUrl string, config domain.Configuration, emailService email.EmailSender, captchaVerifier server.CaptchaVerifier) (*http.Server, server.Controller) {
+func waitForServerWithDatabase(t *testing.T, databasePath string, config domain.Configuration, emailService email.EmailSender, captchaVerifier server.CaptchaVerifier) (*http.Server, server.Controller) {
 	fmt.Printf("DEBUG: Starting waitForServer\n")
 	loadKeys(t)
 	if config.JwtConfig.PrivateKey == nil || config.JwtConfig.PublicKey == nil {
@@ -1928,7 +1930,7 @@ func waitForServerWithDatabaseUrl(t *testing.T, dbUrl string, config domain.Conf
 	}
 	var store repository.Store
 	fmt.Printf("DEBUG: Initializing database\n")
-	err := store.InitAndVerifyDb(dbUrl)
+	err := store.InitAndVerifyDb(databasePath)
 	if err != nil {
 		fmt.Printf("DEBUG: Error initializing database: %v\n", err)
 		panic(err)
@@ -1942,6 +1944,7 @@ func waitForServerWithDatabaseUrl(t *testing.T, dbUrl string, config domain.Conf
 	}
 	fmt.Printf("DEBUG: Creating handler\n")
 	activeHandler = server.InitServer(controller)
+	activeDatabasePath = databasePath
 	fmt.Printf("DEBUG: Server handler ready\n")
 	return nil, controller
 }
