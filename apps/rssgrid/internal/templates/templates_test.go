@@ -2,6 +2,8 @@ package templates
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -431,5 +433,33 @@ func TestFeedTitleIsEscapedInAttributes(t *testing.T) {
 	want := `title="Mark all posts for Tom &amp; &#34;Jerry&#34; as read"`
 	if out := buf.String(); !contains(out, want) {
 		t.Errorf("expected %s in dashboard output, got:\n%s", want, out)
+	}
+}
+
+// The Content-Security-Policy blocks scripts and styles written into a page.
+func TestPagesHaveNoInlineScriptsOrStyles(t *testing.T) {
+	inline := regexp.MustCompile(`(?i)<script>|<style|\sstyle=|\son[a-z]+=`)
+	script := regexp.MustCompile(`<script[^>]*src="/static/([^"]+)"`)
+	static := CreateStaticFileServer()
+	scripts := 0
+	for _, name := range []string{"layout.html", "dashboard.html", "settings.html", "post.html"} {
+		page, err := templateFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := inline.FindAllString(string(page), -1); len(found) > 0 {
+			t.Errorf("%s has inline code: %q", name, found)
+		}
+		for _, match := range script.FindAllStringSubmatch(string(page), -1) {
+			scripts++
+			w := httptest.NewRecorder()
+			static.ServeHTTP(w, httptest.NewRequest("GET", "/"+match[1], nil))
+			if w.Code != http.StatusOK {
+				t.Errorf("%s loads %s: status %d", name, match[1], w.Code)
+			}
+		}
+	}
+	if scripts != 2 {
+		t.Errorf("found %d scripts, want 2", scripts)
 	}
 }

@@ -10,6 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Pages tell the browser to run only RSSGrid's own scripts, and not to let
+  other sites show them in a frame.
+
+### Changed
+
+- Links inside a post open in a new tab.
+
 ### Fixed
 
 - `-config` crashed when given a file. It takes the file, or the folder with

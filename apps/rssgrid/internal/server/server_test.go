@@ -655,7 +655,7 @@ func TestPostTemplateRendering(t *testing.T) {
 		"This is content for the post.",
 		"View",
 		"Close",
-		"window.parent.postMessage",
+		"/static/post.js",
 	}
 
 	for _, expected := range expectedContent {

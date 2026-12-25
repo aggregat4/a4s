@@ -1,6 +1,6 @@
 // Package httpserver runs an application's HTTP server: with timeouts, so
-// that slow or silent clients cannot hold connections forever, and with a
-// shutdown that lets running requests finish.
+// that slow or silent clients cannot hold connections forever, with a
+// shutdown that lets running requests finish, and with security headers.
 package httpserver
 
 import (
@@ -58,4 +58,17 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 		return err
 	}
 	return nil
+}
+
+// SecurityHeaders adds the application's Content-Security-Policy to every
+// response, and keeps browsers from guessing content types and from telling
+// other sites which page a request came from.
+func SecurityHeaders(contentSecurityPolicy string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
 }

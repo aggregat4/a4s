@@ -16,6 +16,7 @@ import (
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/feed"
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/templates"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -213,6 +214,13 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Pages load scripts and styles only from RSSGrid itself; posts show images
+// from any site. Only the dashboard may frame a page: it shows posts that way.
+// There is deliberately no form-action: browsers apply it to redirects too, and
+// a form sent after the session ended leads to the OpenID Provider.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' https: http:; object-src 'none'; " +
+	"base-uri 'none'; frame-ancestors 'self'"
+
 // Handler returns the routes behind authentication and the other middleware.
 func (s *Server) Handler() http.Handler {
 	oidcAuthenticationMiddleware := s.sessions.OIDCMiddleware(func(r *http.Request) bool {
@@ -254,7 +262,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/feeds/{feedId}/seen", s.handleMarkAllSeen)
 	})
 
-	return r
+	return httpserver.SecurityHeaders(contentSecurityPolicy, r)
 }
 
 func splitFeedsIntoColumns[T any](feeds []T, numCols int) [][]T {

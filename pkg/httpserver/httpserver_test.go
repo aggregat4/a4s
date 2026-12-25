@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,4 +52,17 @@ func TestShutdownLetsARunningRequestFinish(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "done", string(body))
 	assert.NoError(t, <-stopped)
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	handler := SecurityHeaders("default-src 'self'", http.NotFoundHandler())
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	for name, want := range map[string]string{
+		"Content-Security-Policy": "default-src 'self'",
+		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "same-origin",
+	} {
+		assert.Equal(t, want, w.Header().Get(name), name)
+	}
 }

@@ -13,7 +13,7 @@ import (
 //go:embed *.html
 var templateFS embed.FS
 
-//go:embed *.css
+//go:embed *.css *.js
 var staticFS embed.FS
 
 //go:embed favicon.svg
