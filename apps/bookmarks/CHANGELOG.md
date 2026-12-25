@@ -10,6 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Pages tell the browser to run no scripts at all, and not to let other sites
+  show them in a frame.
+
+### Changed
+
+- "Delete..." opens its confirmation without a script.
+
 ### Removed
 
 - `DELBM_SERVER_READ_TIMEOUT_SECONDS` and `DELBM_SERVER_WRITE_TIMEOUT_SECONDS`:

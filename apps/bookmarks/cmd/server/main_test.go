@@ -457,3 +457,53 @@ func TestStoppingTheServer(t *testing.T) {
 	require.NoError(t, a.cmd.Process.Signal(syscall.SIGTERM))
 	require.NoError(t, a.cmd.Wait())
 }
+
+// The policy lets a page load only Bookmarks' own files and run no script, so
+// nothing may be written into the pages themselves.
+func TestSecurityHeaders(t *testing.T) {
+	a := startApp(t)
+	client := newClient(t)
+	bookmarks := body(t, login(t, a, client, "/bookmarks"))
+	body(t, post(t, a, client, "/bookmarks", url.Values{"url": {"https://example.org/go"}, "title": {"Go"}}, a.baseURL))
+
+	inline := regexp.MustCompile(`(?i)<script|<style|\sstyle=|\son[a-z]+=`)
+	for _, path := range []string{"/bookmarks", "/addbookmark", "/styles.css", "/images/delicious.png", "/missing", feedLink.FindString(bookmarks)} {
+		res, err := client.Get(a.url(path))
+		require.NoError(t, err)
+		page := body(t, res)
+		policy := res.Header.Get("Content-Security-Policy")
+		require.Contains(t, policy, "default-src 'self'", path)
+		require.Contains(t, policy, "script-src 'none'", path)
+		require.Contains(t, policy, "frame-ancestors 'none'", path)
+		require.NotContains(t, policy, "form-action", "%s: signing in again leads a form to the provider", path)
+		require.Equal(t, "nosniff", res.Header.Get("X-Content-Type-Options"), path)
+		require.Equal(t, "same-origin", res.Header.Get("Referrer-Policy"), path)
+		if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+			require.Empty(t, inline.FindAllString(page, -1), path)
+			require.Contains(t, page, `<link rel="stylesheet" href="/styles.css">`, path)
+		}
+	}
+}
+
+// After an update, the browser must not combine new pages with old styles.
+func TestTheStylesAreRevalidated(t *testing.T) {
+	a := startApp(t)
+	client := newClient(t)
+	body(t, login(t, a, client, "/bookmarks"))
+	res, err := client.Get(a.url("/styles.css"))
+	require.NoError(t, err)
+	body(t, res)
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	require.Equal(t, "text/css; charset=utf-8", res.Header.Get("Content-Type"))
+	require.Equal(t, "no-cache", res.Header.Get("Cache-Control"))
+	etag := res.Header.Get("ETag")
+	require.NotEmpty(t, etag)
+
+	req, err := http.NewRequest(http.MethodGet, a.url("/styles.css"), nil)
+	require.NoError(t, err)
+	req.Header.Set("If-None-Match", etag)
+	res, err = client.Do(req)
+	require.NoError(t, err)
+	res.Body.Close()
+	require.Equal(t, http.StatusNotModified, res.StatusCode)
+}

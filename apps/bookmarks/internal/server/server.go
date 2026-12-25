@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
@@ -21,14 +20,21 @@ import (
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
 	"github.com/aggregat4/a4s/pkg/auth/session"
+	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/aggregat4/a4s/pkg/lang"
 )
 
 //go:embed public/views/*.html
 var viewTemplates embed.FS
 
-//go:embed public/images/*.png
-var images embed.FS
+//go:embed public/styles.css public/images/delicious.png
+var assets embed.FS
+
+// Pages load styles and images only from Bookmarks itself, and run no scripts.
+// There is deliberately no form-action: browsers apply it to redirects too, and
+// a form sent after the session ended leads to the OpenID Provider.
+const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
+	"base-uri 'none'; frame-ancestors 'none'"
 
 type Controller struct {
 	Store  *repository.Store
@@ -52,14 +58,36 @@ func NewHandler(controller *Controller, sessions *session.Manager) http.Handler 
 }
 
 // withMiddleware logs each request, recovers from panics, compresses
-// responses and rejects cross-origin form posts. Browsers mark where a
+// responses, sets the security headers and rejects cross-origin form posts. Browsers mark where a
 // request comes from with Sec-Fetch-Site; without it, the Origin header must
 // match the Host, which the proxy forwards.
 func withMiddleware(next http.Handler) http.Handler {
 	handler := http.NewCrossOriginProtection().Handler(next)
+	handler = httpserver.SecurityHeaders(contentSecurityPolicy, handler)
 	handler = middleware.Compress(5)(handler)
 	handler = middleware.Recoverer(handler)
 	return middleware.Logger(handler)
+}
+
+// serveAsset serves an embedded file. Browsers ask each time whether their copy
+// is still current, so a page never shows with the styles of another version.
+func serveAsset(path string) http.HandlerFunc {
+	content, err := assets.ReadFile("public" + path)
+	if err != nil {
+		panic(err) // The files are part of the source tree.
+	}
+	etag := weakETag(content)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(content))
+	}
+}
+
+// weakETag names a version of some content. It is weak because the response may
+// be compressed.
+func weakETag(content []byte) string {
+	return fmt.Sprintf(`W/"%x"`, sha256.Sum256(content))
 }
 
 func isPublic(r *http.Request) bool {
@@ -77,11 +105,9 @@ func (controller *Controller) init() {
 }
 
 func (controller *Controller) routes(mux *http.ServeMux) {
-	imageFS, err := fs.Sub(images, "public/images")
-	if err != nil {
-		panic(err)
+	for _, path := range []string{"/styles.css", "/images/delicious.png"} {
+		mux.HandleFunc("GET "+path, serveAsset(path))
 	}
-	mux.Handle("GET /images/{file}", http.StripPrefix("/images/", http.FileServerFS(imageFS)))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/bookmarks", http.StatusFound)
 	})
@@ -119,14 +145,13 @@ func (controller *Controller) render(w http.ResponseWriter, status int, name str
 }
 
 // renderIfChanged is render for a page that the browser may have a copy of
-// already: when the copy is the same, it answers 304 Not Modified. The ETag is
-// weak because the response may be compressed.
+// already: when the copy is the same, it answers 304 Not Modified.
 func (controller *Controller) renderIfChanged(w http.ResponseWriter, r *http.Request, name string, data any) {
 	page, ok := controller.execute(w, name, data)
 	if !ok {
 		return
 	}
-	etag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(page))
+	etag := weakETag(page)
 	w.Header().Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)
