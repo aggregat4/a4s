@@ -33,7 +33,7 @@ func TestOpenAppliesTheSettings(t *testing.T) {
 	db := openTest(t, filepath.Join(t.TempDir(), "test.db"))
 	assert.Equal(t, 1, query[int](t, db, "PRAGMA foreign_keys"))
 	assert.Equal(t, "wal", query[string](t, db, "PRAGMA journal_mode"))
-	assert.Equal(t, 1, query[int](t, db, "PRAGMA synchronous"), "NORMAL")
+	assert.Equal(t, 2, query[int](t, db, "PRAGMA synchronous"), "FULL")
 	assert.Equal(t, 5000, query[int](t, db, "PRAGMA busy_timeout"))
 	assert.Equal(t, 1, db.Stats().MaxOpenConnections)
 }
@@ -65,7 +65,7 @@ func TestTimesAreStoredSoThatSQLiteUnderstandsThem(t *testing.T) {
 	assert.True(t, first.Equal(query[time.Time](t, db, "SELECT at FROM a WHERE id = 1")))
 }
 
-// The older applications wrote their databases with github.com/mattn/go-sqlite3,
+// Earlier versions wrote their databases with github.com/mattn/go-sqlite3,
 // and CURRENT_TIMESTAMP has a format of its own.
 func TestTimesWrittenByOthersAreRead(t *testing.T) {
 	db := openTest(t, ":memory:")

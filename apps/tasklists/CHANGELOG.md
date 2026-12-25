@@ -16,6 +16,8 @@ Release notes for a tag are taken from the matching version section, so the
   message, instead of a crash.
 - Every database connection that only reads now waits up to 5 seconds for a
   busy database and refuses to write. Before, only the first one did.
+- A change is on disk before the server confirms it, so a power failure no longer
+  undoes the last ones.
 
 ## [v1.12.0] - 2026-12-24
 

@@ -16,7 +16,9 @@ const (
 	// date functions nor other drivers can read. In UTC, times sort as text.
 	common = "?_busy_timeout=5000&_foreign_keys=on&_time_format=sqlite&_timezone=UTC"
 
-	readWrite = common + "&_journal_mode=WAL&_synchronous=NORMAL"
+	// With synchronous=FULL a change is on disk when its transaction ends, so a
+	// power failure undoes nothing that a client was told is saved or revoked.
+	readWrite = common + "&_journal_mode=WAL&_synchronous=FULL"
 	readOnly  = common + "&mode=ro"
 )
 
