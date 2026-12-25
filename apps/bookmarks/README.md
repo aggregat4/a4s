@@ -45,8 +45,7 @@ OpenID Provider, where the login endpoint actually lives.
 ## Building
 
 Build locally from the monorepo root with `task bookmarks:build`. Build the
-versioned Linux deployment archive with the supported Go toolchain and Debian
-Bookworm libc baseline using:
+versioned Linux deployment archive using:
 
 ```bash
 task package APP=bookmarks VERSION=v1.5.0

@@ -291,10 +291,10 @@ Archive prefixes match the canonical deployed service-directory names. Binary
 names remain part of each application's runtime interface and can differ from
 the archive prefix when an application ships multiple commands.
 
-OpenID Provider uses CGO for SQLite and is compiled inside the
-Go-version-matched Debian Bookworm image. The others are static binaries with
-their frontends, templates and styles embedded. Every archive has an adjacent `.sha256` file and contains binaries
-directly at its root, matching the version-directory layout used by systemd.
+All programs are static binaries with their frontends, templates and styles
+embedded, so they do not depend on the libraries of the host. Every archive has
+an adjacent `.sha256` file and contains binaries directly at its root, matching
+the version-directory layout used by systemd.
 
 Never unpack over `current`. Put each release in a new immutable version
 directory, verify its checksum and ownership, then switch the relative symlink
@@ -345,11 +345,9 @@ with the service account as owner; Notes needs one more step
 
 ## Deploying on the live host
 
-The production host runs Debian 12 "bookworm" (glibc 2.36) and serves every
-public service name. That libc version matches the Bookworm image used by
-`task package`, so the CGO archive runs unchanged; re-check this baseline
-before changing the host distribution or the packaging image. The machine's own
-identity and access details belong in private operator notes, not here.
+The production host runs Debian 12 "bookworm" and serves every public service
+name. The machine's own identity and access details belong in private operator
+notes, not here.
 
 Do not deploy by hand. Use the deployer in this directory:
 
