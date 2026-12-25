@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/aggregat4/a4s/apps/notes/server/internal/export"
-	_ "modernc.org/sqlite"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 )
 
 // Backup writes a consistent copy of the database to path, which must not
@@ -44,14 +44,10 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 // OpenBackup opens a backup Backup wrote, only for reading. It does not
 // change the file.
 func OpenBackup(path string) (*Store, error) {
-	if _, err := os.Stat(path); err != nil {
+	db, err := sqlite.OpenReadOnly(path)
+	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=query_only(1)")
-	if err != nil {
-		return nil, fmt.Errorf("open backup: %w", err)
-	}
-	db.SetMaxOpenConns(1)
 	return &Store{db: db}, nil
 }
 

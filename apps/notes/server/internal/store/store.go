@@ -21,7 +21,7 @@ import (
 	"github.com/aggregat4/a4s/apps/notes/server/internal/registry"
 	"github.com/aggregat4/a4s/apps/notes/server/internal/rga"
 	"github.com/aggregat4/a4s/pkg/migrations"
-	_ "modernc.org/sqlite"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 )
 
 // Scopes of operations.
@@ -148,14 +148,10 @@ type Store struct {
 // Open opens or creates the database at path and brings its schema up to
 // date. ":memory:" gives a database for tests.
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sqlite.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
+		return nil, err
 	}
-	// One connection: SQLite has one writer, and an in-memory database
-	// exists once per connection.
-	db.SetMaxOpenConns(1)
 	if err := migrations.MigrateSchema(db, schema); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
