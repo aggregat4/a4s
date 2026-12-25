@@ -10,6 +10,13 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- `-config` crashed when given a file. It takes the file, or the folder with
+  `rssgrid.json` as before.
+- The example configuration could not be loaded, because it had comments. The
+  README explains the settings instead.
+
 ## [v1.8.0] - 2026-12-24
 
 ### Added

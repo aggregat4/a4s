@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/kirsle/configdir"
@@ -45,18 +47,26 @@ func (c *Config) Validate() error {
 }
 
 func Load() (*Config, error) {
-	configDir := configdir.LocalConfig("rssgrid")
-	return LoadWithPath(configDir)
+	return LoadWithPath(configdir.LocalConfig("rssgrid"))
 }
 
-func LoadWithPath(configPath string) (*Config, error) {
+// LoadWithPath reads the configuration from a JSON file, or from rssgrid.json
+// when the path is a folder.
+func LoadWithPath(path string) (*Config, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		path = filepath.Join(path, "rssgrid.json")
+	}
 	var cfg Config
 	if err := fig.Load(&cfg,
-		fig.File("rssgrid.json"),
-		fig.Dirs(configPath),
+		fig.File(filepath.Base(path)),
+		fig.Dirs(filepath.Dir(path)),
 		fig.UseEnv("RSSGRID"),
 	); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &cfg, nil
 }

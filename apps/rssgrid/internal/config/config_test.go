@@ -118,3 +118,40 @@ func TestLoad_ShortKeyLoadsButValidateFails(t *testing.T) {
 	require.NoError(t, err)
 	require.Error(t, cfg.Validate())
 }
+
+// -config takes the file itself or the folder that holds it.
+func TestLoad_AcceptsTheFileOrItsFolder(t *testing.T) {
+	unsetRSSGridEnv(t)
+	dir := writeConfig(t, strings.Repeat("a", 32), true)
+	other := filepath.Join(dir, "other-name.json")
+	content, err := os.ReadFile(filepath.Join(dir, "rssgrid.json"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(other, content, 0o600))
+
+	for _, path := range []string{dir, filepath.Join(dir, "rssgrid.json"), other} {
+		cfg, err := LoadWithPath(path)
+		require.NoError(t, err, path)
+		assert.Equal(t, "client-id", cfg.OIDC.ClientID, path)
+	}
+}
+
+func TestLoad_NamesTheMissingFile(t *testing.T) {
+	unsetRSSGridEnv(t)
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	_, err := LoadWithPath(missing)
+	require.ErrorContains(t, err, missing)
+}
+
+// The README tells people to copy the example.
+func TestLoad_ReadsTheExample(t *testing.T) {
+	unsetRSSGridEnv(t)
+	example, err := os.ReadFile("../../config/rssgrid.json.example")
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "rssgrid.json")
+	require.NoError(t, os.WriteFile(path, example, 0o600))
+
+	cfg, err := LoadWithPath(path)
+	require.NoError(t, err)
+	assert.Equal(t, PlaceholderSessionKey, cfg.SessionKey)
+	assert.Error(t, cfg.Validate(), "the placeholder key must be replaced")
+}

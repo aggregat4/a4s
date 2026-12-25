@@ -21,7 +21,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 
 	var configPath string
-	flag.StringVar(&configPath, "config", "", "Path to configuration file (default: ~/.config/rssgrid/rssgrid.json)")
+	flag.StringVar(&configPath, "config", "", "Path to the configuration file, or to the folder with rssgrid.json (default: ~/.config/rssgrid/rssgrid.json)")
 	flag.Parse()
 
 	var cfg *config.Config

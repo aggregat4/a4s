@@ -43,23 +43,19 @@ RSSGrid uses a configuration file located at `~/.config/rssgrid/rssgrid.json` (o
 
 ### Configuration File
 
-The configuration file uses JSON format. Here's an example:
+The file is plain JSON, without comments;
+[`config/rssgrid.json.example`](config/rssgrid.json.example) has every setting.
+To use another file, start RSSGrid with `-config <file>`.
 
-```json
-{
-  "addr": ":8080",
-  "db_path": "rssgrid.db",
-  "update_interval": "30m",
-  "session_key": "your-secure-session-key",
-  "secure_cookies": false,
-  "oidc": {
-    "issuer_url": "https://your-oidc-provider.com",
-    "client_id": "your-client-id",
-    "client_secret": "your-client-secret",
-    "redirect_url": "http://localhost:8080/auth/callback"
-  }
-}
-```
+| Setting | Meaning |
+|---|---|
+| `addr` | Address the server listens on |
+| `db_path` | The SQLite database file |
+| `update_interval` | Time between feed updates, such as `30m` or `1h` |
+| `max_posts_per_feed` | How many posts to keep per feed; older ones are deleted |
+| `session_key` | Encrypts the session cookie: at least 32 random bytes, for example from `openssl rand -base64 32`. The example's value is rejected. |
+| `secure_cookies` | Send the session cookie over HTTPS only. Set it to `true` when serving over HTTPS. |
+| `oidc` | The OpenID Provider, and RSSGrid's registration there |
 
 ### Environment Variables
 
