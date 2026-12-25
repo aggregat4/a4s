@@ -1115,7 +1115,7 @@ func TestResetPasswordSuccess(t *testing.T) {
 func startCleanupJob(controller server.Controller) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var job sync.WaitGroup
-	job.Go(func() { cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig).Run(ctx) })
+	job.Go(func() { cleanup.NewCleanupJob(controller.Store, controller.Config).Run(ctx) })
 	return func() {
 		cancel()
 		job.Wait()

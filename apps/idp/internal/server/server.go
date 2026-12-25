@@ -53,7 +53,7 @@ func RunServer(ctx context.Context, controller Controller) error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		cleanup.NewCleanupJob(controller.Store, controller.Config.CleanupConfig).Run(ctx)
+		cleanup.NewCleanupJob(controller.Store, controller.Config).Run(ctx)
 	}()
 	defer func() {
 		stop()

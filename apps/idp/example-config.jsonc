@@ -103,14 +103,15 @@
     // Maximum number of emails that can be sent per day. Default: 1000
     "maxEmailsPerDay": 1000,
     
-    // Maximum number of emails that can be sent to the same address per day. Default: 5
+    // Maximum number of emails of one type (verification, password reset, account
+    // deletion) that can be sent to the same address per day. Default: 5
     "maxEmailsPerAddress": 5,
     
-    // Duration to wait after rate limit is hit before allowing more emails. 
+    // How long an address waits for another email. It doubles with every email.
     // Format: minutes (e.g., 5, 60). Default: 5
     "backoffPeriod": 5,
     
-    // Duration to block an address after hitting rate limit. 
+    // How long an address is blocked when it asks for more than that.
     // Format: hours (e.g., 1, 24). Default: 24
     "blockPeriod": 24
   },

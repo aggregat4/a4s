@@ -13,18 +13,18 @@ const revokedRefreshTokenRetention = 30 * 24 * time.Hour
 // CleanupJob regularly deletes what has expired.
 type CleanupJob struct {
 	store  *repository.Store
-	config domain.CleanupConfiguration
+	config domain.Configuration
 }
 
 var logger = logging.ForComponent("cleanup.job")
 
-func NewCleanupJob(store *repository.Store, config domain.CleanupConfiguration) *CleanupJob {
+func NewCleanupJob(store *repository.Store, config domain.Configuration) *CleanupJob {
 	return &CleanupJob{store: store, config: config}
 }
 
 // Run cleans up at every interval until the context ends.
 func (j *CleanupJob) Run(ctx context.Context) {
-	ticker := time.NewTicker(j.config.CleanupInterval)
+	ticker := time.NewTicker(j.config.CleanupConfig.CleanupInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -42,10 +42,10 @@ func (j *CleanupJob) cleanup() error {
 	if err := j.store.DeleteExpiredVerificationTokens(); err != nil {
 		return err
 	}
-	if err := j.store.DeleteUnverifiedUsers(j.config.UnverifiedUserMaxAge); err != nil {
+	if err := j.store.DeleteUnverifiedUsers(j.config.CleanupConfig.UnverifiedUserMaxAge); err != nil {
 		return err
 	}
-	if err := j.store.CleanupExpiredEmailTracking(); err != nil {
+	if err := j.store.DeleteExpiredEmailTracking(j.config.EmailRateLimitConfig.BlockPeriod); err != nil {
 		return err
 	}
 	if err := j.store.DeleteExpiredAuthorizationCodes(); err != nil {

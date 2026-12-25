@@ -35,6 +35,11 @@ Release notes for a tag are taken from the matching version section, so the
   off.
 - The `emailRateLimit` settings take effect. The server ignored them and always
   used the defaults.
+- An address that asked for too many emails is blocked for exactly the
+  `blockPeriod`. The block was lifted at the next cleanup, and set again if the
+  address asked again on the same day.
+- The limit of emails per day counts every type of email to an address, instead
+  of only one of them.
 
 ## [v2.4.0] - 2026-12-24
 

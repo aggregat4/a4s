@@ -765,7 +765,7 @@ func (store *Store) GetEmailTracking(email, emailType string) (*EmailTracking, e
 	return nil, nil
 }
 
-func (store *Store) BlockEmailAddress(email, emailType string, blockUntil time.Time) error {
+func (store *Store) BlockEmailAddress(email, emailType string) error {
 	_, err := store.db.Exec(`
 		UPDATE email_tracking
 		SET blocked = 1, blocked_at = ?
@@ -774,50 +774,27 @@ func (store *Store) BlockEmailAddress(email, emailType string, blockUntil time.T
 	return err
 }
 
-func (store *Store) GetEmailCounts(since time.Time) (map[string]int, error) {
-	counts := make(map[string]int)
-	sinceUnix := since.Unix()
-
-	// Get count per email address
-	rows, err := store.db.Query(`
-		SELECT email, attempts
+// CountEmails returns how many emails were sent, of every type and to every
+// address, counting from the first one to an address since the given time.
+func (store *Store) CountEmails(since time.Time) (int, error) {
+	var count int
+	err := store.db.QueryRow(`
+		SELECT coalesce(sum(attempts), 0)
 		FROM email_tracking
 		WHERE first_attempt >= ?
-	`, sinceUnix)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var email string
-		var count int
-		err = rows.Scan(&email, &count)
-		if err != nil {
-			return nil, err
-		}
-		counts[email] = count
-	}
-
-	return counts, nil
+	`, since.Unix()).Scan(&count)
+	return count, err
 }
 
-func (store *Store) CleanupExpiredEmailTracking() error {
-	// First unblock addresses where the block period has expired
+// DeleteExpiredEmailTracking forgets the emails to an address once its block
+// has lasted the given time, or a day after the first one if it is not blocked.
+// The count then starts again.
+func (store *Store) DeleteExpiredEmailTracking(blockPeriod time.Duration) error {
+	now := time.Now()
 	_, err := store.db.Exec(`
-		UPDATE email_tracking
-		SET blocked = 0, blocked_at = NULL
-		WHERE blocked = 1 AND blocked_at < ?
-	`, time.Now().Unix())
-	if err != nil {
-		return err
-	}
-
-	// Then delete tracking records that are older than 24 hours AND are not blocked
-	_, err = store.db.Exec(`
 		DELETE FROM email_tracking
-		WHERE first_attempt < ? AND blocked = 0
-	`, time.Now().Add(-24*time.Hour).Unix())
+		WHERE (blocked = 1 AND blocked_at <= ?) OR (blocked = 0 AND first_attempt < ?)
+	`, now.Add(-blockPeriod).Unix(), now.Add(-24*time.Hour).Unix())
 	return err
 }
 

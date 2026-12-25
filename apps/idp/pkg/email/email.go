@@ -31,24 +31,20 @@ func NewEmailService(smtpConfig domain.SMTPConfiguration, rateConfig domain.Emai
 }
 
 func (s *EmailService) checkRateLimits(email, emailType string) error {
+	if err := s.store.DeleteExpiredEmailTracking(s.rateConfig.BlockPeriod); err != nil {
+		return fmt.Errorf("failed to delete expired email tracking: %w", err)
+	}
 	tracking, err := s.store.GetEmailTracking(email, emailType)
 	if err != nil {
 		return fmt.Errorf("failed to check email tracking: %w", err)
 	}
-	if tracking != nil && tracking.Blocked && tracking.BlockedAt.Valid {
-		blockExpiresAt := time.Unix(tracking.BlockedAt.Int64, 0).Add(s.rateConfig.BlockPeriod)
-		if time.Now().Before(blockExpiresAt) {
-			return fmt.Errorf("email address is temporarily blocked")
-		}
+	if tracking != nil && tracking.Blocked {
+		return fmt.Errorf("email address is temporarily blocked")
 	}
 
-	dailyCounts, err := s.store.GetEmailCounts(time.Now().Add(-24 * time.Hour))
+	totalDaily, err := s.store.CountEmails(time.Now().Add(-24 * time.Hour))
 	if err != nil {
-		return fmt.Errorf("failed to get daily email counts: %w", err)
-	}
-	totalDaily := 0
-	for _, count := range dailyCounts {
-		totalDaily += count
+		return fmt.Errorf("failed to count the emails of the last day: %w", err)
 	}
 	if totalDaily >= s.rateConfig.MaxEmailsPerDay {
 		return fmt.Errorf("daily email limit reached")
@@ -58,7 +54,7 @@ func (s *EmailService) checkRateLimits(email, emailType string) error {
 	if tracking != nil {
 		// Check if we've exceeded the maximum attempts in the last 24 hours
 		if tracking.Attempts >= s.rateConfig.MaxEmailsPerAddress {
-			err = s.store.BlockEmailAddress(email, emailType, time.Now().Add(s.rateConfig.BlockPeriod))
+			err = s.store.BlockEmailAddress(email, emailType)
 			if err != nil {
 				return fmt.Errorf("failed to block email address: %w", err)
 			}
