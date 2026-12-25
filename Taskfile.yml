@@ -74,6 +74,7 @@ tasks:
       - bash -n scripts/package-release.sh
       - bash -n scripts/changelog-notes.sh
       - go vet -tags=fts5 ./...
+      - bash scripts/check-deadcode
   modernize:
     desc: Report Go modernization opportunities without changing source
     cmds:

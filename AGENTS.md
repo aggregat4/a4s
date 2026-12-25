@@ -37,9 +37,10 @@
 
 - Use the root Taskfile for repository orchestration: `task build`,
   `task test`, `task lint`, and `task ci`.
-- The required Go checks are `gofmt`, `go vet`, `go mod verify`, and
-  `govulncheck`. Do not add `golangci-lint`, `staticcheck`, or `goimports` as
-  required tooling.
+- The required Go checks are `gofmt`, `go vet`, `go mod verify`,
+  `govulncheck`, and `deadcode`, which fails on functions that no program or
+  test can reach (`scripts/check-deadcode`). Do not add `golangci-lint`,
+  `staticcheck`, or `goimports` as required tooling.
 - `task modernize` is a pinned, report-only review tool. Modernization changes
   should be deliberate, separately reviewed work.
 - Direct Go commands need the `fts5` build tag to match the Taskfiles, for
