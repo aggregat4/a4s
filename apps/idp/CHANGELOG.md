@@ -10,8 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- A setting the server does not know, such as a misspelled one, is named in a
+  warning at start, and every missing one is listed at once. Numbers must not be
+  in quotes.
+
 ### Removed
 
+- The setting `jwt.issuer`, which had no effect: the issuer is `baseurl`.
 - The settings `serverreadtimeoutseconds` and `serverwritetimeoutseconds`: every
   request has a minute.
 
@@ -19,6 +26,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - Restarting the server lets running requests finish, instead of cutting them
   off.
+- The `emailRateLimit` settings take effect. The server ignored them and always
+  used the defaults.
 
 ## [v2.4.0] - 2026-12-24
 

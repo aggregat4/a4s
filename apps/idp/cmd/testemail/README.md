@@ -11,7 +11,7 @@ testemail -to recipient@example.com [options]
 ## Options
 
 - `-to string`: Recipient email address (required)
-- `-config string`: Path to configuration file (defaults to standard location: `~/.config/openidprovider/openidprovider.json`)
+- `-config string`: Path to configuration file (default: `~/.config/openidprovider/openidprovider.json`)
 - `-help`: Show help message
 
 ## Examples

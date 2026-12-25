@@ -6,9 +6,8 @@
   // The default config location is: ~/.config/openidprovider/openidprovider.json
   
   // Database Configuration
-  // SQLite database filename (without .db extension). 
-  // The database will be created in the config directory.
-  "databasefilename": "openidprovider.db",
+  // Path of the SQLite database, without its extension: the server adds .sqlite.
+  "databasefilename": "openidprovider",
   
   // Server Configuration
   // Port on which the server will listen for HTTP requests. Default: 1323
@@ -50,11 +49,7 @@
   // JWT Configuration
   // JWT configuration for ID token generation and validation.
   "jwt": {
-    // JWT issuer claim. Usually set to the base URL. 
-    // If not specified, uses baseurl value.
-    "issuer": "http://localhost:8080",
-    
-    // Validity period for ID tokens in minutes. Default: 5
+    // Validity period for ID tokens in minutes. Required.
     "idtokenvalidityminutes": 60,
 
     // Validity period for access tokens in minutes. Default: 5

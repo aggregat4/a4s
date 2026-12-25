@@ -56,10 +56,10 @@ type SMTPConfiguration struct {
 }
 
 type EmailRateLimitConfiguration struct {
-	MaxEmailsPerDay     int           `json:"maxEmailsPerDay"`
-	MaxEmailsPerAddress int           `json:"maxEmailsPerAddress"`
-	BackoffPeriod       time.Duration `json:"backoffPeriod"`
-	BlockPeriod         time.Duration `json:"blockPeriod"`
+	MaxEmailsPerDay     int
+	MaxEmailsPerAddress int
+	BackoffPeriod       time.Duration
+	BlockPeriod         time.Duration
 }
 
 type CleanupConfiguration struct {

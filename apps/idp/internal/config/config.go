@@ -1,234 +1,200 @@
+// Package config reads the configuration file of the OpenID Provider.
 package config
 
 import (
+	"errors"
 	"fmt"
-	"github.com/aggregat4/a4s/apps/idp/internal/domain"
-	"github.com/aggregat4/a4s/apps/idp/internal/logging"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/idp/internal/domain"
+	"github.com/aggregat4/a4s/apps/idp/internal/logging"
 	"github.com/aggregat4/a4s/pkg/crypto"
-	"github.com/kirsle/configdir"
-	"github.com/knadh/koanf/parsers/hjson"
-	"github.com/knadh/koanf/providers/file"
-	"github.com/knadh/koanf/v2"
+	"github.com/hjson/hjson-go/v4"
 )
 
 var logger = logging.ForComponent("internal.config")
 
-func GetDefaultConfigPath() string {
-	return configdir.LocalConfig("openidprovider") + "/openidprovider.json"
+// file is the configuration file, which example-config.jsonc documents. Names
+// match in any case.
+type file struct {
+	DatabaseFilename      string
+	ServerPort            int
+	BaseURL               string
+	PrivateKeyPemFilename string
+	PublicKeyPemFilename  string
+	RegisteredClients     []struct {
+		ID              string
+		BasicAuthSecret string
+		RedirectURIs    []string
+	}
+	JWT struct {
+		IDTokenValidityMinutes              int
+		AccessTokenValidityMinutes          int
+		RefreshTokenInactivityValidityHours int
+	}
+	Cleanup struct {
+		UnverifiedUserMaxAge int // hours
+		CleanupInterval      int // hours
+	}
+	SMTP struct {
+		Host      string
+		Port      int
+		Username  string
+		Password  string
+		FromEmail string
+		FromName  string
+		UseTLS    *bool
+	}
+	EmailRateLimit struct {
+		MaxEmailsPerDay     int
+		MaxEmailsPerAddress int
+		BackoffPeriod       int // minutes
+		BlockPeriod         int // hours
+	}
+	MockEmailDemoServerURL string `json:"mock_email_demo_server_url"`
+	Altcha                 domain.AltchaConfiguration
 }
 
-func ReadConfig(configFileLocation string) domain.Configuration {
-	k := koanf.New(".")
-	if err := k.Load(file.Provider(configFileLocation), hjson.Parser()); err != nil {
-		logging.Fatal(logger, "Error logging config file from {configFileLocation}")
-	}
+func defaults() file {
+	var f file
+	f.ServerPort = 1323
+	f.JWT.AccessTokenValidityMinutes = 5
+	f.JWT.RefreshTokenInactivityValidityHours = 7 * 24
+	f.Cleanup.UnverifiedUserMaxAge = 24
+	f.Cleanup.CleanupInterval = 1
+	f.EmailRateLimit.MaxEmailsPerDay = 1000
+	f.EmailRateLimit.MaxEmailsPerAddress = 5
+	f.EmailRateLimit.BackoffPeriod = 5
+	f.EmailRateLimit.BlockPeriod = 24
+	f.Altcha.MaxNumber = 100000
+	f.Altcha.SaltLength = 12
+	return f
+}
 
-	databaseFilename := k.String("databasefilename")
-	if databaseFilename == "" {
-		logging.Fatal(logger, "Database filename is required in the configuration")
-	}
-	serverPort := k.Int("serverport")
-	if serverPort == 0 {
-		serverPort = 1323
-	}
-	baseUrl := k.String("baseurl")
-	if baseUrl == "" {
-		logging.Fatal(logger, "Base URL is required in the configuration")
-	}
-	privateKeyPemFilename := k.String("privatekeypemfilename")
-	if privateKeyPemFilename == "" {
-		logging.Fatal(logger, "Private key filename is required in the configuration")
-	}
-	privateKey, err := crypto.ReadRSAPrivateKey(privateKeyPemFilename)
+// DefaultPath is where the configuration is without a -config flag.
+func DefaultPath() string {
+	dir, err := os.UserConfigDir()
 	if err != nil {
-		logging.Fatal(logger, "Error reading private key file: {Error}", err)
+		return "openidprovider.json"
 	}
+	return filepath.Join(dir, "openidprovider", "openidprovider.json")
+}
 
-	publicKeyPemFilename := k.String("publickeypemfilename")
-	if publicKeyPemFilename == "" {
-		logging.Fatal(logger, "Public key filename is required in the configuration")
-	}
-	publicKey, err := crypto.ReadRSAPublicKey(publicKeyPemFilename)
+// Read reads the configuration file, which is HJSON: JSON that may have
+// comments and trailing commas.
+func Read(path string) (domain.Configuration, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		logging.Fatal(logger, "Error reading public key file: {Error}", err)
+		return domain.Configuration{}, err
+	}
+	f := defaults()
+	if err := hjson.Unmarshal(data, &f); err != nil {
+		return domain.Configuration{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := findUnknown(data); err != nil {
+		logging.Warn(logger, "{Path} has a setting that has no effect: {Error}", path, err)
+	}
+	if err := f.validate(); err != nil {
+		return domain.Configuration{}, fmt.Errorf("%s: %w", path, err)
 	}
 
-	configuredClients := k.Get("registeredclients")
-	// NOTE: I tried casting to `[]map[string]any` but that did not work, even though that is the type
-	// Apparently go does not have that information yet. Instead, this is a generic object here and later in the
-	// loop we cast the objects to a `map[string]any`
-	clients, ok := configuredClients.([]any)
-	if !ok {
-		logging.Fatal(logger, "registeredclients is not an array of objects")
-	}
-	registeredClients := make(map[domain.ClientId]domain.Client)
-	for _, client := range clients {
-		client, ok := client.(map[string]any)
-		if !ok {
-			logging.Fatal(logger, "client is not an object")
-		}
-		clientId := client["id"].(string)
-		if !ok {
-			logging.Fatal(logger, "client id is not a string")
-		}
-		// NOTE: again we can not cast to `[]string` yet, we do that later for each individual redirect uri
-		redirectUris, ok := client["redirecturis"].([]any)
-		if !ok {
-			logging.Fatal(logger, "redirect uris is not an array")
-		}
-		redirectUrisString := make([]string, len(redirectUris))
-		for i, uri := range redirectUris {
-			uri, ok := uri.(string)
-			if !ok {
-				logging.Fatal(logger, "redirect uri is not a string")
-			}
-			redirectUrisString[i] = uri
-		}
-		basicAuthSecret, ok := client["basicauthsecret"].(string)
-		if !ok {
-			logging.Fatal(logger, "basic auth secret is not a string")
-		}
-		registeredClients[clientId] = domain.Client{
-			Id:              clientId,
-			RedirectUris:    redirectUrisString,
-			BasicAuthSecret: basicAuthSecret,
-		}
-	}
-	idTokenValidityMinutes := k.MustInt("jwt.idtokenvalidityminutes")
-	accessTokenValidityMinutes := 5
-	if k.Exists("jwt.accesstokenvalidityminutes") {
-		accessTokenValidityMinutes = k.MustInt("jwt.accesstokenvalidityminutes")
-	}
-	refreshTokenInactivityValidityHours := 7 * 24
-	if k.Exists("jwt.refreshtokeninactivityvalidityhours") {
-		refreshTokenInactivityValidityHours = k.MustInt("jwt.refreshtokeninactivityvalidityhours")
-	}
-
-	// Set default cleanup configuration
-	cleanupConfig := domain.CleanupConfiguration{
-		UnverifiedUserMaxAge: 24 * time.Hour, // Default: 24 hours
-		CleanupInterval:      1 * time.Hour,  // Default: 1 hour
-	}
-
-	// Override with config file values if present
-	if k.Exists("cleanup.unverifiedusermaxage") {
-		cleanupConfig.UnverifiedUserMaxAge = time.Duration(k.MustInt("cleanup.unverifiedusermaxage")) * time.Hour
-	}
-	if k.Exists("cleanup.cleanupinterval") {
-		cleanupConfig.CleanupInterval = time.Duration(k.MustInt("cleanup.cleanupinterval")) * time.Hour
-	}
-
-	// Get mock email demo server URL if configured
-	mockEmailDemoServerURL := k.String("mock_email_demo_server_url")
-
-	// Set default email rate limit configuration
-	emailRateLimitConfig := domain.EmailRateLimitConfiguration{
-		MaxEmailsPerDay:     1000,
-		MaxEmailsPerAddress: 5,
-		BackoffPeriod:       5 * time.Minute,
-		BlockPeriod:         24 * time.Hour,
-	}
-
-	// Override rate limit configuration with config file values if present
-	if k.Exists("emailratelimit.maxemailsperday") {
-		emailRateLimitConfig.MaxEmailsPerDay = k.Int("emailratelimit.maxemailsperday")
-	}
-	if k.Exists("emailratelimit.maxemailsperaddress") {
-		emailRateLimitConfig.MaxEmailsPerAddress = k.Int("emailratelimit.maxemailsperaddress")
-	}
-	if k.Exists("emailratelimit.backoffperiod") {
-		emailRateLimitConfig.BackoffPeriod = time.Duration(k.MustInt("emailratelimit.backoffperiod")) * time.Minute
-	}
-	if k.Exists("emailratelimit.blockperiod") {
-		emailRateLimitConfig.BlockPeriod = time.Duration(k.MustInt("emailratelimit.blockperiod")) * time.Hour
-	}
-
-	// Set default ALTCHA configuration
-	altchaConfig := domain.AltchaConfiguration{
-		HMACKey:    "",
-		MaxNumber:  100000, // Default: 100,000
-		SaltLength: 12,     // Default: 12 bytes
-	}
-
-	// Override with config file values if present
-	if k.Exists("altcha.hmacKey") {
-		altchaConfig.HMACKey = k.String("altcha.hmacKey")
-	}
-	if k.Exists("altcha.maxNumber") {
-		altchaConfig.MaxNumber = k.Int64("altcha.maxNumber")
-	}
-	if k.Exists("altcha.saltLength") {
-		altchaConfig.SaltLength = k.Int("altcha.saltLength")
-	}
-
-	// Read SMTP configuration using shared utility
-	smtpConfig, err := ReadSMTPConfig(k)
-	if err != nil {
-		logging.Fatal(logger, "Error reading SMTP config: {Error}", err)
-	}
-
-	return domain.Configuration{
-		DatabaseFilename:  databaseFilename,
-		ServerPort:        serverPort,
-		BaseUrl:           baseUrl,
-		RegisteredClients: registeredClients,
+	config := domain.Configuration{
+		DatabaseFilename:  f.DatabaseFilename,
+		ServerPort:        f.ServerPort,
+		BaseUrl:           f.BaseURL,
+		RegisteredClients: make(map[domain.ClientId]domain.Client),
 		JwtConfig: domain.JwtConfiguration{
-			Issuer:                 baseUrl,
-			IdTokenValidityMinutes: idTokenValidityMinutes,
-			PrivateKey:             privateKey,
-			PublicKey:              publicKey,
+			Issuer:                 f.BaseURL,
+			IdTokenValidityMinutes: f.JWT.IDTokenValidityMinutes,
 		},
 		TokenConfig: domain.TokenConfiguration{
-			AccessTokenValidityMinutes:          accessTokenValidityMinutes,
-			RefreshTokenInactivityValidityHours: refreshTokenInactivityValidityHours,
+			AccessTokenValidityMinutes:          f.JWT.AccessTokenValidityMinutes,
+			RefreshTokenInactivityValidityHours: f.JWT.RefreshTokenInactivityValidityHours,
 		},
-		SMTPConfig:             *smtpConfig,
-		EmailRateLimitConfig:   emailRateLimitConfig,
-		CleanupConfig:          cleanupConfig,
-		MockEmailDemoServerURL: mockEmailDemoServerURL,
-		AltchaConfig:           altchaConfig,
+		SMTPConfig: domain.SMTPConfiguration{
+			Host:      f.SMTP.Host,
+			Port:      f.SMTP.Port,
+			Username:  f.SMTP.Username,
+			Password:  f.SMTP.Password,
+			FromEmail: f.SMTP.FromEmail,
+			FromName:  f.SMTP.FromName,
+			UseTLS:    *f.SMTP.UseTLS,
+		},
+		EmailRateLimitConfig: domain.EmailRateLimitConfiguration{
+			MaxEmailsPerDay:     f.EmailRateLimit.MaxEmailsPerDay,
+			MaxEmailsPerAddress: f.EmailRateLimit.MaxEmailsPerAddress,
+			BackoffPeriod:       time.Duration(f.EmailRateLimit.BackoffPeriod) * time.Minute,
+			BlockPeriod:         time.Duration(f.EmailRateLimit.BlockPeriod) * time.Hour,
+		},
+		CleanupConfig: domain.CleanupConfiguration{
+			UnverifiedUserMaxAge: time.Duration(f.Cleanup.UnverifiedUserMaxAge) * time.Hour,
+			CleanupInterval:      time.Duration(f.Cleanup.CleanupInterval) * time.Hour,
+		},
+		MockEmailDemoServerURL: f.MockEmailDemoServerURL,
+		AltchaConfig:           f.Altcha,
 	}
+	for _, client := range f.RegisteredClients {
+		config.RegisteredClients[client.ID] = domain.Client{
+			Id:              client.ID,
+			RedirectUris:    client.RedirectURIs,
+			BasicAuthSecret: client.BasicAuthSecret,
+		}
+	}
+	if config.JwtConfig.PrivateKey, err = crypto.ReadRSAPrivateKey(f.PrivateKeyPemFilename); err != nil {
+		return domain.Configuration{}, fmt.Errorf("private key: %w", err)
+	}
+	if config.JwtConfig.PublicKey, err = crypto.ReadRSAPublicKey(f.PublicKeyPemFilename); err != nil {
+		return domain.Configuration{}, fmt.Errorf("public key: %w", err)
+	}
+	return config, nil
 }
 
-func ReadSMTPConfig(k *koanf.Koanf) (*domain.SMTPConfiguration, error) {
-	smtpConfig := domain.SMTPConfiguration{}
+// findUnknown returns an error that names a setting the server does not know,
+// such as a misspelled one.
+func findUnknown(data []byte) error {
+	options := hjson.DefaultDecoderOptions()
+	options.DisallowUnknownFields = true
+	return hjson.UnmarshalWithOptions(data, new(file), options)
+}
 
-	if !k.Exists("smtp.host") {
-		return nil, fmt.Errorf("SMTP host is not configured")
+func (f *file) validate() error {
+	var errs []error
+	require := func(name string, ok bool) {
+		if !ok {
+			errs = append(errs, fmt.Errorf("%s is required", name))
+		}
 	}
-	smtpConfig.Host = k.String("smtp.host")
-
-	if !k.Exists("smtp.port") {
-		return nil, fmt.Errorf("SMTP port is not configured")
+	require("databasefilename", f.DatabaseFilename != "")
+	require("baseurl", f.BaseURL != "")
+	require("privatekeypemfilename", f.PrivateKeyPemFilename != "")
+	require("publickeypemfilename", f.PublicKeyPemFilename != "")
+	require("registeredclients", f.RegisteredClients != nil)
+	for i, client := range f.RegisteredClients {
+		require(fmt.Sprintf("registeredclients[%d].id", i), client.ID != "")
+		require(fmt.Sprintf("registeredclients[%d].basicauthsecret", i), client.BasicAuthSecret != "")
+		require(fmt.Sprintf("registeredclients[%d].redirecturis", i), len(client.RedirectURIs) > 0)
 	}
-	smtpConfig.Port = k.Int("smtp.port")
+	require("smtp.host", f.SMTP.Host != "")
+	require("smtp.port", f.SMTP.Port != 0)
+	require("smtp.username", f.SMTP.Username != "")
+	require("smtp.password", f.SMTP.Password != "")
+	require("smtp.fromEmail", f.SMTP.FromEmail != "")
+	require("smtp.fromName", f.SMTP.FromName != "")
+	require("smtp.useTls", f.SMTP.UseTLS != nil)
 
-	if !k.Exists("smtp.username") {
-		return nil, fmt.Errorf("SMTP username is not configured")
+	positive := func(name string, n int) {
+		if n <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be more than 0", name))
+		}
 	}
-	smtpConfig.Username = k.String("smtp.username")
-
-	if !k.Exists("smtp.password") {
-		return nil, fmt.Errorf("SMTP password is not configured")
-	}
-	smtpConfig.Password = k.String("smtp.password")
-
-	if !k.Exists("smtp.fromEmail") {
-		return nil, fmt.Errorf("SMTP from email is not configured")
-	}
-	smtpConfig.FromEmail = k.String("smtp.fromEmail")
-
-	if !k.Exists("smtp.fromName") {
-		return nil, fmt.Errorf("SMTP from name is not configured")
-	}
-	smtpConfig.FromName = k.String("smtp.fromName")
-
-	if !k.Exists("smtp.useTls") {
-		return nil, fmt.Errorf("SMTP useTls is not configured")
-	}
-	smtpConfig.UseTLS = k.Bool("smtp.useTls")
-
-	return &smtpConfig, nil
+	positive("jwt.idtokenvalidityminutes", f.JWT.IDTokenValidityMinutes)
+	positive("jwt.accesstokenvalidityminutes", f.JWT.AccessTokenValidityMinutes)
+	positive("jwt.refreshtokeninactivityvalidityhours", f.JWT.RefreshTokenInactivityValidityHours)
+	positive("cleanup.unverifiedusermaxage", f.Cleanup.UnverifiedUserMaxAge)
+	positive("cleanup.cleanupinterval", f.Cleanup.CleanupInterval)
+	positive("emailRateLimit.backoffPeriod", f.EmailRateLimit.BackoffPeriod)
+	positive("emailRateLimit.blockPeriod", f.EmailRateLimit.BlockPeriod)
+	return errors.Join(errs...)
 }

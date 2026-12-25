@@ -12,8 +12,6 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/repository"
 	"github.com/aggregat4/a4s/apps/idp/internal/server"
 	"github.com/aggregat4/a4s/apps/idp/pkg/email"
-
-	"github.com/aggregat4/a4s/pkg/lang"
 )
 
 var logger = logging.ForComponent("cmd.server")
@@ -21,13 +19,16 @@ var logger = logging.ForComponent("cmd.server")
 func main() {
 
 	var configFileLocation string
-	flag.StringVar(&configFileLocation, "config", "", "The location of the configuration file if you do not want to default to the standard location")
+	flag.StringVar(&configFileLocation, "config", config.DefaultPath(), "The location of the configuration file")
 	flag.Parse()
 
-	config := config.ReadConfig(lang.IfElse(configFileLocation == "", config.GetDefaultConfigPath(), configFileLocation))
+	config, err := config.Read(configFileLocation)
+	if err != nil {
+		logging.Fatal(logger, "Error reading the configuration: {Error}", err)
+	}
 
 	var store repository.Store
-	err := store.InitAndVerifyDb(repository.DatabasePath(config.DatabaseFilename))
+	err = store.InitAndVerifyDb(repository.DatabasePath(config.DatabaseFilename))
 	if err != nil {
 		logging.Fatal(logger, "Error initializing database: {Error}", err)
 	}

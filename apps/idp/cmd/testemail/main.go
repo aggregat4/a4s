@@ -8,7 +8,6 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/domain"
 	"github.com/aggregat4/a4s/apps/idp/internal/logging"
 
-	"github.com/aggregat4/a4s/pkg/lang"
 	"github.com/wneessen/go-mail"
 )
 
@@ -21,7 +20,7 @@ func main() {
 		help               bool
 	)
 
-	flag.StringVar(&configFileLocation, "config", "", "The location of the configuration file (defaults to standard location)")
+	flag.StringVar(&configFileLocation, "config", config.DefaultPath(), "The location of the configuration file")
 	flag.StringVar(&recipientEmail, "to", "", "Recipient email address (required)")
 	flag.BoolVar(&help, "help", false, "Show this help message")
 	flag.Parse()
@@ -46,10 +45,12 @@ func main() {
 	}
 
 	// Read configuration
-	configFile := lang.IfElse(configFileLocation == "", config.GetDefaultConfigPath(), configFileLocation)
-	config := config.ReadConfig(configFile)
+	config, err := config.Read(configFileLocation)
+	if err != nil {
+		logging.Fatal(logger, "Error reading the configuration: {Error}", err)
+	}
 
-	fmt.Printf("Configuration loaded from: %s\n", configFile)
+	fmt.Printf("Configuration loaded from: %s\n", configFileLocation)
 	fmt.Printf("SMTP Host: %s:%d\n", config.SMTPConfig.Host, config.SMTPConfig.Port)
 	fmt.Printf("SMTP Username: %s\n", config.SMTPConfig.Username)
 	fmt.Printf("SMTP From: %s <%s>\n", config.SMTPConfig.FromName, config.SMTPConfig.FromEmail)
@@ -59,7 +60,7 @@ func main() {
 
 	// Send test email directly using go-mail
 	fmt.Println("Sending test email...")
-	err := sendTestEmail(config.SMTPConfig, recipientEmail)
+	err = sendTestEmail(config.SMTPConfig, recipientEmail)
 	if err != nil {
 		logging.Fatal(logger, "Error sending email: {Error}", err)
 	}
