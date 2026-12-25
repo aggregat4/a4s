@@ -1,3 +1,5 @@
+// Command createkey makes the RSA key pair that the OpenID Provider signs ID
+// tokens with. It never replaces an existing file.
 package main
 
 import (
@@ -6,39 +8,45 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"flag"
+	"fmt"
 	"os"
 )
 
 func main() {
-	var privateKeyFile string
-	var publicKeyFile string
-	flag.StringVar(&privateKeyFile, "private", "private.pem", "Output file for private key")
-	flag.StringVar(&publicKeyFile, "public", "public.pem", "Output file for public key")
+	private := flag.String("private", "private.pem", "Output file for private key")
+	public := flag.String("public", "public.pem", "Output file for public key")
 	flag.Parse()
+	if err := createKeyPair(*private, *public); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
 
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+func createKeyPair(privatePath, publicPath string) error {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		panic(err)
+		return err
 	}
-	// Store private key in PEM file
-	privateFile, err := os.Create(privateKeyFile)
+	err = writePEM(privatePath, 0o600, "RSA PRIVATE KEY", x509.MarshalPKCS1PrivateKey(key))
 	if err != nil {
-		panic(err)
+		return err
 	}
-	err = pem.Encode(privateFile, &pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)})
+	err = writePEM(publicPath, 0o644, "RSA PUBLIC KEY", x509.MarshalPKCS1PublicKey(&key.PublicKey))
 	if err != nil {
-		panic(err)
+		_ = os.Remove(privatePath) // Half a pair would be in the way next time.
 	}
-	defer privateFile.Close()
-	// Store public key in PEM file
-	publicKey := privateKey.PublicKey
-	publicFile, err := os.Create(publicKeyFile)
+	return err
+}
+
+// writePEM writes a new file, and fails if there is one already.
+func writePEM(path string, mode os.FileMode, blockType string, der []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
-		panic(err)
+		return err
 	}
-	err = pem.Encode(publicFile, &pem.Block{Type: "RSA PUBLIC KEY", Bytes: x509.MarshalPKCS1PublicKey(&publicKey)})
-	if err != nil {
-		panic(err)
+	if err := pem.Encode(file, &pem.Block{Type: blockType, Bytes: der}); err != nil {
+		_ = file.Close()
+		return err
 	}
-	defer publicFile.Close()
+	return file.Close()
 }

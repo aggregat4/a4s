@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- `createkey` makes a private key that only its owner can read, and stops instead
+  of overwriting an existing key.
+
 ## [v3.0.0] - 2026-12-25
 
 ### Added
