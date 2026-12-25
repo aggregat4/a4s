@@ -4,6 +4,13 @@ Planned cross-application work for the A4S monorepo. Items here are agreed
 direction but not yet scheduled; application-specific backlogs stay with each
 application.
 
+## Refuse the example session key
+
+A server accepts `replace-with-openssl-rand-base64-32-output`, the text in the
+environment templates, as its session key. Everyone can read it, so whoever
+knows it could make a valid session cookie. `pkg/auth/session` should refuse it
+at start, for all applications.
+
 ## Shared look and feel
 
 Goal: the A4S applications look and behave like one family — the same
@@ -12,9 +19,9 @@ colors, type, spacing, buttons, form controls, dialogs and interaction rules
 layouts or components on applications with different needs.
 
 Current state: `web/styles` holds the shared design values, element
-defaults, button looks and the wordmark, and Tasklists uses them; Notes will
-too. RSSGrid and OpenID Provider still use their own colors and type. None has
-a dark mode.
+defaults, button looks and the wordmark. Tasklists, Notes and Mini Portals use
+them, and with them follow the system's dark mode. RSSGrid, Bookmarks and
+OpenID Provider still use their own colors and type.
 
 Approach:
 

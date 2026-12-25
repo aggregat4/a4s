@@ -18,10 +18,8 @@ ordering. The repository includes:
 
 ## Prerequisites
 
-- Node.js `22+` and pnpm `11.3.0`
-- Go `1.27.2`
-
-Install the workspace dependencies once from the monorepo root:
+Go, Node.js and pnpm, as the [root README](../../README.md#development)
+describes. Install the workspace dependencies once from the monorepo root:
 
 ```bash
 pnpm install

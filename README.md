@@ -8,34 +8,40 @@ applications under `apps/` and shared Go packages under `pkg/`.
 - `apps/rssgrid`: RSS reader and feed service
 - `apps/bookmarks`: bookmark management service
 - `apps/idp`: OpenID Provider
-- `apps/tasklists`: Tasklists client and server
+- `apps/tasklists`: offline-first task lists that sync between devices
+- `apps/notes`: offline-first notes
+- `apps/mini-portals`: hand-curated collections of links on one topic
 - `pkg`: shared Go libraries
+- `web/styles`: shared colors, type and element styles
+- `deploy`: systemd units, Nginx sites and the deployment scripts
 
-The migration retains each source project’s rewritten Git history and
-namespaced release tags. Cross-project feature changes belong in follow-up
-commits.
+Each application has its own README and changelog. Conventions for changing the
+code are in [`AGENTS.md`](AGENTS.md).
 
 ## Development
 
-Prerequisites are Go `1.27.2`, Node.js `22+`, pnpm `11.3.0`, Docker (for the
-Tasklists browser suite), and [Go Task](https://taskfile.dev/). Install the
-pinned task runner once and make its Go bin directory available on `PATH`:
+Prerequisites are Go and pnpm in the versions that [`go.mod`](go.mod) and
+[`package.json`](package.json) name, Node.js 22 or later, and
+[Go Task](https://taskfile.dev/). Install the task runner once and make its Go
+bin directory available on `PATH`:
 
 ```bash
-go install github.com/go-task/task/v3/cmd/task@v3.53.1
+go install github.com/go-task/task/v3/cmd/task@v3.54.0
 ```
 
-Install the JavaScript workspace dependencies, then use the root tasks:
+Install the JavaScript workspace dependencies and the browser that the tests of
+Tasklists and Notes run in, then use the root tasks:
 
 ```bash
 pnpm install
+pnpm --filter a4-tasklists exec playwright install chromium
 task build
 task test
 task lint
 task ci
 ```
 
-`task ci` runs linting, all tests, and all builds sequentially. Application
+`task ci` runs linting, security checks, all tests, and all builds. Application
 specific commands remain available through the namespaced task names such as
 `task idp:test` and `task tasklists:build`.
 
@@ -58,9 +64,9 @@ Outputs are written to the ignored `dist/releases/` directory by default.
 ## Publishing releases
 
 Pushing an application-scoped release tag starts the
-[`Publish release`](.github/workflows/release.yml) workflow. It accepts these
-tag forms: `rssgrid/vX.Y.Z`, `bookmarks/vX.Y.Z`, `idp/vX.Y.Z`, and
-`tasklists/vX.Y.Z`. The tag must point to a commit reachable from `main`.
+[`Publish release`](.github/workflows/release.yml) workflow. A tag is the name
+of the application's directory and the version, such as `notes/v1.2.3`. It must
+point to a commit reachable from `main`.
 
 Changes accumulate under `## [Unreleased]` until a release is cut. Cutting a
 release is two steps on `main`.

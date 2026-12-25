@@ -40,13 +40,13 @@ Settings come from environment variables:
 
 ## Security
 
-There are no public pages in delicous bookmarks. All pages require authentication.
+All pages require authentication. The only public address is the read later feed, because feed readers cannot sign in: it contains a random ID that nobody can guess, so treat the address like a password.
 
 All queries use bound variables to prevent SQL injection attacks.
 
 All pages are generated using go templates and all database strings are automatically escaped for the corresponding context they are used. This prevents Cross Site Scripting (XSS) attacks.
 
-CSRF vulnerabilities are avoided by doing same origin checks on relevant methods.
+Requests that change something are rejected when they come from another site, which prevents Cross Site Request Forgery (CSRF). Pages also tell the browser to run no scripts and not to let other sites show them in a frame.
 
 It is a good idea to operate the service behind a reverse proxy so you can layer concerns like HTTPS and rate limiting on top of it.
 
@@ -65,11 +65,13 @@ task package APP=bookmarks VERSION=v1.5.0
 
 ## Migrating from Pinboard
 
-The distribution includes a tool that will take a JSON export of a Pinboard account and import it into an empty database. If a database does not exist, it will be created and a new user will be added.
+The distribution includes a tool that imports the JSON export of a Pinboard account. It creates the database and the user if they do not exist.
 
 ```bash
-./importer -importUsername myusername -importFile my-pinboard-bookmarks.json
+./bmimporter -bookmarksDbFilename data/bookmarks.db -importUsername me@example.com -importFile my-pinboard-bookmarks.json
 ```
+
+The username is the user's subject (`sub`) at the OpenID Provider. For the one in this repository, that is the email address.
 
 ## Bookmarklet
 
@@ -83,11 +85,13 @@ Note the usage of query parameters to prefill a bunch of fields from the existin
 
 ## Architecture
 
-This is a web application written in go, distributed as a statically linked binary. It stores its data in two tables in a sqlite 3 database: `users` and `bookmarks`. Users have bookmarks.
+This is a web application written in go, distributed as a statically linked binary. It stores its data in an SQLite database: `users` have `bookmarks`, and `read_later` holds the downloaded contents of the ones marked as read later.
 
-User authentication uses OpendID Connect. No credentials are stored.
+User authentication uses OpenID Connect. No credentials are stored.
 
 After logging into the application a cookie is set that is symmetrically encrypted and which contains the userid of the authenticated user.
+
+A crawler in the server regularly downloads the pages marked as read later.
 
 The web application is completely JavaScript free, not for ideological reasons but simply because it doesn't need any at the moment.
 
@@ -97,7 +101,7 @@ The bookmarks collection page is reverse chronologically sorted and paged using 
 
 Pages are delivered with gzip compression.
 
-Pages are cached with a revalidate strategy that is based on the time of the last change made to the database for the current user.
+Browsers keep a copy of the bookmarks page and ask each time whether it is still current. The server compares the contents (`ETag`) and sends the page only if it changed.
 
 Full text search is implemented using the SQLite FTS5 extension.
 

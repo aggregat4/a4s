@@ -1,5 +1,4 @@
 # TODO
 
-- Add a secure cookie flag configuration option so we can set that in production
-- Use If-Modified-Since cache checks on the feed generation
+- Let feed readers ask whether the feed changed (`ETag` or `If-Modified-Since`), instead of sending it in full every time
 - Figure out go string encoding through all the various layers

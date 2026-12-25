@@ -76,9 +76,11 @@ Build all binaries:
 task idp:build
 ```
 
-Run the server with the example configuration:
+Run the server with the example configuration, from `apps/idp`. It needs a key
+pair, which the first command makes:
 
 ```bash
+go run ./cmd/createkey
 go run cmd/server/main.go --config example-config.jsonc
 ```
 
@@ -144,4 +146,4 @@ ID tokens are signed with RS256. The implementation remains intentionally small 
 - `acr`
 - `amr`
 
-`auth_time` is now emitted based on the original successful authentication for the token family.
+`auth_time` is based on the original successful authentication for the token family.
