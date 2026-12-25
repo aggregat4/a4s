@@ -42,7 +42,7 @@ func serverBinary(t *testing.T) string {
 			return
 		}
 		binary = filepath.Join(dir, "bmserver")
-		out, err := exec.Command("go", "build", "-tags=fts5", "-o", binary, ".").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput()
 		if err != nil {
 			buildErr = fmt.Errorf("go build: %v\n%s", err, out)
 		}

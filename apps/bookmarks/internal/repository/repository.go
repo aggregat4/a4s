@@ -3,15 +3,14 @@ package repository
 import (
 	"database/sql"
 	"errors"
-	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"log"
 	"strings"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/pkg/migrations"
-
+	"github.com/aggregat4/a4s/pkg/sqlite"
 	"github.com/google/uuid"
-	_ "github.com/mattn/go-sqlite3"
 )
 
 type Store struct {
@@ -24,7 +23,7 @@ func (store *Store) Close() {
 
 func (store *Store) InitAndVerifyDb(filename string) error {
 	var err error
-	store.db, err = sql.Open("sqlite3", "file:"+filename+"?_foreign_keys=on&_journal_mode=WAL")
+	store.db, err = sqlite.Open(filename)
 	if err != nil {
 		return err
 	}

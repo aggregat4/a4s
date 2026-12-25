@@ -2,7 +2,6 @@ package crawler
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
 
+	"github.com/aggregat4/a4s/pkg/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -87,7 +87,7 @@ func TestCrawlerCarriesOnAfterDatabaseErrors(t *testing.T) {
 		require.NoError(t, store.AddOrUpdateBookmark(domain.Bookmark{URL: "http://127.0.0.1" + path, Title: path, Readlater: true}, user))
 	}
 
-	db, err := sql.Open("sqlite3", "file:"+filename)
+	db, err := sqlite.Open(filename)
 	require.NoError(t, err)
 	defer db.Close()
 	_, err = db.Exec(`

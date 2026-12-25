@@ -1,13 +1,13 @@
 package repository
 
 import (
-	"database/sql"
 	"math"
 	"path/filepath"
 	"testing"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/pkg/migrations"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,7 +16,7 @@ import (
 // Databases of v1.4.0 and older allow a URL only once for all users.
 func TestUpgradeKeepsBookmarksAndAllowsAURLPerUser(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bookmarks.db")
-	db, err := sql.Open("sqlite3", "file:"+path+"?_foreign_keys=on")
+	db, err := sqlite.Open(path)
 	require.NoError(t, err)
 	require.NoError(t, migrations.MigrateSchema(db, bookmarkMigrations[:5]))
 	_, err = db.Exec(`

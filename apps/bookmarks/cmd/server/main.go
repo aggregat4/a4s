@@ -21,7 +21,6 @@ import (
 	"github.com/aggregat4/a4s/pkg/httpserver"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/joho/godotenv"
-	_ "github.com/mattn/go-sqlite3"
 )
 
 func main() {
