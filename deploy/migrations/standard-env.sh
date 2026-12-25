@@ -91,7 +91,7 @@ backup() {
 prepare() {
   local added
   added=$(python3 - "$ENV_FILE" "$OLD_FILE" "$NAMES" <<'PY'
-import json, os, sys
+import base64, json, os, secrets, sys
 
 env_file, old_file, names = sys.argv[1:]
 
@@ -120,11 +120,17 @@ new.pop("", None)
 if ":" in new.get("PORT", ""):
     new["PORT"] = new["PORT"].rsplit(":", 1)[1]
 prefix = os.path.basename(env_file).removesuffix(".env").upper()
-required = ["PORT", f"{prefix}_DB_PATH", f"{prefix}_SESSION_KEY",
+session_key = f"{prefix}_SESSION_KEY"
+required = ["PORT", f"{prefix}_DB_PATH",
             "OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_REDIRECT_URL"]
 missing = [name for name in required if not new.get(name)]
 if missing:
     sys.exit("no value for " + ", ".join(missing))
+if not new.get(session_key):
+    # Without one, a server makes up a key at every start, which ends all sessions.
+    new[session_key] = base64.b64encode(secrets.token_bytes(32)).decode()
+    env.pop(session_key, None)
+    print(f"there was no session key; made a new {session_key}", file=sys.stderr)
 for name, value in new.items():
     if name not in env:
         print(f"{name}={value}")
