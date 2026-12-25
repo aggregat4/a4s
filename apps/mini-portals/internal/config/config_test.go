@@ -21,6 +21,12 @@ func TestTheExamplePortalsLoad(t *testing.T) {
 	}
 }
 
+func TestCommentsAreAllowed(t *testing.T) {
+	p, err := Parse([]byte("{\n// What the pages show.\n\"title\": \"Ando\", /* no budget */\n}"))
+	require.NoError(t, err)
+	assert.Equal(t, "Ando", p.Title)
+}
+
 func TestDefaults(t *testing.T) {
 	p, err := Parse([]byte(`{"title": "Ando", "budget": {"monthly": 2},
 		"model": {"base_url": "https://api.eu.mistral.ai/v1", "name": "m", "input_price": 0.1, "output_price": 0.4}}`))

@@ -129,7 +129,7 @@ redirect=$(sed -n 's/^OIDC_REDIRECT_URL=//p' "$ENV_FILE")
 
 # 4. The portal as a client of the OpenID Provider.
 changed=$(CLIENT_ID="$client_id" CLIENT_SECRET="$client_secret" REDIRECT="$redirect" python3 - "$IDP_CONFIG" <<'EOF'
-# The configuration is HJSON (comments, trailing commas, unquoted keys), so
+# The configuration may have comments and trailing commas, so
 # the client is inserted as text after the opening bracket of
 # registeredclients, and everything else stays as it is.
 import os, re, shutil, sys, time

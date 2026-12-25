@@ -53,6 +53,20 @@ func TestStartingAndStoppingTheServer(t *testing.T) {
 	require.NoError(t, err, output.String())
 }
 
+func TestCheckingTheConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	path := writeConfig(t, dir, 1, "http://localhost:1")
+	out, err := exec.Command("go", "run", ".", "-check", "-config", path).CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, string(out), "is valid")
+	require.NoFileExists(t, filepath.Join(dir, "idp.sqlite.sqlite"), "the server did not start")
+
+	require.NoError(t, os.WriteFile(path, []byte("{\n  serverport: 1\n}"), 0o600))
+	out, err = exec.Command("go", "run", ".", "-check", "-config", path).CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "line 2")
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")

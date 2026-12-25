@@ -83,6 +83,9 @@ New and ported servers follow Notes (`apps/notes/server`):
   `<APP>_AUTH_MODE` (`oidc` or `dev`), `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`,
   `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`, `<APP>_SESSION_KEY` and
   `<APP>_COOKIE_SECURE` (default true).
+- Settings are environment variables. Only configuration with more structure
+  than that has a file, as the clients of OpenID Provider and a portal of Mini
+  Portals do: JSON with comments, read with `pkg/jsonc`.
 - Sign-in uses `pkg/auth/session` at `GET /auth/callback` and
   `POST /auth/logout`. Dev mode needs no OpenID Provider: the user is the
   `a4_dev_user` cookie.

@@ -1,12 +1,11 @@
 // Package config reads a portal's configuration file: what the portal is
 // about, how it looks, and which model drafts its proposals within which
-// budget. Deployment settings (port, database, sign-in, secrets) come from
+// budget. It is JSON that may have comments and trailing commas. Deployment
+// settings (port, database, sign-in, secrets) come from
 // the environment instead.
 package config
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -14,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/aggregat4/a4s/pkg/jsonc"
 )
 
 // Portal is a portal's configuration file.
@@ -236,9 +237,7 @@ func Load(path string) (Portal, error) {
 // Parse reads and checks a configuration and fills in the defaults.
 func Parse(data []byte) (Portal, error) {
 	var p Portal
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := jsonc.UnmarshalStrict(data, &p); err != nil {
 		return Portal{}, err
 	}
 	p.Title = strings.TrimSpace(p.Title)

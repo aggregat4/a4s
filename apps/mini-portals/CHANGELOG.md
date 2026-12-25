@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- A portal's file may have `//` and `/* */` comments and trailing commas, and
+  errors in it name the line.
+
 ### Fixed
 
 - An OpenID Provider that cannot be reached at start is reported as an error

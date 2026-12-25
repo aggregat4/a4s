@@ -3,16 +3,6 @@ set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-node -e '
-const fs = require("node:fs");
-for (const filename of process.argv.slice(1)) {
-  JSON.parse(fs.readFileSync(filename, "utf8"));
-}
-' \
-  "$repo_root/deploy/config/openidprovider/openidprovider.json.example" \
-  "$repo_root/deploy/config/mini-portals-ando/portal.json" \
-  "$repo_root/deploy/config/mini-portals-ando/portal-dev.json"
-
 for script in "$repo_root"/deploy/{scripts,migrations}/*.sh; do
   [[ -e $script ]] || continue
   bash -n "$script"

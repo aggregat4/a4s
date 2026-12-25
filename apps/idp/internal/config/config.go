@@ -11,7 +11,7 @@ import (
 	"github.com/aggregat4/a4s/apps/idp/internal/domain"
 	"github.com/aggregat4/a4s/apps/idp/internal/logging"
 	"github.com/aggregat4/a4s/pkg/crypto"
-	"github.com/hjson/hjson-go/v4"
+	"github.com/aggregat4/a4s/pkg/jsonc"
 )
 
 var logger = logging.ForComponent("internal.config")
@@ -82,15 +82,15 @@ func DefaultPath() string {
 	return filepath.Join(dir, "openidprovider", "openidprovider.json")
 }
 
-// Read reads the configuration file, which is HJSON: JSON that may have
-// comments and trailing commas.
+// Read reads the configuration file, which is JSON that may have comments and
+// trailing commas.
 func Read(path string) (domain.Configuration, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return domain.Configuration{}, err
 	}
 	f := defaults()
-	if err := hjson.Unmarshal(data, &f); err != nil {
+	if err := jsonc.Unmarshal(data, &f); err != nil {
 		return domain.Configuration{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := findUnknown(data); err != nil {
@@ -154,9 +154,7 @@ func Read(path string) (domain.Configuration, error) {
 // findUnknown returns an error that names a setting the server does not know,
 // such as a misspelled one.
 func findUnknown(data []byte) error {
-	options := hjson.DefaultDecoderOptions()
-	options.DisallowUnknownFields = true
-	return hjson.UnmarshalWithOptions(data, new(file), options)
+	return jsonc.UnmarshalStrict(data, new(file))
 }
 
 func (f *file) validate() error {

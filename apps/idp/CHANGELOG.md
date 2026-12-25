@@ -10,8 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- `server -check` checks the configuration file and exits.
+
 ### Changed
 
+- The configuration file is JSON with `//` and `/* */` comments and trailing
+  commas. The rest of HJSON, such as names and text without quotes or `#`
+  comments, is an error, which names the line.
 - A setting the server does not know, such as a misspelled one, is named in a
   warning at start, and every missing one is listed at once. Numbers must not be
   in quotes.

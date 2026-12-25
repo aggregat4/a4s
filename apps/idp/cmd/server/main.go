@@ -20,11 +20,17 @@ func main() {
 
 	var configFileLocation string
 	flag.StringVar(&configFileLocation, "config", config.DefaultPath(), "The location of the configuration file")
+	var checkOnly bool
+	flag.BoolVar(&checkOnly, "check", false, "Check the configuration file and exit")
 	flag.Parse()
 
 	config, err := config.Read(configFileLocation)
 	if err != nil {
 		logging.Fatal(logger, "Error reading the configuration: {Error}", err)
+	}
+	if checkOnly {
+		logging.Info(logger, "{Path} is valid", configFileLocation)
+		return
 	}
 
 	var store repository.Store

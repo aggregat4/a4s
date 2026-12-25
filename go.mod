@@ -12,10 +12,10 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/feeds v1.2.0
 	github.com/gorilla/sessions v1.4.0
-	github.com/hjson/hjson-go/v4 v4.7.1
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/mmcdole/gofeed v1.5.0
 	github.com/stretchr/testify v1.12.1
+	github.com/tidwall/jsonc v0.3.4
 	github.com/willibrandon/mtlog v0.10.0
 	github.com/wneessen/go-mail v0.8.2
 	github.com/yuin/goldmark v1.8.8

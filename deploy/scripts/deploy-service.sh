@@ -24,6 +24,8 @@
 #     waited out (busy timeout) and retried up to three times;
 #   * the release lives in a new root-owned version directory and `current` is
 #     switched with a relative symlink plus an atomic rename;
+#   * the OpenID Provider's configuration is checked with the new release before
+#     the service is touched;
 #   * a failed restart or health check reverts `current`, restarts the previous
 #     release and removes the new version directory.
 #
@@ -99,6 +101,12 @@ case $app in
   *)
     die "unknown app '${app}' (bookmarks|idp|rssgrid|tasklists|notes|mini-portals-ando)" ;;
 esac
+
+# A command of the new release that checks the installed configuration.
+CHECK=()
+if [[ $app == idp ]]; then
+  CHECK=(-check -config /etc/a4s/openidprovider/openidprovider.json)
+fi
 
 version=${version#v}
 ROOT=${SERVICES_ROOT}/${SERVICE}
@@ -196,6 +204,11 @@ for bin in "${BINARIES[@]}"; do
 done
 [[ -x ${TARGET}/${ENTRY} ]] || { rm -rf "$TARGET"; die "${ENTRY} is not executable"; }
 log "installed ${TARGET}"
+
+if [[ ${#CHECK[@]} -gt 0 ]]; then
+  runuser -u "a4-${SERVICE}" -- "${TARGET}/${ENTRY}" "${CHECK[@]}" ||
+    { rm -rf "$TARGET"; die "the new release does not accept the configuration; the service was not touched"; }
+fi
 
 # ----------------------------------------------------------- switch + probe -
 activated=0

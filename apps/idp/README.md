@@ -96,7 +96,9 @@ task lint
 
 ## Configuration Notes
 
-Use `example-config.jsonc` as the starting point.
+Use `example-config.jsonc` as the starting point. The file is JSON that may have
+`//` and `/* */` comments and trailing commas. To check a file without starting
+the server, run `server -check -config <file>`.
 
 Important settings include:
 

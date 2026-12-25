@@ -17,8 +17,9 @@ serves the Ando portal in dev mode on <http://localhost:8090>, with its
 database in `data/dev.db`. In dev mode you are a curator: the curator UI is
 at <http://localhost:8090/curate>.
 
-A portal is described by a JSON file: its title, what it is about, its
-theme, and the model and monthly budget that draft its proposals
+A portal is described by a JSON file, which may have `//` comments and
+trailing commas: its title, what it is about, its theme, and the model and
+monthly budget that draft its proposals
 ([`internal/config`](internal/config/config.go) lists every setting). The
 Ando portal's is [`deploy/config/mini-portals-ando/portal.json`](../../deploy/config/mini-portals-ando/portal.json).
 Deployment settings, including signing in through the A4S OpenID Provider
