@@ -27,7 +27,8 @@ case "${release_app}" in
   rssgrid)
     release_artifact_name=rssgrid
     release_binaries=(rssgrid)
-    release_build_commands='go build -trimpath -ldflags="-s -w" -o /out/rssgrid ./apps/rssgrid/cmd/rssgrid'
+    release_build_commands=
+    release_go_package=./apps/rssgrid/cmd/rssgrid
     ;;
   bookmarks)
     release_artifact_name=bookmarks
