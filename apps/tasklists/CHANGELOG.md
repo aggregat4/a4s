@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-25
+
 ### Changed
 
 - The settings that began with `SERVER_` begin with `TASKLISTS_`, and
