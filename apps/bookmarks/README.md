@@ -88,7 +88,6 @@ Pages are delivered with gzip compression.
 
 Pages are cached with a revalidate strategy that is based on the time of the last change made to the database for the current user.
 
-Full text search is implemented using the SQLite FTS5 extension. The root build
-and packaging tasks enable it.
+Full text search is implemented using the SQLite FTS5 extension.
 
 One requirement of the design was that the `/addbookmark` page should be easily invokable from a bookmarklet or a browser extension as a shortcut for adding new URLs.

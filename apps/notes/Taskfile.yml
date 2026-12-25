@@ -18,7 +18,7 @@ tasks:
   test:
     desc: Run the Notes Go and client tests
     cmds:
-      - go test -tags=fts5 ./server/...
+      - go test ./server/...
       - task: test:client
   test:client:
     desc: Build the client and run its tests

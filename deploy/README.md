@@ -291,7 +291,7 @@ Archive prefixes match the canonical deployed service-directory names. Binary
 names remain part of each application's runtime interface and can differ from
 the archive prefix when an application ships multiple commands.
 
-Bookmarks and OpenID Provider use CGO for SQLite and are compiled inside the
+OpenID Provider uses CGO for SQLite and is compiled inside the
 Go-version-matched Debian Bookworm image. The others are static binaries with
 their frontends, templates and styles embedded. Every archive has an adjacent `.sha256` file and contains binaries
 directly at its root, matching the version-directory layout used by systemd.
@@ -347,7 +347,7 @@ with the service account as owner; Notes needs one more step
 
 The production host runs Debian 12 "bookworm" (glibc 2.36) and serves every
 public service name. That libc version matches the Bookworm image used by
-`task package`, so the CGO archives run unchanged; re-check this baseline
+`task package`, so the CGO archive runs unchanged; re-check this baseline
 before changing the host distribution or the packaging image. The machine's own
 identity and access details belong in private operator notes, not here.
 

@@ -4,11 +4,11 @@ tasks:
   build:
     desc: Build the Mini Portals server
     cmds:
-      - go build -tags=fts5 -o bin/mini-portals ./cmd/server
+      - go build -o bin/mini-portals ./cmd/server
   test:
     desc: Run the Mini Portals tests
     cmds:
-      - go test -tags=fts5 ./...
+      - go test ./...
   run:
     desc: Serve the Ando portal in dev mode on port 8090
     cmds:

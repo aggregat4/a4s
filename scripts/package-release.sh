@@ -23,18 +23,19 @@ release_goos=${3:-linux}
 release_goarch=${4:-amd64}
 release_output_dir=${5:-"${release_repo_root}/dist/releases"}
 
+# release_go_packages lists the main package of each of release_binaries.
 case "${release_app}" in
   rssgrid)
     release_artifact_name=rssgrid
     release_binaries=(rssgrid)
     release_build_commands=
-    release_go_package=./apps/rssgrid/cmd/rssgrid
+    release_go_packages=(./apps/rssgrid/cmd/rssgrid)
     ;;
   bookmarks)
     release_artifact_name=bookmarks
     release_binaries=(bmimporter bmserver)
-    release_build_commands='go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/bmserver ./apps/bookmarks/cmd/server
-go build -trimpath -tags=fts5 -ldflags="-s -w" -o /out/bmimporter ./apps/bookmarks/cmd/importer'
+    release_build_commands=
+    release_go_packages=(./apps/bookmarks/cmd/importer ./apps/bookmarks/cmd/server)
     ;;
   idp)
     release_artifact_name=openidprovider
@@ -51,7 +52,7 @@ go build -trimpath -ldflags="-s -w" -o /out/createkey ./apps/idp/cmd/createkey'
     release_client_dir=apps/tasklists/client
     release_client_dist=dist
     release_static_dir=apps/tasklists/server/cmd/server/static
-    release_go_package=./apps/tasklists/server/cmd/server
+    release_go_packages=(./apps/tasklists/server/cmd/server)
     ;;
   notes)
     release_artifact_name=notes
@@ -60,7 +61,7 @@ go build -trimpath -ldflags="-s -w" -o /out/createkey ./apps/idp/cmd/createkey'
     release_client_dir=apps/notes/client
     release_client_dist=dist/app
     release_static_dir=apps/notes/server/internal/web/static
-    release_go_package=./apps/notes/server/cmd/server
+    release_go_packages=(./apps/notes/server/cmd/server)
     ;;
   mini-portals)
     release_artifact_name=mini-portals
@@ -68,7 +69,7 @@ go build -trimpath -ldflags="-s -w" -o /out/createkey ./apps/idp/cmd/createkey'
     release_build_commands=
     # A static binary with no client to build: its pages and styles are
     # embedded Go templates and CSS.
-    release_go_package=./apps/mini-portals/cmd/server
+    release_go_packages=(./apps/mini-portals/cmd/server)
     ;;
   *)
     echo "unknown app: ${release_app}" >&2
@@ -97,12 +98,12 @@ if [ "${release_goos}" != linux ]; then
   exit 1
 fi
 
-if [ -z "${release_go_package:-}" ] && [ "${release_goarch}" != amd64 ]; then
+if [ -z "${release_go_packages:-}" ] && [ "${release_goarch}" != amd64 ]; then
   echo "${release_app} currently supports deployment packages for linux/amd64 only (CGO build)" >&2
   exit 1
 fi
 
-if [ -n "${release_go_package:-}" ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
+if [ -n "${release_go_packages:-}" ] && [ "${release_goarch}" != amd64 ] && [ "${release_goarch}" != arm64 ]; then
   echo "${release_app} currently supports deployment packages for linux/amd64 and linux/arm64" >&2
   exit 1
 fi
@@ -159,7 +160,7 @@ if [ -n "${release_static_dir:-}" ]; then
     "${release_static_path}/"
 fi
 
-if [ -n "${release_go_package:-}" ]; then
+if [ -n "${release_go_packages:-}" ]; then
   release_go_version=$(awk '$1 == "go" { print $2; exit }' "${release_repo_root}/go.mod")
   release_cache_dir=${A4S_RELEASE_CACHE_DIR:-"${release_repo_root}/.cache/release"}
   mkdir -p "${release_cache_dir}/${release_app}-go-build" \
@@ -167,14 +168,16 @@ if [ -n "${release_go_package:-}" ]; then
   release_cache_dir=$(cd "${release_cache_dir}" && pwd)
   (
     cd "${release_repo_root}"
-    GOTOOLCHAIN="go${release_go_version}" \
-      GOCACHE="${release_cache_dir}/${release_app}-go-build" \
-      GOMODCACHE="${release_cache_dir}/go-mod" \
-      GOOS="${release_goos}" GOARCH="${release_goarch}" CGO_ENABLED=0 \
-      go build -trimpath \
-      -ldflags="-s -w -X main.version=${release_version}" \
-      -o "${release_payload_dir}/${release_binaries[0]}" \
-      "${release_go_package}"
+    for release_index in "${!release_go_packages[@]}"; do
+      GOTOOLCHAIN="go${release_go_version}" \
+        GOCACHE="${release_cache_dir}/${release_app}-go-build" \
+        GOMODCACHE="${release_cache_dir}/go-mod" \
+        GOOS="${release_goos}" GOARCH="${release_goarch}" CGO_ENABLED=0 \
+        go build -trimpath \
+        -ldflags="-s -w -X main.version=${release_version}" \
+        -o "${release_payload_dir}/${release_binaries[release_index]}" \
+        "${release_go_packages[release_index]}"
+    done
   )
 else
   if ! command -v docker >/dev/null 2>&1; then

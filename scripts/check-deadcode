@@ -6,7 +6,7 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-unreachable=$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 -test -tags=fts5 ./...)
+unreachable=$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 -test ./...)
 if [[ -n "${unreachable}" ]]; then
   printf 'delete these functions, which nothing calls:\n%s\n' "${unreachable}"
   exit 1

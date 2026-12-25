@@ -59,7 +59,7 @@ tasks:
   test:go:
     desc: Run all Go tests in one invocation, so packages build and run in parallel
     cmds:
-      - go test -tags=fts5 ./...
+      - go test ./...
   lint:
     desc: Run repository lint and static checks
     cmds:
@@ -73,7 +73,7 @@ tasks:
       - bash scripts/check-changelog
       - bash -n scripts/package-release.sh
       - bash -n scripts/changelog-notes.sh
-      - go vet -tags=fts5 ./...
+      - go vet ./...
       - bash scripts/check-deadcode
   modernize:
     desc: Report Go modernization opportunities without changing source
