@@ -9,6 +9,7 @@ import {
 import type { ListState, RegistryState } from "../src/types/domain.js";
 import { test, expect } from "./fixtures";
 import { dragHandleToTarget } from "./helpers/drag";
+import { acceptComposition, pressWhileComposing } from "./helpers/ime";
 import { openListsPanel, openSidebarOptions } from "./helpers/sidebar";
 
 const listItemsSelector =
@@ -3717,4 +3718,67 @@ test("sidebar shows item counts on initial load", async ({ page }) => {
   // Verify the count is shown and is greater than 0 (not "Empty")
   const count = await getSidebarCountForList(page, "Prototype Tasks");
   expect(count).toBeGreaterThan(0);
+});
+
+for (const key of ["Enter", "Escape"] as const) {
+  test(`${key} for an input method keeps editing the task`, async ({ page }) => {
+    await gotoWithSnapshot(page, "/?sync=0");
+    await page.getByRole("button", { name: "Add task" }).click();
+    const tasks = page.locator(listItemsSelector);
+    const count = await tasks.count();
+    const task = tasks.first().locator(".text");
+    await expect(task).toBeFocused();
+
+    await pressWhileComposing(page, "日本", key);
+    await expect(task).toHaveAttribute("contenteditable", "true");
+    await acceptComposition(page, "日本");
+    await page.keyboard.type("!");
+    await expect(task).toHaveText("日本!");
+    await expect(tasks).toHaveCount(count);
+
+    // Enter pressed for the app still splits the task.
+    await page.keyboard.press("Enter");
+    await expect(tasks).toHaveCount(count + 1);
+  });
+
+  test(`${key} for an input method keeps editing the list title`, async ({ page }) => {
+    await gotoWithSnapshot(page, "/?sync=0");
+    const title = page.locator(".tasklist-title").first();
+    await title.click();
+    await expect(title).toHaveAttribute("contenteditable", "true");
+    await page.keyboard.press("Control+A");
+
+    await pressWhileComposing(page, "日本", key);
+    await expect(title).toHaveAttribute("contenteditable", "true");
+    await acceptComposition(page, "日本");
+    await page.keyboard.type("!");
+    await expect(title).toHaveText("日本!");
+
+    // Enter pressed for the app still saves the title.
+    await page.keyboard.press("Enter");
+    await expect(title).not.toHaveAttribute("contenteditable", "true");
+    await expect(title).toHaveText("日本!");
+  });
+}
+
+test("Escape for an input method keeps a task's note open", async ({ page }) => {
+  await gotoWithSnapshot(page, "/?sync=0");
+  const item = page.locator(listItemsSelector).first();
+  await item.locator(".text").click();
+  await item.locator(".task-note-toggle").click();
+  const note = item.locator(".task-note-input");
+  await expect(note).toBeFocused();
+  await pressWhileComposing(page, "日本", "Escape");
+  await expect(note).toBeFocused();
+});
+
+test("on a phone, Enter and Escape for an input method keep the search open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoWithSnapshot(page, "/?sync=0");
+  await page.locator("[data-role='search-toggle']:visible").click();
+  await globalSearchInput(page).click();
+  await pressWhileComposing(page, "日本", "Enter");
+  await expect(globalSearchInput(page)).toBeFocused();
+  await pressWhileComposing(page, "日本", "Escape");
+  await expect(globalSearchInput(page)).toBeFocused();
 });

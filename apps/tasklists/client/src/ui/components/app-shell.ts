@@ -3,6 +3,7 @@ import {
   formatMatchCount,
   formatTotalCount,
 } from "../../shared/format-utils.js";
+import { isInputMethodKey } from "../../shared/input-method.js";
 import { ListRepository } from "../../app/list-repository.js";
 import { ensureDemoData, type SeedConfig } from "../../app/demo-seed.js";
 import { generateListId } from "../state/list-store.js";
@@ -362,6 +363,7 @@ class ListsAppShellElement extends HTMLElement {
   }
 
   onGlobalKeyDown(event: KeyboardEvent) {
+    if (isInputMethodKey(event)) return;
     if (event.key === "Escape" && listsPanel.isOpen() && !this.isSearchBeingCleared(event)) {
       event.preventDefault();
       this.closeListsPanel({ restoreFocus: true });

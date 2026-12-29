@@ -1,6 +1,7 @@
 import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import DraggableBehavior, { FlipAnimator } from "../../shared/drag-behavior.js";
+import { isInputMethodKey } from "../../shared/input-method.js";
 import { APP_VERSION, fetchServerVersion } from "../../app/version.js";
 import type { ListId, TaskItem } from "../../types/domain.js";
 import type { HistoryAvailability } from "../../app/history-manager.js";
@@ -397,6 +398,7 @@ class SidebarElement extends HTMLElement {
   }
 
   handleSearchKeyDown(event: KeyboardEvent) {
+    if (isInputMethodKey(event)) return;
     if (event.key === "Enter") {
       this.handlers.onSearchSubmit?.();
       return;

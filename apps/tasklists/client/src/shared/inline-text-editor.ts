@@ -3,6 +3,7 @@
 import type { CaretPreference } from "../types/caret.js";
 import { isOffsetCaret } from "../types/caret.js";
 import { SHORTCUTS, matchesShortcut, pickShortcut } from "../ui/state/shortcuts.js";
+import { isInputMethodKey } from "./input-method.js";
 import { flattenToPlainText, handlePlainTextPaste } from "./plain-text-input.js";
 
 /**
@@ -366,6 +367,7 @@ export default class InlineTextEditor {
   }
 
   handleKeyDown(e: KeyboardEvent) {
+    if (isInputMethodKey(e)) return;
     const textEl = e.target as HTMLElement;
     if (!textEl) return;
     const fullText = textEl.textContent ?? "";

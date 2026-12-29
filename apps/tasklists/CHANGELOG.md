@@ -20,6 +20,9 @@ Release notes for a tag are taken from the matching version section, so the
 - The server refuses to start with the example text of the environment template
   as its `TASKLISTS_SESSION_KEY`. Anyone who knew it could forge a session.
 - After an update, the first page no longer runs the previous version's script.
+- Enter and Escape pressed for an input method, as when typing Japanese or
+  Chinese, no longer split the task, save the list title, or close the search or
+  a note.
 
 ## [v2.0.0] - 2026-12-25
 

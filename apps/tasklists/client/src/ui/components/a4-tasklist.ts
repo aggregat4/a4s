@@ -5,6 +5,7 @@ import DraggableBehavior, { FlipAnimator } from "../../shared/drag-behavior.js";
 import InlineTextEditor, {
   visibleSiblingTask,
 } from "../../shared/inline-text-editor.js";
+import { isInputMethodKey } from "../../shared/input-method.js";
 import { taskMarkup } from "../../shared/trusted-types.js";
 import { generateItemId } from "../state/list-store.js";
 import { ListState } from "../state/list-state.js";
@@ -886,6 +887,7 @@ class A4TaskList extends HTMLElement {
   }
 
   handleNoteKeyDown(event: KeyboardEvent) {
+    if (isInputMethodKey(event)) return;
     const toggle = matchesShortcut(event, SHORTCUTS.toggleNote);
     if (event.key !== "Escape" && !toggle) return;
     const itemId = taskIdOf(event.currentTarget);

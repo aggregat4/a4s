@@ -1,5 +1,6 @@
 import { html, render } from "lit";
 import { live } from "lit/directives/live.js";
+import { isInputMethodKey } from "../../shared/input-method.js";
 import { flattenToPlainText, handlePlainTextPaste } from "../../shared/plain-text-input.js";
 import { listsPanel, searchRow } from "../state/lists-panel.js";
 import { listsSwitcher, searchToggle } from "./lists-switcher.js";
@@ -130,7 +131,7 @@ class TaskListHeaderElement extends HTMLElement {
   }
 
   private handleTitleKeyDown(event: KeyboardEvent) {
-    if (this.state.searchMode) return;
+    if (this.state.searchMode || isInputMethodKey(event)) return;
     if (this.editing) {
       if (event.key === "Enter") {
         event.preventDefault();
