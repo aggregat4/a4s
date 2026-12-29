@@ -31,12 +31,16 @@ test("each account in a browser has its own lists", async ({ page, context, base
   await page.route("**/sync/push", (route) => route.abort());
   await addList(page, "Alice's unsent list");
 
+  // Alice leaves the app before Bob signs in: left open, it would reload by
+  // itself once it noticed, in the middle of the test's own navigation.
+  await page.goto("about:blank");
   await signInAs(context, bob, baseURL!);
   await page.unroute("**/sync/push");
   await page.goto("/");
   await addList(page, "Bob's list");
   await expect(list(page, "Alice's")).toHaveCount(0);
 
+  await page.goto("about:blank");
   await signInAs(context, alice, baseURL!);
   const sent = page.waitForResponse((r) => r.url().endsWith("/sync/push") && r.ok());
   await page.goto("/");
@@ -46,37 +50,52 @@ test("each account in a browser has its own lists", async ({ page, context, base
   await sent;
 });
 
-test("a tab left open moves to the account that signed in", async ({ page, context, baseURL }, testInfo) => {
-  const alice = `alice-${testInfo.testId}-${testInfo.repeatEachIndex}`;
-  const bob = `bob-${testInfo.testId}-${testInfo.repeatEachIndex}`;
+test.describe("with a tab left open", () => {
+  // Requests that go through the service worker cannot be held back.
+  test.use({ serviceWorkers: "block" });
 
-  // Bob replaced his lists with an import before, so the server has a
-  // snapshot to hand to a client with other lists.
-  await signInAs(context, bob, baseURL!);
-  await context.request.post("/sync/reset", {
-    data: {
-      clientId: "import",
-      datasetGenerationKey: crypto.randomUUID(),
-      snapshot: stringifyExportSnapshot(
-        buildExportSnapshot({ registryState: { clock: 0, entries: [] }, lists: [] })
-      ),
-    },
+  test("a tab left open moves to the account that signed in", async ({ page, context, baseURL }, testInfo) => {
+    const alice = `alice-${testInfo.testId}-${testInfo.repeatEachIndex}`;
+    const bob = `bob-${testInfo.testId}-${testInfo.repeatEachIndex}`;
+
+    // Bob replaced his lists with an import before, so the server has a
+    // snapshot to hand to a client with other lists.
+    await signInAs(context, bob, baseURL!);
+    await context.request.post("/sync/reset", {
+      data: {
+        clientId: "import",
+        datasetGenerationKey: crypto.randomUUID(),
+        snapshot: stringifyExportSnapshot(
+          buildExportSnapshot({ registryState: { clock: 0, entries: [] }, lists: [] })
+        ),
+      },
+    });
+
+    await signInAs(context, alice, baseURL!);
+    await page.goto("/");
+    await addList(page, "Alice's list");
+
+    // The tab reloads at its first request after Bob signs in, so its requests
+    // wait until the list was added.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/sync/**", async (route) => {
+      await released;
+      await route.continue();
+    });
+    await signInAs(context, bob, baseURL!);
+    const reloaded = page.waitForEvent("load");
+    await addList(page, "Added in Alice's tab");
+    release();
+    await reloaded;
+    await expect(list(page, "Alice's")).toHaveCount(0);
+    await addList(page, "Bob's list");
+
+    await page.goto("about:blank");
+    await signInAs(context, alice, baseURL!);
+    await page.goto("/");
+    await expect(list(page, "Alice's list")).toBeVisible();
+    await expect(list(page, "Added in Alice's tab")).toBeVisible();
+    await expect(list(page, "Bob's list")).toHaveCount(0);
   });
-
-  await signInAs(context, alice, baseURL!);
-  await page.goto("/");
-  await addList(page, "Alice's list");
-
-  await signInAs(context, bob, baseURL!);
-  const reloaded = page.waitForEvent("load");
-  await addList(page, "Added in Alice's tab");
-  await reloaded;
-  await expect(list(page, "Alice's")).toHaveCount(0);
-  await addList(page, "Bob's list");
-
-  await signInAs(context, alice, baseURL!);
-  await page.goto("/");
-  await expect(list(page, "Alice's list")).toBeVisible();
-  await expect(list(page, "Added in Alice's tab")).toBeVisible();
-  await expect(list(page, "Bob's list")).toHaveCount(0);
 });
