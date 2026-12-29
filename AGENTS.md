@@ -67,9 +67,10 @@
   `tests/fixtures.ts`), so tests share no server data and all run in parallel.
   A test that opens several devices gets the same user on each of them.
 - CI keeps the model tests short (`MODEL_RUNS`, `UI_MODEL_RUNS`); the nightly
-  workflow runs them far longer, together with the Firefox and mobile WebKit
-  smoke suite (`test:e2e:cross-browser`), which needs those browsers installed
-  with `pnpm exec playwright install firefox webkit`.
+  workflow runs them far longer. It also runs the Firefox and mobile WebKit
+  smoke suites of Tasklists and Notes (`test:e2e:cross-browser`) and OpenID
+  Provider's browser tests (`task idp:test:browser`). These need the browsers
+  installed with `pnpm exec playwright install firefox webkit`.
 - Keep tests deterministic: do not depend on the machine's timezone, locale,
   or the current time. Pin them in the test, or compare parsed values rather
   than formatted strings.

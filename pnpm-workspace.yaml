@@ -1,5 +1,6 @@
 packages:
   - apps/*/client
+  - apps/idp/browser-tests
 
 allowBuilds:
   esbuild: true

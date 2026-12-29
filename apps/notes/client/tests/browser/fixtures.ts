@@ -9,6 +9,11 @@ import { test as base, expect, type BrowserContext, type Page } from "@playwrigh
 type Cookie = { name: string; value: string; domain: string; path: string; expires: number; httpOnly: boolean; secure: boolean; sameSite: "Lax" };
 
 type Fixtures = {
+  /**
+   * What the server's Content-Security-Policy, Trusted Types included, blocked
+   * on the test's page. The app needs none of it, so a test must end without.
+   */
+  blocked: string[];
   /** The cookie that signs in as this test's user. */
   userCookie: Cookie;
   /**
@@ -19,12 +24,17 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
-  page: async ({ page }, use) => {
-    // Nothing the app does may be blocked by the server's
-    // Content-Security-Policy, which includes Trusted Types.
-    const blocked: string[] = [];
-    page.on("console", (message) => {
-      if (/Content Security Policy|requires 'Trusted/.test(message.text())) blocked.push(message.text());
+  blocked: async ({}, use) => {
+    await use([]);
+  },
+  page: async ({ page, blocked }, use) => {
+    // The event is the same in every browser; their console messages are not.
+    await page.exposeFunction("reportBlocked", (what: string) => blocked.push(what));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (event) => {
+        const { reportBlocked } = window as unknown as { reportBlocked: (what: string) => void };
+        reportBlocked(`${event.violatedDirective}: ${event.blockedURI} ${event.sample}`);
+      });
     });
     await use(page);
     expect(blocked).toEqual([]);

@@ -13,7 +13,9 @@
     "test:unit": "pnpm run build && pnpm run test:unit:built",
     "test:unit:built": "node --test \"dist/tests/unit/**/*.spec.js\"",
     "test:e2e": "pnpm run build && pnpm run test:e2e:built",
-    "test:e2e:built": "playwright test"
+    "test:e2e:built": "playwright test",
+    "test:e2e:cross-browser": "pnpm run build && pnpm run test:e2e:cross-browser:built",
+    "test:e2e:cross-browser:built": "playwright test -c playwright.smoke.config.ts"
   },
   "license": "Apache-2.0",
   "type": "commonjs",

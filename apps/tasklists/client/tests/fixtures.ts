@@ -34,10 +34,14 @@ const test = base.extend<{}, { cssCoverageReport: void }>({
     // Nothing the app does may be blocked by the server's
     // Content-Security-Policy, which includes Trusted Types.
     const blocked: string[] = [];
-    page.on("console", (message) => {
-      if (/Content Security Policy|requires 'Trusted/.test(message.text())) {
-        blocked.push(message.text());
-      }
+    // The event is the same in every browser; their console messages are not.
+    await page.exposeFunction("reportBlocked", (what: string) => blocked.push(what));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (event) => {
+        (window as any).reportBlocked(
+          `${event.violatedDirective}: ${event.blockedURI} ${event.sample}`
+        );
+      });
     });
     const shouldTrack =
       isCssCoverageEnabled() && testInfo.project.name === "chromium";

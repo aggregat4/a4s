@@ -1184,7 +1184,7 @@ For each front-matter key the user picks what happens:
   token checks and revocation), and a Playwright test that submits the
   share target form to the service worker while offline and checks the
   new note it opens.
-- **Browser (Playwright):** run in Chromium only, and kept fast: every test
+- **Browser (Playwright):** run in Chromium, and kept fast: every test
   is its own user and they all run in parallel. Capture, search, tag
   browsing, triage, and multi-client scenarios:
   - two devices editing the same note offline, then reconnecting and
@@ -1192,8 +1192,10 @@ For each front-matter key the user picks what happens:
   - two tabs on one device editing at the same time, with a third client
     seeing both tabs' edits;
   - editing offline across an expired session, then signing in.
-- **iPhone and iPad:** there are no WebKit-specific tests; Playwright's
-  WebKit is not iOS Safari anyway. Each milestone ends with a short manual check on a real iPhone and iPad:
+- **Firefox and WebKit:** a few smoke tests run every night. They cover what
+  depends on the browser: storage, attachments, the service worker and Trusted
+  Types.
+- **iPhone and iPad:** Playwright's WebKit is not iOS Safari. Each milestone ends with a short manual check on a real iPhone and iPad:
   install to the Home Screen, open and edit offline, sync after coming
   back to the foreground, and (from milestone 5) share from another app.
 - **Data safety acceptance tests**, written before the milestone that needs

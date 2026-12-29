@@ -12,3 +12,7 @@ tasks:
     desc: Run the OpenID Provider test suite
     cmds:
       - go test ./...
+  test:browser:
+    desc: Test registration in Chromium, Firefox and WebKit, which Playwright must have installed
+    cmds:
+      - pnpm --dir browser-tests test
