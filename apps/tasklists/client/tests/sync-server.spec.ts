@@ -331,6 +331,9 @@ test("a new task keeps its text while its save is still pending", async ({
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "CPU throttling uses CDP");
+  // It loads several tabs with a slowed-down CPU, until one has the actor id
+  // it needs.
+  test.slow();
   const contextA = await browser.newContext();
   const contextB = await browser.newContext();
   try {
@@ -996,6 +999,8 @@ test("a task another device deleted while it was edited shows that device's edit
 });
 
 test("tasks added while the server comes back reach other devices", async ({ browser }) => {
+  // It types 40 tasks with a slowed-down CPU.
+  test.slow();
   const contextA = await browser.newContext();
   const contextB = await browser.newContext();
   const pageA = await contextA.newPage();
