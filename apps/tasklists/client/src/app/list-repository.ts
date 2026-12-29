@@ -106,8 +106,10 @@ export class ListRepository {
     order they were requested, with undo and redo in the same queue. So every
     change sees the result of the ones before it, the undo history is in the
     order of the user's actions, and an undo applies to the last change made
-    before it. Public methods queue the change; the matching *Internal methods
-    do the work, and undo and redo replay history through those directly.
+    before it. Listeners hear of a change once it is saved, so what they show is
+    still there after a reload. Public methods queue the change; the matching
+    *Internal methods do the work, and undo and redo replay history through
+    those directly.
     Remote operations from sync and the bootstrap snapshot are merged by the
     CRDTs and record no history, so they do not use the queue.
     Coalescing groups adjacent text edits into a single undo step based on time
@@ -142,7 +144,6 @@ export class ListRepository {
   >;
   private _initialized: boolean;
   private _initializing: Promise<void> | null;
-  private _unsubscribeRegistry: (() => void) | null;
   private _sync: SyncEngine | null;
   private _syncOptions: SyncOptions | null;
   private _syncErrorHandler: ((error: unknown) => void) | null;
@@ -181,7 +182,6 @@ export class ListRepository {
     this._textEditSessions = new Map();
     this._initialized = false;
     this._initializing = null;
-    this._unsubscribeRegistry = null;
     this._sync = null;
     this._syncErrorHandler = null;
     this._syncStatusHandler = null;
@@ -297,16 +297,6 @@ export class ListRepository {
     });
 
     this._listMap = (hydration.lists ?? new Map()) as Map<ListId, ListRecord>;
-    if (this._unsubscribeRegistry) {
-      this._unsubscribeRegistry();
-      this._unsubscribeRegistry = null;
-    }
-    this._unsubscribeRegistry = this._listsCrdt.subscribe(() => {
-      if (this._initialized) {
-        // Avoid emitting during hydration; listeners only run once bootstrap finishes.
-        this.emitRegistryChange();
-      }
-    });
 
     if (!this._sync && this._syncOptions?.baseUrl && this._storage) {
       await this.enableSync(this._syncOptions.baseUrl, {
@@ -316,8 +306,6 @@ export class ListRepository {
   }
 
   dispose() {
-    this._unsubscribeRegistry?.();
-    this._unsubscribeRegistry = null;
     this._registryListeners.clear();
     this._listListeners.clear();
     this._globalListeners.clear();

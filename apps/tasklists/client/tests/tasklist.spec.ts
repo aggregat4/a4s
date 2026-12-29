@@ -3782,3 +3782,30 @@ test("on a phone, Enter and Escape for an input method keep the search open", as
   await pressWhileComposing(page, "日本", "Escape");
   await expect(globalSearchInput(page)).toBeFocused();
 });
+
+test("a new list shows only once it is saved", async ({ page }) => {
+  await gotoWithSnapshot(page, "/?sync=0");
+  const added = page.locator(".sidebar-list-button", { hasText: "Saved list" });
+  await openSidebarOptions(page);
+  // A slow device: the store of the lists is busy when the list is added.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("protoLists");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const store = db.transaction("registryState", "readwrite").objectStore("registryState");
+    const until = performance.now() + 1000;
+    const keepBusy = () => {
+      if (performance.now() < until) store.count().onsuccess = keepBusy;
+    };
+    keepBusy();
+  });
+  page.once("dialog", (dialog) => dialog.accept("Saved list"));
+  await page.getByRole("button", { name: "Add list" }).click();
+  await expect(added).toBeVisible();
+
+  // Leaving the page right after the list appeared does not lose it.
+  await page.goto("/?sync=0");
+  await expect(added).toBeVisible();
+});

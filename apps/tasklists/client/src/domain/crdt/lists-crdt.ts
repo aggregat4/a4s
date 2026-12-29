@@ -61,11 +61,9 @@ function toBaseUpdate(operation: ListsOperation) {
 
 export class ListsCRDT {
   private _orderedSet: OrderedSetCRDT<{ title: string }>;
-  private listeners: Set<(snapshot: ListRegistryEntry[]) => void>;
 
   constructor(options: { actorId?: string } = {}) {
     this._orderedSet = new OrderedSetCRDT<{ title: string }>(options);
-    this.listeners = new Set();
   }
 
   get actorId() {
@@ -82,26 +80,6 @@ export class ListsCRDT {
 
   exportState(): RegistryState {
     return this._orderedSet.exportState();
-  }
-
-  subscribe(handler: (snapshot: ListRegistryEntry[]) => void) {
-    if (typeof handler !== "function") return () => {};
-    this.listeners.add(handler);
-    return () => {
-      this.listeners.delete(handler);
-    };
-  }
-
-  emitChange() {
-    if (!this.listeners.size) return;
-    const snapshot = this.getVisibleLists();
-    this.listeners.forEach((handler) => {
-      try {
-        handler(snapshot);
-      } catch (err) {
-        // Ignore listener errors.
-      }
-    });
   }
 
   resetFromSnapshot(
@@ -125,7 +103,6 @@ export class ListsCRDT {
     if (Number.isFinite(metadata.clock)) {
       this._orderedSet.clock.merge(metadata.clock);
     }
-    this.emitChange();
   }
 
   resetFromState(state: RegistryState = { clock: 0, entries: [] }) {
@@ -139,7 +116,6 @@ export class ListsCRDT {
     if (Number.isFinite(state.clock)) {
       this._orderedSet.clock.merge(state.clock);
     }
-    this.emitChange();
   }
 
   applyOperation(operation: ListsOperation) {
@@ -179,11 +155,7 @@ export class ListsCRDT {
         return false;
     }
     if (!baseOp) return false;
-    const changed = this._orderedSet.applyOperation(baseOp);
-    if (changed) {
-      this.emitChange();
-    }
-    return changed;
+    return this._orderedSet.applyOperation(baseOp);
   }
 
   getRecord(id: string) {
@@ -226,7 +198,6 @@ export class ListsCRDT {
         pos: result.op.payload.pos,
       },
     };
-    this.emitChange();
     return {
       op,
       snapshot: this.getVisibleLists(),
@@ -240,7 +211,6 @@ export class ListsCRDT {
       type: LISTS_CRDT_OPERATIONS.removeList,
       listId,
     };
-    this.emitChange();
     return {
       op,
       snapshot: this.getVisibleLists(),
@@ -266,7 +236,6 @@ export class ListsCRDT {
         pos: result.op.payload.pos,
       },
     };
-    this.emitChange();
     return {
       op,
       snapshot: this.getVisibleLists(),
@@ -289,7 +258,6 @@ export class ListsCRDT {
         title: sanitizeText(title),
       },
     };
-    this.emitChange();
     return {
       op,
       snapshot: this.getVisibleLists(),

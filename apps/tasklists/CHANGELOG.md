@@ -23,6 +23,8 @@ Release notes for a tag are taken from the matching version section, so the
 - Enter and Escape pressed for an input method, as when typing Japanese or
   Chinese, no longer split the task, save the list title, or close the search or
   a note.
+- A new list shows in the sidebar only once it is saved. It showed a moment
+  earlier, and leaving the page in that moment lost it.
 
 ## [v2.0.0] - 2026-12-25
 
