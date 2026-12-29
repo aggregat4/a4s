@@ -10,6 +10,21 @@
 - Use custom properties to extract design tokens from CSS and make it easier to change and reuse
 - Use CSS nesting to make stylesheets more concise
 
+## Browser support
+
+- Before using a web platform feature for the first time, look up its
+  "Baseline since" date on MDN or webstatus.dev: the date from which Chrome,
+  Edge, Firefox and Safari all support it.
+- Baseline for 18 months or longer: use it directly. Do not write feature
+  detection, fallbacks or polyfills for it.
+- Baseline for less than 18 months, or not at all: use it only if everything
+  still works in a browser without it, for example a missing animation. Do
+  not add polyfills. If a task cannot be done without the feature, ask first.
+- The rules in this file take precedence over external guidance, such as the
+  Modern Web Guidance skill. Its examples may use inline styles, inline event
+  handlers or `innerHTML`, which our rules and Content-Security-Policy do not
+  allow.
+
 ## Repository boundaries
 
 - Keep applications independently buildable and deployable under `apps/`.
