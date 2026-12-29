@@ -82,6 +82,26 @@ func TestLinksOnThePagesLeadSomewhere(t *testing.T) {
 	}
 }
 
+func TestPasswordManagersKnowWhatTheFieldsAreFor(t *testing.T) {
+	httpServer, controller := waitForServer(t)
+	defer cleanupTest(t, httpServer, controller)
+	client := createTestHttpClient()
+
+	for path, want := range map[string]map[string]string{
+		"/login":                  {"username": "username", "password": "current-password"},
+		"/register":               {"email": "email", "password": "new-password", "confirmPassword": "new-password"},
+		"/reset-password?token=x": {"password": "new-password", "confirmPassword": "new-password"},
+	} {
+		got := map[string]string{}
+		for _, input := range elements(t, makeGetRequest(t, client, site+path), "input") {
+			if input["type"] != "hidden" {
+				got[input["name"]] = input["autocomplete"]
+			}
+		}
+		assert.Equal(t, want, got, "fields on %s", path)
+	}
+}
+
 // submitForm sends the form on a page with the values it came with, if a
 // browser would let them pass, and what the user entered.
 func submitForm(t *testing.T, client *http.Client, page *http.Response, entered url.Values) *http.Response {

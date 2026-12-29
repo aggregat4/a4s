@@ -19,6 +19,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - `createkey` makes a private key that only its owner can read, and stops instead
   of overwriting an existing key.
+- Password managers recognize the fields for signing in and for choosing a new
+  password after a reset.
 
 ## [v3.0.0] - 2026-12-25
 
