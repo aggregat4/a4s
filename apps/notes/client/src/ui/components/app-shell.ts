@@ -11,6 +11,7 @@ import { ancestors, hasTag, tagTree, type TagNode } from "../../domain/tag-tree.
 import { captureMetadata } from "../../domain/capture.js";
 import { cleanTag, renamedTag, renameTagEdits } from "../../domain/tag-edits.js";
 import type { NoteRow } from "../../storage/note-store.js";
+import { isInputMethodKey } from "../../shared/input-method.js";
 import { dateLabel, dayLabel, monthLabel, timeLabel } from "../format.js";
 import { download, exportArchive } from "../../app/export.js";
 import "./import-dialog.js";
@@ -429,7 +430,7 @@ export class NotesAppElement extends HTMLElement {
       class="tag-rename"
       @submit=${(e: SubmitEvent) => void this.submitRename(e)}
       @keydown=${(e: KeyboardEvent) => {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && !isInputMethodKey(e)) {
           e.preventDefault();
           this.endRename();
         }
@@ -522,7 +523,7 @@ export class NotesAppElement extends HTMLElement {
   }
 
   private shortcut(e: KeyboardEvent): void {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || isInputMethodKey(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement;
     // A dialog's keys are its own.
     if (target.closest("dialog")) return;
