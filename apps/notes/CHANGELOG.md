@@ -14,6 +14,7 @@ Release notes for a tag are taken from the matching version section, so the
 
 - The server refuses to start with the example text of the environment template
   as its `NOTES_SESSION_KEY`. Anyone who knew it could forge a session.
+- Audio and video files play in their preview. The browser refused to load them.
 
 ## [v1.3.1] - 2026-12-25
 

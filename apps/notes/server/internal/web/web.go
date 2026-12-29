@@ -51,8 +51,9 @@ var RequiredAssets = []string{
 }
 
 // The page may load scripts, styles and images only from its own origin.
-// CodeMirror adds its base styles as style elements, so styles may be inline.
-const contentSecurityPolicy = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+// Attachments are shown and played from blobs the page makes. CodeMirror adds
+// its base styles as style elements, so styles may be inline.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 type asset struct {
