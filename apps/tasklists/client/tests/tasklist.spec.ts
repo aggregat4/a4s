@@ -531,6 +531,28 @@ test("Escape cancels a search that is not applied yet", async ({ page }) => {
   expect(page.url()).not.toContain("umbrella");
 });
 
+test("adding a task cancels a search that is not applied yet", async ({ page }) => {
+  await page.clock.install();
+  await gotoWithSnapshot(page, "/?resetStorage=1");
+  const tasks = page.locator(listItemsSelector);
+  const count = await tasks.count();
+  expect(count).toBeGreaterThan(1);
+
+  // Both at once: once the search is applied, "Add task" is gone.
+  await globalSearchInput(page).evaluate((el) => {
+    const input = el as HTMLInputElement;
+    input.value = "umbrella";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    document
+      .querySelector<HTMLButtonElement>(".list-section.is-visible [data-role='tasklist-add']")
+      ?.click();
+  });
+  await page.clock.runFor(1000);
+  await expect(globalSearchInput(page)).toHaveValue("");
+  await expect(tasks).toHaveCount(count + 1);
+  expect(page.url()).not.toContain("umbrella");
+});
+
 test("sidebar keeps lists visible and collapses options by default", async ({
   page,
 }) => {
@@ -2955,26 +2977,6 @@ test.describe("tasklist flows", () => {
     await expect(items).toHaveCount(shownCount - 1);
     await expect(items.filter({ hasText: doneText })).toHaveCount(0);
     await expect(page.locator(".text[contenteditable='true']")).not.toHaveText(doneText);
-  });
-
-  test("adding a task resets any active search filter", async ({ page }) => {
-    const searchInput = globalSearchInput(page);
-    await searchInput.fill("bird");
-
-    const matchesCount = await page
-      .locator(
-        ".list-section.is-visible ol.tasklist li:not(.placeholder):not([hidden])"
-      )
-      .count();
-    expect(matchesCount).toBeGreaterThan(0);
-
-    await page
-      .locator("[data-role='lists-container'] .list-section.is-visible [data-role='tasklist-add']")
-      .first()
-      .click();
-
-    await expect(searchInput).toHaveValue("");
-    await expect(page.locator(".list-section.is-visible")).toHaveCount(1);
   });
 
   test("keyboard shortcut moves items while preserving caret position", async ({
