@@ -110,6 +110,11 @@ func TestResponsesCarrySecurityHeaders(t *testing.T) {
 		policy := res.Header.Get("Content-Security-Policy")
 		assert.Contains(t, policy, "default-src 'self'", path)
 		assert.Contains(t, policy, "frame-ancestors 'none'", path)
+		trustedTypes := "require-trusted-types-for 'script'; trusted-types 'none'"
+		if path == "/register" {
+			trustedTypes = "require-trusted-types-for 'script'; trusted-types default"
+		}
+		assert.Contains(t, policy, trustedTypes, path)
 		assert.NotContains(t, policy, "form-action", "%s: the login form ends at the client's address", path)
 		assert.Equal(t, "nosniff", res.Header.Get("X-Content-Type-Options"), path)
 		assert.Equal(t, "same-origin", res.Header.Get("Referrer-Policy"), path)

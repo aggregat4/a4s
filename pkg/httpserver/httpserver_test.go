@@ -59,10 +59,25 @@ func TestSecurityHeaders(t *testing.T) {
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	for name, want := range map[string]string{
-		"Content-Security-Policy": "default-src 'self'",
+		"Content-Security-Policy": "default-src 'self'; require-trusted-types-for 'script'; trusted-types 'none'",
 		"X-Content-Type-Options":  "nosniff",
 		"Referrer-Policy":         "same-origin",
 	} {
 		assert.Equal(t, want, w.Header().Get(name), name)
+	}
+}
+
+func TestSecurityHeadersAllowTrustedTypesPolicies(t *testing.T) {
+	page := SecurityHeaders("default-src 'self'", http.NotFoundHandler(), "lit-html", "markup")
+	mux := http.NewServeMux()
+	mux.Handle("/page", page)
+	handler := SecurityHeaders("default-src 'self'", mux)
+	for path, want := range map[string]string{
+		"/page":  "default-src 'self'; require-trusted-types-for 'script'; trusted-types lit-html markup",
+		"/other": "default-src 'self'; require-trusted-types-for 'script'; trusted-types 'none'",
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		assert.Equal(t, []string{want}, w.Header().Values("Content-Security-Policy"), path)
 	}
 }

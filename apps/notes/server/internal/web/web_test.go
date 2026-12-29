@@ -82,6 +82,9 @@ func TestServesTheAppShellAtTheRoot(t *testing.T) {
 	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'self'") {
 		t.Errorf("missing CSP: %q", res.Header.Get("Content-Security-Policy"))
 	}
+	if got := res.Header.Get("Content-Security-Policy"); !strings.Contains(got, "require-trusted-types-for 'script'; trusted-types lit-html service-worker") {
+		t.Errorf("Trusted Types are not enforced: %q", got)
+	}
 	if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("X-Content-Type-Options = %q", got)
 	}

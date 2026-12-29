@@ -96,6 +96,9 @@ func TestServerSetsSecurityHeaders(t *testing.T) {
 		if !strings.Contains(policy, "default-src 'self'") || strings.Contains(policy, "unsafe") {
 			t.Errorf("%s: Content-Security-Policy = %q", path, policy)
 		}
+		if !strings.Contains(policy, "require-trusted-types-for 'script'; trusted-types lit-html task-markup service-worker") {
+			t.Errorf("%s: Trusted Types are not enforced: %q", path, policy)
+		}
 		if got := res.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("%s: X-Content-Type-Options = %q", path, got)
 		}

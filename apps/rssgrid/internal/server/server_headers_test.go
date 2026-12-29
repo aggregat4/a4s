@@ -24,6 +24,7 @@ func TestEveryResponseHasSecurityHeaders(t *testing.T) {
 		assert.NotContains(t, policy, "unsafe-inline", req.URL.Path)
 		// The dashboard shows posts in a frame of its own.
 		assert.Contains(t, policy, "frame-ancestors 'self'", req.URL.Path)
+		assert.Contains(t, policy, "require-trusted-types-for 'script'; trusted-types 'none'", req.URL.Path)
 		assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"), req.URL.Path)
 		assert.Equal(t, "same-origin", w.Header().Get("Referrer-Policy"), req.URL.Path)
 	}

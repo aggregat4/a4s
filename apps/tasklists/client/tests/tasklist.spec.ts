@@ -2127,9 +2127,23 @@ test.describe("tasklist flows", () => {
       await firstText.click();
       await firstText.fill("Start ");
       await setCaretPosition(firstText, "Start ".length);
-      await page.evaluate(() =>
-        document.execCommand("insertHTML", false, "<b>bold</b><div>next</div>")
-      );
+      // The page may not turn strings into markup, so the nodes are made here.
+      await page.evaluate(() => {
+        const bold = document.createElement("b");
+        bold.textContent = "bold";
+        const next = document.createElement("div");
+        next.textContent = "next";
+        const range = window.getSelection()!.getRangeAt(0);
+        const content = document.createDocumentFragment();
+        content.append(bold, next);
+        range.insertNode(content);
+        // As after a drop, the caret is at the end of the inserted text.
+        range.selectNodeContents(next);
+        range.collapse(false);
+        document.activeElement!.dispatchEvent(
+          new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" })
+        );
+      });
 
       await expect(firstText).toHaveText("Start bold next");
       expect(await childElementCount(firstText)).toBe(0);

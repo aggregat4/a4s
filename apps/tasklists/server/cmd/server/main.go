@@ -175,7 +175,7 @@ func run() error {
 		handler = authManager.OIDCMiddleware(authSkipper)(handler)
 	}
 
-	server := httpserver.New(":"+strconv.Itoa(port), httpserver.SecurityHeaders(contentSecurityPolicy, handler))
+	server := httpserver.New(":"+strconv.Itoa(port), httpserver.SecurityHeaders(contentSecurityPolicy, handler, trustedTypesPolicies...))
 	server.RegisterOnShutdown(broadcaster.Close)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -192,6 +192,10 @@ func run() error {
 // also applies it to redirects, and signing out leads to the OpenID Provider.
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; " +
 	"base-uri 'none'; frame-ancestors 'none'"
+
+// trustedTypesPolicies are the policies the client creates: Lit's own, and
+// those in client/src/shared/trusted-types.ts.
+var trustedTypesPolicies = []string{"lit-html", "task-markup", "service-worker"}
 
 // checkOldNames refuses settings under the names they had up to v1.12.0. With
 // the database's path ignored, the server would start with an empty one.

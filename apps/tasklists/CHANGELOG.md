@@ -10,10 +10,16 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- The app turns on Trusted Types: the browser refuses text that a script tries
+  to use as markup or code, except for the highlighting of task text.
+
 ### Fixed
 
 - The server refuses to start with the example text of the environment template
   as its `TASKLISTS_SESSION_KEY`. Anyone who knew it could forge a session.
+- After an update, the first page no longer runs the previous version's script.
 
 ## [v2.0.0] - 2026-12-25
 

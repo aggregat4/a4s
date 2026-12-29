@@ -5,6 +5,7 @@ import DraggableBehavior, { FlipAnimator } from "../../shared/drag-behavior.js";
 import InlineTextEditor, {
   visibleSiblingTask,
 } from "../../shared/inline-text-editor.js";
+import { taskMarkup } from "../../shared/trusted-types.js";
 import { generateItemId } from "../state/list-store.js";
 import { ListState } from "../state/list-state.js";
 import "./tasklist-header.js";
@@ -561,7 +562,7 @@ class A4TaskList extends HTMLElement {
     const isFocused = this.focusedItemId === itemId;
     const htmlContent = isEditing
       ? noChange
-      : live(markup != null ? markup : escapeHTML(text));
+      : taskMarkup(markup != null ? markup : escapeHTML(text));
     const textSpan = html`
       <span
         class=${`text task-text${isEditing ? " text-editing" : ""}${
@@ -612,7 +613,7 @@ class A4TaskList extends HTMLElement {
                     ${noteMatched
                       ? html`<div
                           class="task-note-highlight"
-                          .innerHTML=${noteMarkup ?? ""}
+                          .innerHTML=${taskMarkup(noteMarkup ?? "")}
                         ></div>`
                       : html`<textarea
                           class="task-note-input"

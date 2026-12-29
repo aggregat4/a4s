@@ -9,6 +9,7 @@ import { applyAppearance, followOtherTabs } from "../app/appearance.js";
 import { AttachmentFiles } from "../app/attachment-files.js";
 import { needsHomeScreenHint } from "../app/install.js";
 import { NotesModel } from "../app/notes-model.js";
+import { registerServiceWorker } from "../app/service-worker.js";
 import { Session } from "../app/session.js";
 import { makeSharedNotes } from "../app/shared-notes.js";
 import { SyncEngine } from "../app/sync.js";
@@ -90,10 +91,7 @@ async function start(): Promise<void> {
   document.body.replaceChildren(app);
   sync.start();
 
-  // The app shell for offline use (notes-spec §5.6).
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch((err: unknown) => console.error("service worker not registered", err));
-  }
+  registerServiceWorker();
 }
 
 const HINT_DISMISSED = "homeScreenHintDismissed";

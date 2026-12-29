@@ -1,4 +1,4 @@
-import { readdir, stat, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +19,7 @@ async function* walk(dir) {
 }
 
 async function generate() {
+  const page = await readFile(resolve(distRoot, "index.html"), "utf8");
   const assets = [];
   for await (const fullPath of walk(distRoot)) {
     const relPath = "/" + relative(distRoot, fullPath).split(sep).join("/");
@@ -27,7 +28,10 @@ async function generate() {
     if (relPath.startsWith("/tests/")) continue;
     if (relPath.startsWith("/src/")) continue;
     if (relPath.startsWith("/playwright")) continue;
-    assets.push(relPath);
+    // The service worker must cache a file under the address the page uses,
+    // which for the script includes a version.
+    const version = page.match(/src="\.(\/[^"?]+)(\?v=[^"]+)"/);
+    assets.push(version?.[1] === relPath ? relPath + version[2] : relPath);
   }
   assets.sort();
   await writeFile(outputPath, JSON.stringify(assets, null, 2));

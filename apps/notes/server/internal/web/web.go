@@ -56,6 +56,10 @@ var RequiredAssets = []string{
 const contentSecurityPolicy = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; " +
 	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
+// trustedTypesPolicies are the policies the client creates: Lit's own, and the
+// one for the service worker in client/src/app/service-worker.ts.
+var trustedTypesPolicies = []string{"lit-html", "service-worker"}
+
 type asset struct {
 	body        []byte
 	etag        string
@@ -139,7 +143,7 @@ func Register(mux *http.ServeMux, client fs.FS, version string) error {
 // since no endpoint is called by other sites, and sets the security headers
 // of every response.
 func Protect(next http.Handler) http.Handler {
-	return httpserver.SecurityHeaders(contentSecurityPolicy, http.NewCrossOriginProtection().Handler(next))
+	return httpserver.SecurityHeaders(contentSecurityPolicy, http.NewCrossOriginProtection().Handler(next), trustedTypesPolicies...)
 }
 
 func loadAssets(client fs.FS) (map[string]asset, error) {

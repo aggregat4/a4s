@@ -102,8 +102,13 @@ func InitServer(controller Controller) http.Handler {
 	r.Post("/token", controller.TokenHandler)
 	r.Post("/revoke", controller.RevokeHandler)
 
-	r.Get("/register", controller.ShowRegisterPageHandler)
-	r.Post("/register", controller.RegisterHandler)
+	// The captcha widget needs the policy in captcha-policy.js. No other page
+	// may create one.
+	captcha := r.With(func(next http.Handler) http.Handler {
+		return httpserver.SecurityHeaders(contentSecurityPolicy, next, "default")
+	})
+	captcha.Get("/register", controller.ShowRegisterPageHandler)
+	captcha.Post("/register", controller.RegisterHandler)
 
 	r.Get("/verify", controller.ShowVerificationPageHandler)
 	r.Post("/verify", controller.VerifyHandler)

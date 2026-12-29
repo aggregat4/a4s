@@ -19,6 +19,16 @@ type Fixtures = {
 };
 
 export const test = base.extend<Fixtures>({
+  page: async ({ page }, use) => {
+    // Nothing the app does may be blocked by the server's
+    // Content-Security-Policy, which includes Trusted Types.
+    const blocked: string[] = [];
+    page.on("console", (message) => {
+      if (/Content Security Policy|requires 'Trusted/.test(message.text())) blocked.push(message.text());
+    });
+    await use(page);
+    expect(blocked).toEqual([]);
+  },
   userCookie: async ({ baseURL }, use, testInfo) => {
     await use({
       name: "a4_dev_user",

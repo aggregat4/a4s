@@ -32,10 +32,10 @@ const test = base.extend<{}, { cssCoverageReport: void }>({
   },
   page: async ({ page }, use, testInfo) => {
     // Nothing the app does may be blocked by the server's
-    // Content-Security-Policy.
+    // Content-Security-Policy, which includes Trusted Types.
     const blocked: string[] = [];
     page.on("console", (message) => {
-      if (message.text().includes("Content Security Policy")) {
+      if (/Content Security Policy|requires 'Trusted/.test(message.text())) {
         blocked.push(message.text());
       }
     });

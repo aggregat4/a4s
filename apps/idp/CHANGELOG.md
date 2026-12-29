@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Pages turn on Trusted Types: the browser refuses text that a script tries to
+  use as markup or code. Only the captcha on the registration page may do so.
+
 ### Fixed
 
 - `createkey` makes a private key that only its owner can read, and stops instead

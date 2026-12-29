@@ -10,6 +10,10 @@ test("embedded static mode serves html, css, and js assets", async ({
   const indexBody = await indexResponse.text();
   expect(indexBody).toContain("<!doctype html>");
 
+  // The script's address changes with its content, so that a service worker of
+  // an earlier release does not answer with its old script.
+  expect(indexBody).toMatch(/src="\.\/entrypoints\/app\.js\?v=[0-9a-f]{16}"/);
+
   const cssResponse = await request.get("/styles.css");
   expect(cssResponse.status()).toBe(200);
   expect(cssResponse.headers()["content-type"]).toContain("text/css");

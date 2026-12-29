@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- The app turns on Trusted Types: the browser refuses text that a script tries
+  to use as markup or code, as another defence against malicious notes.
+
 ### Fixed
 
 - The server refuses to start with the example text of the environment template

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -63,7 +64,18 @@ func serve(ctx context.Context, server *http.Server, listener net.Listener) erro
 // SecurityHeaders adds the application's Content-Security-Policy to every
 // response, and keeps browsers from guessing content types and from telling
 // other sites which page a request came from.
-func SecurityHeaders(contentSecurityPolicy string, next http.Handler) http.Handler {
+//
+// It also turns on Trusted Types: a script cannot pass a plain string to an
+// API that makes markup or code of it, such as innerHTML. Only values made by
+// a named Trusted Types policy may be passed, and scripts may create only the
+// policies named here. Without names there are none. A handler inside next can
+// be wrapped again to allow other policies for its pages.
+func SecurityHeaders(contentSecurityPolicy string, next http.Handler, trustedTypesPolicies ...string) http.Handler {
+	allowed := "'none'"
+	if len(trustedTypesPolicies) > 0 {
+		allowed = strings.Join(trustedTypesPolicies, " ")
+	}
+	contentSecurityPolicy += "; require-trusted-types-for 'script'; trusted-types " + allowed
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)

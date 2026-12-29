@@ -95,6 +95,11 @@ New and ported servers follow Notes (`apps/notes/server`):
 - Every response goes through a `Protect` handler: `http.CrossOriginProtection`
   and the security headers (a strict `Content-Security-Policy`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`).
+- `httpserver.SecurityHeaders` turns on Trusted Types, so scripts cannot pass
+  plain strings to `innerHTML`, `serviceWorker.register` and the like. Build
+  DOM nodes or use Lit templates. Where that is impossible, create a policy
+  that does one thing and pass its name to `SecurityHeaders`. Do not add a
+  `default` policy; OpenID Provider's captcha page is the one exception.
 - Embedded assets are read once at start and served with a strong `ETag` and
   `Cache-Control: no-cache`.
 - Open SQLite databases only through `pkg/sqlite`, which sets everything a
