@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.5.0] - 2026-12-30
+
 ### Added
 
 - "Read Later" shows how many articles are downloaded, waiting or failed, and
