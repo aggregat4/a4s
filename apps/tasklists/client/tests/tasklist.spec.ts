@@ -1,6 +1,5 @@
 import { Page, Locator } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildExportSnapshot,
@@ -25,11 +24,16 @@ function globalSearchInput(page: Page) {
   return page.getByRole("searchbox", { name: "Global search" });
 }
 
-function writeSnapshotFile(payload: string) {
-  const filename = `tasklist-snapshot-${Date.now()}.json`;
-  const path = join(tmpdir(), filename);
-  writeFileSync(path, payload, "utf8");
-  return path;
+/**
+ * A snapshot to import, handed to the browser from memory: tests run in
+ * parallel, and files on disk with the same name would replace each other.
+ */
+function snapshotFile(content: string) {
+  return {
+    name: "tasklist-snapshot.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(content, "utf8"),
+  };
 }
 
 async function expectCaretVisible(_page: Page, target: Locator) {
@@ -2442,9 +2446,7 @@ test.describe("tasklist flows", () => {
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export" }).click(),
     ]);
-    const targetPath = join(tmpdir(), `export-${Date.now()}.json`);
-    await download.saveAs(targetPath);
-    const raw = readFileSync(targetPath, "utf8");
+    const raw = readFileSync(await download.path(), "utf8");
     const parsed = JSON.parse(raw);
     expect(parsed.schema).toBe("net.aggregat4.tasklist.snapshot@v1");
     expect(parsed.data).toBeTruthy();
@@ -2483,11 +2485,11 @@ test.describe("tasklist flows", () => {
       lists: [{ listId, state: listState }],
       exportedAt: "2026-01-27T00:00:00.000Z",
     });
-    const snapshotPath = writeSnapshotFile(stringifyExportSnapshot(snapshot));
+    const importedFile = snapshotFile(stringifyExportSnapshot(snapshot));
 
     page.once("dialog", (dialog) => dialog.accept());
     const fileInput = page.locator("[data-role='import-snapshot-input']");
-    await fileInput.setInputFiles(snapshotPath);
+    await fileInput.setInputFiles(importedFile);
 
     const importedListButton = page.locator(
       ".sidebar-list-button",
@@ -2529,7 +2531,7 @@ test.describe("tasklist flows", () => {
       lists: [{ listId, state: { clock: 0, title: "Imported List", titleUpdatedAt: 0, entries: [] } }],
       exportedAt: "2026-01-27T00:00:00.000Z",
     });
-    const snapshotPath = writeSnapshotFile(stringifyExportSnapshot(snapshot));
+    const importedFile = snapshotFile(stringifyExportSnapshot(snapshot));
 
     await page.route("**/sync/reset", (route) =>
       route.fulfill({
@@ -2546,7 +2548,7 @@ test.describe("tasklist flows", () => {
     });
 
     const fileInput = page.locator("[data-role='import-snapshot-input']");
-    await fileInput.setInputFiles(snapshotPath);
+    await fileInput.setInputFiles(importedFile);
 
     await expect
       .poll(
