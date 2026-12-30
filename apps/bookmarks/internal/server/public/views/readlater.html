@@ -1,0 +1,72 @@
+{{define "readlater"}}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Read Later</title>
+    <link rel="icon" href="/images/delicious.png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header>
+      <h1><a href="/bookmarks">Delici<span class="delicious">😋</span>us Bookmarks</a></h1>
+      <nav>
+        <a href="/bookmarks">All Bookmarks</a>
+        {{template "site-links" .RssFeedUrl}}
+      </nav>
+    </header>
+    <main class="readinglist">
+      {{if .Started}}
+      <section aria-labelledby="started">
+        <h2 id="started">Continue reading</h2>
+        <ul>{{range .Started}}{{template "readinglist-article" .}}{{end}}</ul>
+      </section>
+      {{end}}
+      <section aria-labelledby="unread">
+        <h2 id="unread">Unread</h2>
+        {{if .Unread}}
+        <ul>{{range .Unread}}{{template "readinglist-article" .}}{{end}}</ul>
+        {{else}}
+        <p>Nothing here. Mark a bookmark as “Read Later” to add its article.</p>
+        {{end}}
+      </section>
+      {{if .Read}}
+      <details>
+        <summary><h2>Read</h2></summary>
+        <ul>{{range .Read}}{{template "readinglist-article" .}}{{end}}</ul>
+      </details>
+      {{end}}
+    </main>
+  </body>
+</html>
+{{end}}
+
+{{define "readinglist-article"}}
+<li>
+  <div>
+    <a href="{{if .Readable}}/articles/{{.Id}}{{else}}{{.Url}}{{end}}">{{.Title}}</a>
+    <p class="articleinfo">
+      {{.Site}}
+      {{if .Readable}}
+        {{if and .Position (not .Read)}}
+        · {{.Percent}}%{{if .Words}}, {{.MinutesLeft}} min left{{end}}
+        {{else if .Words}}
+        · {{.Minutes}} min
+        {{end}}
+      {{else if .Finished}}
+      · Only on the original site
+      {{else}}
+      · Not downloaded yet
+      {{end}}
+    </p>
+  </div>
+  {{template "mark-article" .}}
+</li>
+{{end}}
+
+{{define "mark-article"}}
+<form action="/articles/{{.Id}}/read" method="post">
+  <button name="read" value="{{not .Read}}">Mark as {{if .Read}}unread{{else}}read{{end}}</button>
+</form>
+{{end}}

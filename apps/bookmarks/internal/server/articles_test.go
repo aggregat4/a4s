@@ -1,0 +1,121 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
+	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// get requests a page as the user with this subject.
+func (ts *TestServer) get(t *testing.T, subject, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return ts.request(t, subject, httptest.NewRequest(http.MethodGet, path, nil))
+}
+
+func (ts *TestServer) request(t *testing.T, subject string, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	user, err := UserForSubject(ts.Store, subject)
+	require.NoError(t, err)
+	login := httptest.NewRecorder()
+	require.NoError(t, ts.Sessions.StartSession(login, httptest.NewRequest(http.MethodGet, "/", nil), user))
+	req.Header.Set("Cookie", login.Result().Cookies()[0].String())
+	rec := httptest.NewRecorder()
+	ts.Server.ServeHTTP(rec, req)
+	return rec
+}
+
+// addArticle adds article 1 for the test user, with image 1.
+func (ts *TestServer) addArticle(t *testing.T) {
+	t.Helper()
+	const picture = "https://example.com/picture.svg"
+	ts.save(t, "https://www.example.com/article", true)
+	ts.download(t, `<p>The text</p><img src="`+picture+`">`)
+	require.NoError(t, ts.Store.SaveArticleContents(1, article.Contents{Length: 8, Words: 2, Images: []string{picture}}))
+	require.NoError(t, ts.Store.SaveImage(1, domain.StoredImage{ContentType: "image/svg+xml", Data: []byte("<svg/>")}))
+}
+
+func TestOnlyTheOwnerReachesAnArticle(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addArticle(t)
+	for _, path := range []string{"/articles/1", "/articles/1/images/1", "/articles/1/position"} {
+		assert.Equal(t, http.StatusOK, ts.get(t, "test-user", path).Code, path)
+		assert.Equal(t, http.StatusNotFound, ts.get(t, "somebody-else", path).Code, path)
+		signedOut := httptest.NewRecorder()
+		ts.Server.ServeHTTP(signedOut, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusFound, signedOut.Code, path)
+	}
+	assert.NotContains(t, ts.get(t, "somebody-else", "/readlater").Body.String(), "example.com/article")
+
+	send := func(path, form, subject, site string) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Sec-Fetch-Site", site)
+		return ts.request(t, subject, req).Code
+	}
+	changes := map[string]string{"/articles/1/position": "position=5", "/articles/1/read": "read=true"}
+	for path, form := range changes {
+		assert.Equal(t, http.StatusNotFound, send(path, form, "somebody-else", "same-origin"), path)
+		assert.Equal(t, http.StatusForbidden, send(path, form, "test-user", "cross-site"), path)
+	}
+	stored, _, _, err := ts.Store.GetArticle(ts.TestUserID, 1, 3)
+	require.NoError(t, err)
+	assert.False(t, stored.Read)
+	assert.Zero(t, stored.Position)
+	for path, form := range changes {
+		assert.Less(t, send(path, form, "test-user", "same-origin"), 400, path)
+	}
+	stored, _, _, err = ts.Store.GetArticle(ts.TestUserID, 1, 3)
+	require.NoError(t, err)
+	assert.True(t, stored.Read)
+	assert.Equal(t, 5, stored.Position)
+	assert.Equal(t, http.StatusBadRequest, ts.post(t, "/articles/1/position", url.Values{"position": {"-1"}}).Code)
+}
+
+func TestReadArticlesLeaveTheFeed(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addArticle(t)
+	assert.Contains(t, ts.feed(t), "https://example.com/picture.svg", "feed readers cannot sign in to get the stored image")
+
+	ts.post(t, "/articles/1/read", url.Values{"read": {"true"}})
+	assert.NotContains(t, ts.feed(t), "<item>")
+	ts.post(t, "/articles/1/read", url.Values{"read": {"false"}})
+	assert.Contains(t, ts.feed(t), "<item>")
+}
+
+func TestScriptsRunOnlyOnTheArticlePage(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addArticle(t)
+	policy := func(path string) string {
+		return ts.get(t, "test-user", path).Header().Get("Content-Security-Policy")
+	}
+	assert.Contains(t, policy("/readlater"), "script-src 'none'")
+	assert.Contains(t, policy("/articles/1"), "script-src 'self'")
+	image := policy("/articles/1/images/1")
+	assert.Contains(t, image, "default-src 'none'")
+	assert.Contains(t, image, "sandbox")
+}
+
+func TestArticlesWithoutTextLeadToTheirSite(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.save(t, "https://example.com/article", true)
+	candidates, err := ts.Store.FindFeedCandidates()
+	require.NoError(t, err)
+	require.NoError(t, ts.Store.SaveFeedCandidate(candidates[0]))
+	assert.Contains(t, ts.get(t, "test-user", "/readlater").Body.String(), "Not downloaded yet")
+
+	require.NoError(t, ts.Store.MarkBookmarkAsFailedToDownload(1, 3))
+	page := ts.get(t, "test-user", "/readlater").Body.String()
+	assert.Contains(t, page, "Only on the original site")
+	assert.Contains(t, page, `<a href="https://example.com/article">`)
+}

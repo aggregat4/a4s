@@ -56,6 +56,7 @@ tasks:
       - task: test:go
       - task: tasklists:test:client
       - task: notes:test:client
+      - task: bookmarks:test:browser
   test:go:
     desc: Run all Go tests in one invocation, so packages build and run in parallel
     cmds:
@@ -90,6 +91,7 @@ tasks:
       - task: ci:go
       - task: ci:tasklists
       - task: ci:notes
+      - task: bookmarks:test:browser
   ci:go:
     desc: Run the Go checks, tests and builds (one CI job)
     cmds:

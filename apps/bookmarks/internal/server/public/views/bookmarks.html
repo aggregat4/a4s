@@ -31,15 +31,7 @@
           <input type="search" id="search" name="q" value="{{.SearchQuery}}">
           <button type="submit">Search</button>
         </form>
-        <div>
-          <a href="{{.RssFeedUrl}}">RSS Feed</a>
-          ·
-          <a href="/addbookmark">Add Bookmark</a>
-          ·
-          <form class="signout" action="/auth/logout" method="post">
-            <button type="submit">Sign out</button>
-          </form>
-        </div>
+        {{template "site-links" .RssFeedUrl}}
       </nav>
     </header>
     <main>
@@ -59,6 +51,7 @@
             {{end}}
             <div class="bmactionbar">
               <time datetime="{{.Created}}">Created: {{.Created.Format "2006-01-02"}}</time>
+              {{if .ArticleId}}<a href="/articles/{{.ArticleId}}">Read</a>{{end}}
               <a class="editbookmark" href="/addbookmark?url={{.URL}}">Edit</a>
               <details class="deletebookmark">
                 <summary><span class="whenclosed">Delete...</span><span class="whenopen">Cancel</span></summary>
@@ -75,4 +68,18 @@
     </main>
   </body>
 </html>
+{{end}}
+
+{{define "site-links"}}
+<div>
+  <a href="/readlater">Read Later</a>
+  ·
+  <a href="{{.}}">RSS Feed</a>
+  ·
+  <a href="/addbookmark">Add Bookmark</a>
+  ·
+  <form class="signout" action="/auth/logout" method="post">
+    <button type="submit">Sign out</button>
+  </form>
+</div>
 {{end}}

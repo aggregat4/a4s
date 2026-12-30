@@ -10,7 +10,20 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Articles can be read in Bookmarks. "Read Later" lists them, with the ones you
+  have started at the top, and bookmarks with an article have a "Read" link.
+- Bookmarks keeps your place in an article, on all your devices. A bar marks the
+  paragraph where you are. It follows as you read, and you can click a paragraph
+  or press `j` and `k` to move it.
+- Articles can be marked as read and unread.
+
 ### Changed
+
+- Articles marked as read leave the feed.
+- The pages fit the screens of phones and tablets, with larger buttons and links
+  for touch.
 
 - The text of an article is kept until its bookmark is deleted. Before, it was
   deleted with the age that `BOOKMARKS_FEED_MONTHS` sets, which now only limits

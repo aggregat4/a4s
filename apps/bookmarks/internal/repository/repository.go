@@ -93,7 +93,7 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 	if searchQuery != "" {
 		if direction == domain.DirectionRight {
 			sqlQuery = `
-				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated
+				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '')
 				FROM bookmarks_fts bfts, bookmarks b
 				WHERE bfts.rowid = b.id
 				AND b.user_id = ?
@@ -103,7 +103,7 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 				LIMIT ?`
 		} else {
 			sqlQuery = `
-				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated
+				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '')
 				FROM bookmarks_fts bfts, bookmarks b
 				WHERE bfts.rowid = b.id
 				AND b.user_id = ?
@@ -115,9 +115,9 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 		rows, err = store.db.Query(sqlQuery, userid, offset, searchQuery, pageSize+1)
 	} else {
 		if direction == domain.DirectionRight {
-			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated FROM bookmarks WHERE user_id = ? AND created < ? ORDER BY created DESC LIMIT ?"
+			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '') FROM bookmarks b WHERE user_id = ? AND created < ? ORDER BY created DESC LIMIT ?"
 		} else {
-			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated FROM bookmarks WHERE user_id = ? AND created > ? ORDER BY created ASC LIMIT ?"
+			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '') FROM bookmarks b WHERE user_id = ? AND created > ? ORDER BY created ASC LIMIT ?"
 		}
 		rows, err = store.db.Query(sqlQuery, userid, offset, pageSize+1)
 	}
@@ -128,11 +128,12 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 	for rows.Next() {
 		var url, title, description, tags sql.NullString
 		var createdInt, updatedInt, private, readlater int64
-		err = rows.Scan(&url, &title, &description, &tags, &private, &readlater, &createdInt, &updatedInt)
+		var articleId sql.NullInt64
+		err = rows.Scan(&url, &title, &description, &tags, &private, &readlater, &createdInt, &updatedInt, &articleId)
 		if err != nil {
 			return nil, err
 		}
-		bookmarks = append(bookmarks, domain.Bookmark{URL: url.String, Title: title.String, Description: description.String, Tags: tags.String, Private: private == 1, Readlater: readlater == 1, Created: time.Unix(createdInt, 0), Updated: time.Unix(updatedInt, 0)})
+		bookmarks = append(bookmarks, domain.Bookmark{URL: url.String, Title: title.String, Description: description.String, Tags: tags.String, Private: private == 1, Readlater: readlater == 1, Created: time.Unix(createdInt, 0), Updated: time.Unix(updatedInt, 0), ArticleId: articleId.Int64})
 	}
 	return bookmarks, rows.Err()
 }
@@ -210,8 +211,8 @@ func (store *Store) DeleteBookmark(url string, userid int) error {
 }
 
 // AddOrUpdateBookmark saves a bookmark. The user may have saved the URL before:
-// that bookmark then gets the new contents. Marking it as read later again puts
-// its article back in the feed, and allows new attempts if the download failed.
+// that bookmark then gets the new contents. Marking it as read later again makes
+// its article unread, and allows new attempts if the download failed.
 func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) error {
 	tx, err := store.db.Begin()
 	if err != nil {
@@ -222,7 +223,7 @@ func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) er
 	if bookmark.Readlater {
 		_, err = tx.Exec(`
 			UPDATE read_later
-			SET added = ?, retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END
+			SET added = ?, read_at = NULL, retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END
 			WHERE bookmark_id IN (SELECT id FROM bookmarks WHERE user_id = ? AND url = ? AND readlater = 0)`,
 			now, userid, bookmark.URL)
 		if err != nil {
@@ -258,8 +259,8 @@ func (store *Store) FindUserIdForFeedId(feedId string) (string, error) {
 	return "", errors.New("feed not found")
 }
 
-// FindReadLaterBookmarksWithContent returns the bookmarks that a user marked as
-// read later after the cutoff time and that are downloaded, and those where
+// FindReadLaterBookmarksWithContent returns the unread bookmarks that a user
+// marked as read later after the cutoff time and that are downloaded, and those where
 // maxDownloadAttempts downloads failed. It leaves out those still waiting for a
 // download.
 func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownloadAttempts int, cutoff int64) ([]domain.ReadLaterBookmarkWithContent, error) {
@@ -270,6 +271,7 @@ func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownload
 		WHERE rl.user_id = ?
 		AND rl.bookmark_id = b.id
 		AND b.readlater = 1
+		AND rl.read_at IS NULL
 		AND rl.added > ?
 		AND (rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?)
 		`, userId, cutoff, maxDownloadAttempts)

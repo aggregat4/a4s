@@ -1,0 +1,210 @@
+package server
+
+import (
+	"encoding/json"
+	"html/template"
+	"net/http"
+	"strconv"
+
+	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
+	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
+	"github.com/aggregat4/a4s/pkg/httpserver"
+)
+
+// The reading list shows this many read articles. The bookmarks lead to the
+// others.
+const maxReadArticles = 50
+
+// The article page is the only one that runs a script, which keeps the place.
+const articleSecurityPolicy = "default-src 'self'; script-src 'self'; object-src 'none'; " +
+	"base-uri 'none'; frame-ancestors 'none'"
+
+// Images come from anywhere, and an SVG is a document that can have scripts.
+const imageSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+
+type readingListPage struct {
+	Started, Unread, Read []domain.Article
+	RssFeedUrl            string
+}
+
+type articlePage struct {
+	Article domain.Article
+	Text    template.HTML
+}
+
+func (controller *Controller) articleRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /readlater", controller.showReadingList)
+	mux.Handle("GET /articles/{id}", httpserver.SecurityHeaders(articleSecurityPolicy, http.HandlerFunc(controller.showArticle)))
+	mux.Handle("GET /articles/{id}/images/{image}", httpserver.SecurityHeaders(imageSecurityPolicy, http.HandlerFunc(controller.showImage)))
+	mux.HandleFunc("GET /articles/{id}/position", controller.showPosition)
+	mux.HandleFunc("POST /articles/{id}/position", controller.savePosition)
+	mux.HandleFunc("POST /articles/{id}/read", controller.markArticle)
+}
+
+func (controller *Controller) showReadingList(w http.ResponseWriter, r *http.Request) {
+	userid, err := controller.userId(r)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	articles, err := controller.Store.FindArticles(userid, controller.Config.MaxContentDownloadAttempts, maxReadArticles)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	page := readingListPage{}
+	page.RssFeedUrl, err = controller.feedUrl(userid)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	for _, article := range articles {
+		switch {
+		case article.Read:
+			page.Read = append(page.Read, article)
+		case article.Position > 0:
+			page.Started = append(page.Started, article)
+		default:
+			page.Unread = append(page.Unread, article)
+		}
+	}
+	// Going back from an article shows the list as it is now.
+	w.Header().Set("Cache-Control", "no-store")
+	controller.render(w, http.StatusOK, "readlater", page)
+}
+
+func (controller *Controller) showArticle(w http.ResponseWriter, r *http.Request) {
+	stored, content, ok := controller.findArticle(w, r)
+	if !ok {
+		return
+	}
+	page := articlePage{Article: stored}
+	if stored.Readable() {
+		images, err := controller.Store.GetArticleImages(stored.Id)
+		if err != nil {
+			controller.handleInternalServerError(w, err)
+			return
+		}
+		text, err := article.WithStoredImages(content, images)
+		if err != nil {
+			controller.handleInternalServerError(w, err)
+			return
+		}
+		// The crawler sanitised it.
+		page.Text = template.HTML(text)
+	}
+	// The page contains the place, which changes all the time.
+	w.Header().Set("Cache-Control", "no-store")
+	controller.render(w, http.StatusOK, "article", page)
+}
+
+func (controller *Controller) showImage(w http.ResponseWriter, r *http.Request) {
+	userid, err := controller.userId(r)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	articleId, articleErr := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	imageId, imageErr := strconv.ParseInt(r.PathValue("image"), 10, 64)
+	if articleErr != nil || imageErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+	image, found, err := controller.Store.GetImage(userid, articleId, imageId)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", image.ContentType)
+	// A stored image never changes.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	_, _ = w.Write(image.Data)
+}
+
+func (controller *Controller) showPosition(w http.ResponseWriter, r *http.Request) {
+	stored, _, ok := controller.findArticle(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]int{"position": stored.Position})
+}
+
+func (controller *Controller) savePosition(w http.ResponseWriter, r *http.Request) {
+	position, err := strconv.Atoi(r.FormValue("position"))
+	if err != nil || position < 0 {
+		http.Error(w, "position must be a number from 0", http.StatusBadRequest)
+		return
+	}
+	if controller.updateArticle(w, r, func(userid int, id int64) (bool, error) {
+		return controller.Store.SetArticlePosition(userid, id, position)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (controller *Controller) markArticle(w http.ResponseWriter, r *http.Request) {
+	read, err := strconv.ParseBool(r.FormValue("read"))
+	if err != nil {
+		http.Error(w, "read must be true or false", http.StatusBadRequest)
+		return
+	}
+	if controller.updateArticle(w, r, func(userid int, id int64) (bool, error) {
+		return controller.Store.SetArticleRead(userid, id, read)
+	}) {
+		http.Redirect(w, r, "/readlater", http.StatusSeeOther)
+	}
+}
+
+// findArticle returns the article that the path names. If it returns false, it
+// has answered the request.
+func (controller *Controller) findArticle(w http.ResponseWriter, r *http.Request) (article domain.Article, content string, ok bool) {
+	userid, err := controller.userId(r)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return article, "", false
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return article, "", false
+	}
+	article, content, found, err := controller.Store.GetArticle(userid, id, controller.Config.MaxContentDownloadAttempts)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return article, "", false
+	}
+	if !found {
+		http.NotFound(w, r)
+	}
+	return article, content, found
+}
+
+// updateArticle changes the article that the path names. If it returns false,
+// it has answered the request.
+func (controller *Controller) updateArticle(w http.ResponseWriter, r *http.Request, update func(userid int, id int64) (bool, error)) bool {
+	userid, err := controller.userId(r)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return false
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return false
+	}
+	found, err := update(userid, id)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return false
+	}
+	if !found {
+		http.NotFound(w, r)
+	}
+	return found
+}

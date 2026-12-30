@@ -172,4 +172,14 @@ var bookmarkMigrations = []migrations.Migration{
 		);
 		`,
 	},
+	// Articles can be read in Bookmarks
+	{SequenceId: 11,
+		Sql: `
+		-- Empty while the article is unread
+		ALTER TABLE read_later ADD COLUMN read_at INTEGER;
+		-- The place in the text without its markup, in UTF-16 units. 0 is the start.
+		ALTER TABLE read_later ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE read_later ADD COLUMN position_updated INTEGER;
+		`,
+	},
 }

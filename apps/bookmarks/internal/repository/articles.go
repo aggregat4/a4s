@@ -1,8 +1,11 @@
 package repository
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
+	"fmt"
+	"time"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
@@ -101,4 +104,114 @@ func (store *Store) GetImage(userId int, articleId, imageId int64) (domain.Store
 		return image, false, nil
 	}
 	return image, err == nil, err
+}
+
+const articleColumns = `
+	rl.id, b.url, COALESCE(b.title, ''), COALESCE(rl.title, ''), COALESCE(rl.byline, ''), COALESCE(rl.content_type, ''),
+	COALESCE(rl.content, '') <> '', rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?,
+	COALESCE(rl.words, 0), COALESCE(rl.text_length, 0), rl.position, rl.read_at IS NOT NULL`
+
+func scanArticle(scan func(...any) error, more ...any) (domain.Article, error) {
+	var a domain.Article
+	var bookmarkTitle, articleTitle string
+	err := scan(append([]any{&a.Id, &a.Url, &bookmarkTitle, &articleTitle, &a.Byline, &a.ContentType,
+		&a.HasText, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read}, more...)...)
+	a.Title = cmp.Or(bookmarkTitle, articleTitle, a.Url)
+	return a, err
+}
+
+// FindArticles returns the user's read later articles. The unread ones come
+// first: those the user started, by when they were last read, and then the
+// others, by when they were added. At most maxRead read ones follow.
+func (store *Store) FindArticles(userId, maxDownloadAttempts, maxRead int) ([]domain.Article, error) {
+	rows, err := store.db.Query(`
+		SELECT * FROM (
+			SELECT `+articleColumns+`
+			FROM read_later rl JOIN bookmarks b ON b.id = rl.bookmark_id
+			WHERE rl.user_id = ? AND b.readlater = 1 AND rl.read_at IS NULL
+			ORDER BY rl.position > 0 DESC, CASE WHEN rl.position > 0 THEN rl.position_updated ELSE rl.added END DESC, rl.id DESC
+		)
+		UNION ALL
+		SELECT * FROM (
+			SELECT `+articleColumns+`
+			FROM read_later rl JOIN bookmarks b ON b.id = rl.bookmark_id
+			WHERE rl.user_id = ? AND b.readlater = 1 AND rl.read_at IS NOT NULL
+			ORDER BY rl.read_at DESC, rl.id DESC
+			LIMIT ?
+		)`, maxDownloadAttempts, userId, maxDownloadAttempts, userId, maxRead)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var articles []domain.Article
+	for rows.Next() {
+		article, err := scanArticle(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		articles = append(articles, article)
+	}
+	return articles, rows.Err()
+}
+
+// GetArticle returns one of the user's articles with its text, or false. The
+// bookmark does not have to be marked as read later any more.
+func (store *Store) GetArticle(userId int, id int64, maxDownloadAttempts int) (article domain.Article, content string, found bool, err error) {
+	row := store.db.QueryRow(`
+		SELECT `+articleColumns+`, COALESCE(rl.content, '')
+		FROM read_later rl JOIN bookmarks b ON b.id = rl.bookmark_id
+		WHERE rl.user_id = ? AND rl.id = ?`, maxDownloadAttempts, userId, id)
+	article, err = scanArticle(row.Scan, &content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Article{}, "", false, nil
+	}
+	return article, content, err == nil, err
+}
+
+// GetArticleImages returns the stored images of an article by their original
+// address, without their data.
+func (store *Store) GetArticleImages(articleId int64) (map[string]article.Image, error) {
+	rows, err := store.db.Query("SELECT id, url, width, height FROM article_images WHERE article_id = ? AND data IS NOT NULL", articleId)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	images := map[string]article.Image{}
+	for rows.Next() {
+		var id int64
+		var address string
+		var image article.Image
+		if err := rows.Scan(&id, &address, &image.Width, &image.Height); err != nil {
+			return nil, err
+		}
+		image.Path = fmt.Sprintf("/articles/%d/images/%d", articleId, id)
+		images[address] = image
+	}
+	return images, rows.Err()
+}
+
+// SetArticleRead marks an article as read or unread. It returns false if the
+// user has no such article.
+func (store *Store) SetArticleRead(userId int, id int64, read bool) (bool, error) {
+	var readAt any
+	if read {
+		readAt = time.Now().Unix()
+	}
+	return store.updateArticle("UPDATE read_later SET read_at = ? WHERE user_id = ? AND id = ?", readAt, userId, id)
+}
+
+// SetArticlePosition saves the place in an article. It returns false if the
+// user has no such article.
+func (store *Store) SetArticlePosition(userId int, id int64, position int) (bool, error) {
+	return store.updateArticle("UPDATE read_later SET position = ?, position_updated = ? WHERE user_id = ? AND id = ?",
+		position, time.Now().Unix(), userId, id)
+}
+
+func (store *Store) updateArticle(query string, args ...any) (bool, error) {
+	result, err := store.db.Exec(query, args...)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }

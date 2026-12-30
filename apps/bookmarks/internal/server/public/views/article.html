@@ -1,0 +1,49 @@
+{{define "article"}}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{.Article.Title}}</title>
+    <link rel="icon" href="/images/delicious.png">
+    <link rel="stylesheet" href="/styles.css">
+    {{if .Text}}<script type="module" src="/reader.js"></script>{{end}}
+  </head>
+  <body class="reader">
+    <nav class="readerbar">
+      <a href="/readlater">Read Later</a>
+      {{if .Text}}
+      <span class="savestatus" role="status"></span>
+      <button class="returntoplace" type="button" hidden>Back to my place</button>
+      <span class="percent">{{.Article.Percent}}%</span>
+      {{end}}
+    </nav>
+    <main>
+      <article>
+        <header>
+          <h1>{{.Article.Title}}</h1>
+          <p class="articleinfo">
+            {{if .Article.Byline}}{{.Article.Byline}} · {{end}}
+            <a href="{{.Article.Url}}">{{.Article.Site}}</a>
+            {{if .Article.Words}}· {{.Article.Minutes}} min{{end}}
+          </p>
+        </header>
+        {{if .Text}}
+        <div class="articlebody" data-article="{{.Article.Id}}" data-position="{{.Article.Position}}" data-length="{{.Article.Length}}">
+          <div class="place" aria-hidden="true" hidden></div>
+          <div class="articletext">{{.Text}}</div>
+        </div>
+        {{else if .Article.Finished}}
+        <p>This article can only be read <a href="{{.Article.Url}}">on the original site</a>.</p>
+        {{else}}
+        <p>This article is not downloaded yet.</p>
+        {{end}}
+      </article>
+      <footer>
+        {{template "mark-article" .Article}}
+        <a href="/readlater">Read Later</a>
+      </footer>
+    </main>
+  </body>
+</html>
+{{end}}

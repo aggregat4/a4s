@@ -9,6 +9,15 @@
   --error: firebrick;
   --error-background: #ffd0c7;
   --line-length: 80ch;
+  --place: goldenrod;
+  /* The size of what can be clicked or tapped */
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
 }
 
 /* All pages */
@@ -20,6 +29,22 @@ body {
   color: var(--text);
   font-family: sans-serif;
   line-height: 1.5;
+  overflow-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button,
+input:not([type="checkbox"]) {
+  min-height: var(--target-size);
+}
+
+/* Phones zoom in on smaller fields. */
+@media (pointer: coarse) {
+  input,
+  textarea {
+    font-size: 1rem;
+  }
 }
 
 a,
@@ -63,11 +88,19 @@ h1 {
 
 nav {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   padding: 6px;
   border-block: var(--bar-border);
   background-color: var(--bar-background);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-size);
+  }
 
   .signout {
     display: inline;
@@ -121,7 +154,22 @@ nav {
 
 .bmactionbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   column-gap: 12px;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-size);
+  }
+
+  /* Leaves room for the button that "Delete..." opens. */
+  @media (width < 30rem) {
+    time {
+      flex-basis: 100%;
+    }
+  }
 }
 
 /* "Delete..." opens the button that deletes, next to it, and turns into
@@ -129,7 +177,9 @@ nav {
 .deletebookmark {
   position: relative;
 
+  /* The size of the button, but it can be tapped around it. */
   summary {
+    position: relative;
     padding: 0 6px;
     border: 1px solid var(--text-muted);
     border-radius: 3px;
@@ -138,6 +188,12 @@ nav {
     cursor: default;
     font-size: 0.8333rem;
     list-style: none;
+
+    &::after {
+      position: absolute;
+      inset: calc((100% - var(--target-size)) / 2) 0;
+      content: "";
+    }
 
     &::-webkit-details-marker {
       display: none;
@@ -151,8 +207,9 @@ nav {
 
   form {
     position: absolute;
-    top: 0;
+    top: 50%;
     left: calc(100% + 12px);
+    translate: 0 -50%;
   }
 }
 
@@ -197,6 +254,209 @@ nav {
     display: flex;
     align-items: baseline;
     gap: 1rem;
+  }
+}
+
+/* The reading list */
+
+.articleinfo {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.readinglist {
+  max-width: var(--line-length);
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+
+  h2 {
+    display: inline-block;
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1.25rem;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding: 0.5rem 0;
+    border-top: var(--bar-border);
+
+    > div {
+      flex: 1 1 16rem;
+      min-width: 0;
+    }
+
+    a {
+      font-weight: bold;
+    }
+  }
+}
+
+/* Reading an article */
+
+.reader {
+  main {
+    max-width: 38rem;
+    margin: 0 auto;
+    padding: 0 1.25rem 3rem;
+  }
+
+  h1 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2.25rem);
+    line-height: 1.2;
+    text-align: left;
+    text-wrap: balance;
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: var(--bar-border);
+  }
+}
+
+.readerbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  flex-wrap: nowrap;
+  padding-inline: 1.25rem;
+  white-space: nowrap;
+
+  .savestatus {
+    margin-left: auto;
+    color: var(--error);
+  }
+
+  .percent {
+    min-width: 4ch;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
+
+.articlebody {
+  position: relative;
+  margin-top: 1.5rem;
+}
+
+/* The bar next to the paragraph where the reader is. The script sets where that
+   is. */
+.place {
+  position: absolute;
+  top: var(--place-top);
+  left: -0.75rem;
+  width: 4px;
+  height: var(--place-height);
+  border-radius: 2px;
+  background-color: var(--place);
+}
+
+.articletext {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.1875rem;
+  line-height: 1.6;
+
+  /* What a link in the text leads to does not end up below the bar. */
+  [id] {
+    scroll-margin-top: 4rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 2rem 0 0.5rem;
+    font-family: sans-serif;
+    font-size: 1.375rem;
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  h3,
+  h4 {
+    font-size: 1.1875rem;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  figure {
+    margin: 1.5rem 0;
+  }
+
+  figcaption {
+    color: var(--text-muted);
+    font-family: sans-serif;
+    font-size: 0.875rem;
+  }
+
+  blockquote {
+    margin: 1.5rem 0;
+    padding-left: 1rem;
+    border-left: 3px solid var(--text-disabled);
+  }
+
+  /* Too wide for a phone, so these scroll by themselves. */
+  pre,
+  table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  pre {
+    padding: 0.75rem;
+    background-color: whitesmoke;
+    line-height: 1.4;
+  }
+
+  pre,
+  code {
+    font-size: 0.875em;
+  }
+
+  pre code {
+    font-size: inherit;
+  }
+
+  :not(pre) > code,
+  a {
+    overflow-wrap: anywhere;
+  }
+
+  td,
+  th {
+    padding: 0.25rem 0.5rem;
+    vertical-align: top;
+  }
+}
+
+.missing-image {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border: 1px dashed var(--text-disabled);
+  color: var(--text-muted);
+  font-family: sans-serif;
+  font-size: 0.875rem;
+
+  &::before {
+    content: attr(aria-label);
   }
 }
 

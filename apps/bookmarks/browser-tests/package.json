@@ -1,0 +1,17 @@
+{
+  "name": "a4-bookmarks-browser-tests",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "test": "tsc --noEmit && playwright test --project=chromium --project=phone",
+    "test:cross-browser": "playwright test --project=firefox --project=mobile-webkit"
+  },
+  "license": "Apache-2.0",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/node": "26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

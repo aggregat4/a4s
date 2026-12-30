@@ -1,6 +1,7 @@
 packages:
   - apps/*/client
   - apps/idp/browser-tests
+  - apps/bookmarks/browser-tests
 
 allowBuilds:
   esbuild: true

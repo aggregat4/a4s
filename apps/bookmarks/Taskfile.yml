@@ -9,3 +9,7 @@ tasks:
   test:
     cmds:
       - go test ./...
+  test:browser:
+    desc: Test the pages in Chromium, which Playwright must have installed
+    cmds:
+      - pnpm --dir browser-tests test

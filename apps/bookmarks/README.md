@@ -2,7 +2,7 @@
 
 A really simple web based bookmark storage and retrieval system that can be easily integrated in bookmarklets and extensions and which can serve as a very basic replacement for `del.icio.us`- or `pinboard`-like services.
 
-In addition to storing, editing and searching bookmarks, the system also contains a simple webpage archiver. If you mark a page as read later it will be fetched and the contents of the page will be reduced to just the content and the page is stored in the database. These archived pages are then made available to clients through an RSS feed.
+In addition to storing, editing and searching bookmarks, the system also contains a simple webpage archiver. If you mark a page as read later it will be fetched and the contents of the page will be reduced to just the content and the page is stored in the database. These archived pages can be read in Bookmarks, which keeps your place in each of them, and the unread ones are available to clients through an RSS feed.
 
 ## Starting the Server
 
@@ -47,7 +47,7 @@ All queries use bound variables to prevent SQL injection attacks.
 
 All pages are generated using go templates and all database strings are automatically escaped for the corresponding context they are used. This prevents Cross Site Scripting (XSS) attacks.
 
-Requests that change something are rejected when they come from another site, which prevents Cross Site Request Forgery (CSRF). Pages also tell the browser to run no scripts and not to let other sites show them in a frame.
+Requests that change something are rejected when they come from another site, which prevents Cross Site Request Forgery (CSRF). Pages also tell the browser to run no scripts and not to let other sites show them in a frame. Only the page of an article runs a script, which comes from Bookmarks itself. The text of articles is sanitised, and their images are served in a way that keeps scripts in them from running.
 
 It is a good idea to operate the service behind a reverse proxy so you can layer concerns like HTTPS and rate limiting on top of it.
 
@@ -63,6 +63,13 @@ versioned Linux deployment archive using:
 ```bash
 task package APP=bookmarks VERSION=v1.5.0
 ```
+
+## Testing
+
+`task bookmarks:test` runs the Go tests, and `task bookmarks:test:browser` the
+browser tests in Chromium, at the size of a computer and of a phone. The browser
+tests start a server of their own, where they add articles without downloading
+them.
 
 ## Migrating from Pinboard
 
@@ -92,9 +99,9 @@ User authentication uses OpenID Connect. No credentials are stored.
 
 After logging into the application a cookie is set that is symmetrically encrypted and which contains the userid of the authenticated user.
 
-A crawler in the server regularly downloads the pages marked as read later.
+A crawler in the server regularly downloads the pages marked as read later. It stores their text and copies of their images in the database, until the bookmark is deleted.
 
-The web application is completely JavaScript free, not for ideological reasons but simply because it doesn't need any at the moment.
+The web application needs JavaScript only for keeping your place in an article. Everything else works without it, not for ideological reasons but simply because it doesn't need any at the moment. [READER.md](READER.md) describes how reading works.
 
 The application supports adding, editing, searching and showing all bookmarks.
 

@@ -27,10 +27,11 @@ import (
 //go:embed public/views/*.html
 var viewTemplates embed.FS
 
-//go:embed public/styles.css public/images/delicious.png
+//go:embed public/styles.css public/reader.js public/images/delicious.png
 var assets embed.FS
 
-// Pages load styles and images only from Bookmarks itself, and run no scripts.
+// Pages load styles and images only from Bookmarks itself, and run no scripts,
+// except for the article page.
 // There is deliberately no form-action: browsers apply it to redirects too, and
 // a form sent after the session ended leads to the OpenID Provider.
 const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
@@ -48,13 +49,24 @@ type Controller struct {
 // that cannot be read, for example after the secret key changed, counts as
 // logged out, and logging in replaces it.
 func NewHandler(controller *Controller, sessions *session.Manager) http.Handler {
+	return NewHandlerWithSignIn(controller, func(pages http.Handler) http.Handler {
+		mux := http.NewServeMux()
+		mux.Handle("GET /oidccallback", sessions.CallbackHandler())
+		mux.Handle("POST /auth/logout", sessions.LogoutHandler())
+		mux.Handle("/", pages)
+		authenticate := sessions.OIDCMiddleware(isPublic)
+		return authenticate(sessions.WithUser(mux))
+	})
+}
+
+// NewHandlerWithSignIn returns the handler with another way to sign in, such as
+// the one of the browser tests. signIn wraps the pages and sets the user of
+// each request with session.ContextWithUserID.
+func NewHandlerWithSignIn(controller *Controller, signIn func(pages http.Handler) http.Handler) http.Handler {
 	controller.init()
 	mux := http.NewServeMux()
 	controller.routes(mux)
-	mux.Handle("GET /oidccallback", sessions.CallbackHandler())
-	mux.Handle("POST /auth/logout", sessions.LogoutHandler())
-	authenticate := sessions.OIDCMiddleware(isPublic)
-	return withMiddleware(authenticate(sessions.WithUser(mux)))
+	return withMiddleware(signIn(mux))
 }
 
 // withMiddleware logs each request, recovers from panics, compresses
@@ -105,7 +117,7 @@ func (controller *Controller) init() {
 }
 
 func (controller *Controller) routes(mux *http.ServeMux) {
-	for _, path := range []string{"/styles.css", "/images/delicious.png"} {
+	for _, path := range []string{"/styles.css", "/reader.js", "/images/delicious.png"} {
 		mux.HandleFunc("GET "+path, serveAsset(path))
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -116,6 +128,7 @@ func (controller *Controller) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /addbookmark", controller.showAddBookmark)
 	mux.HandleFunc("POST /deletebookmark", controller.deleteBookmark)
 	mux.HandleFunc("GET /feeds/{id}", controller.showFeed)
+	controller.articleRoutes(mux)
 }
 
 // UserForSubject finds or creates the Bookmarks user of an OIDC subject. The
@@ -254,7 +267,7 @@ func (controller *Controller) showBookmarks(w http.ResponseWriter, r *http.Reque
 		RightOffset = bookmarks[controller.Config.BookmarksPageSize-1].Created.Unix()
 	}
 
-	feedId, err := controller.Store.GetOrCreateFeedIdForUser(userid)
+	feedUrl, err := controller.feedUrl(userid)
 	if err != nil {
 		controller.handleInternalServerError(w, err)
 		return
@@ -268,7 +281,12 @@ func (controller *Controller) showBookmarks(w http.ResponseWriter, r *http.Reque
 		HasRight:    HasRight,
 		RightOffset: RightOffset,
 		SearchQuery: searchQuery,
-		RssFeedUrl:  controller.Config.DeliciousBookmarksBaseUrl + "/feeds/" + feedId})
+		RssFeedUrl:  feedUrl})
+}
+
+func (controller *Controller) feedUrl(userid int) (string, error) {
+	feedId, err := controller.Store.GetOrCreateFeedIdForUser(userid)
+	return controller.Config.DeliciousBookmarksBaseUrl + "/feeds/" + feedId, err
 }
 
 func (controller *Controller) showAddBookmark(w http.ResponseWriter, r *http.Request) {
@@ -362,11 +380,10 @@ func (controller *Controller) showFeed(w http.ResponseWriter, r *http.Request) {
 
 	for _, readLaterBookmark := range readLaterBookmarks {
 		if readLaterBookmark.SuccessfullyRetrieved {
-			contentTypeIsHtml := readLaterBookmark.ContentType == "" || strings.Contains(readLaterBookmark.ContentType, "text/html")
 			item := &feeds.Item{
 				Title:   readLaterBookmark.Title,
 				Link:    &feeds.Link{Href: readLaterBookmark.Url},
-				Content: lang.IfElse(contentTypeIsHtml, readLaterBookmark.Content, "Content is not HTML."),
+				Content: lang.IfElse(domain.IsHtml(readLaterBookmark.ContentType), readLaterBookmark.Content, "Content is not HTML."),
 				Id:      readLaterBookmark.Url + "#" + strconv.FormatInt(readLaterBookmark.RetrievalTime.Unix(), 10),
 				Author:  &feeds.Author{Name: readLaterBookmark.Byline},
 				Created: readLaterBookmark.RetrievalTime,
