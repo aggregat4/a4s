@@ -39,6 +39,7 @@ type Configuration struct {
 	MaxContentDownloadAttempts       int
 	MaxContentDownloadTimeoutSeconds int
 	MaxContentDownloadSizeBytes      int
+	MaxImageSizeBytes                int
 	MaxBookmarksToDownload           int
 	FeedCrawlingIntervalSeconds      int
 	MonthsToAddToFeed                int
@@ -60,4 +61,17 @@ type ReadLaterBookmark struct {
 type FeedCandidate struct {
 	BookmarkId int
 	UserId     int
+}
+
+// WaitingImage is an image of an article that has no stored copy yet.
+type WaitingImage struct {
+	Id  int64
+	Url string
+}
+
+// StoredImage is the copy of an image. Width and Height are 0 if unknown.
+type StoredImage struct {
+	ContentType   string
+	Width, Height int
+	Data          []byte
 }

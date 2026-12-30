@@ -37,6 +37,7 @@ Settings come from environment variables:
 | `BOOKMARKS_DOWNLOAD_ATTEMPTS` | Tries for an article | `3` |
 | `BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS` | Time for one download | `20` |
 | `BOOKMARKS_DOWNLOAD_MAX_BYTES` | Size of one download | `2097152` |
+| `BOOKMARKS_IMAGE_MAX_BYTES` | Size of one image in an article. Larger ones are not stored | `5242880` |
 
 ## Security
 

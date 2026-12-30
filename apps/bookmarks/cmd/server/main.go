@@ -24,6 +24,7 @@
 //	BOOKMARKS_DOWNLOAD_ATTEMPTS         tries for an article (default 3)
 //	BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS  time for one (default 20)
 //	BOOKMARKS_DOWNLOAD_MAX_BYTES        size of one (default 2097152)
+//	BOOKMARKS_IMAGE_MAX_BYTES           size of an image in one (default 5242880)
 package main
 
 import (
@@ -60,6 +61,7 @@ func run() error {
 		MaxContentDownloadAttempts:       env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_ATTEMPTS", 3),
 		MaxContentDownloadTimeoutSeconds: env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS", 20),
 		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_MAX_BYTES", 2*1024*1024),
+		MaxImageSizeBytes:                env.GetIntFromEnv("BOOKMARKS_IMAGE_MAX_BYTES", 5*1024*1024),
 		MaxBookmarksToDownload:           env.GetIntFromEnv("BOOKMARKS_CRAWL_BATCH", 20),
 		FeedCrawlingIntervalSeconds:      env.GetIntFromEnv("BOOKMARKS_CRAWL_INTERVAL_SECONDS", 5*60),
 		MonthsToAddToFeed:                env.GetIntFromEnv("BOOKMARKS_FEED_MONTHS", 6),

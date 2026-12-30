@@ -150,4 +150,26 @@ var bookmarkMigrations = []migrations.Migration{
 			WHERE readlater = 1 AND NOT EXISTS (SELECT 1 FROM read_later rl WHERE rl.bookmark_id = b.id);
 		`,
 	},
+	// Articles are shown with copies of their images
+	{SequenceId: 10,
+		Sql: `
+		-- Both are empty until the crawler has examined the text
+		ALTER TABLE read_later ADD COLUMN text_length INTEGER;
+		ALTER TABLE read_later ADD COLUMN words INTEGER;
+
+		-- data is empty until the image is downloaded, width and height are 0 if unknown
+		CREATE TABLE article_images (
+		id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+		article_id INTEGER NOT NULL,
+		url TEXT NOT NULL,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		content_type TEXT,
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		data BLOB,
+		UNIQUE(article_id, url),
+		FOREIGN KEY(article_id) REFERENCES read_later(id) ON DELETE CASCADE
+		);
+		`,
+	},
 }

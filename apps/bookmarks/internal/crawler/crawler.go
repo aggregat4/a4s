@@ -8,7 +8,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -42,6 +41,12 @@ func (crawler *Crawler) Run(ctx context.Context) {
 			}
 			if err := downloadNewReadLaterItems(ctx, crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
 				log.Printf("Error finding bookmarks to download: %s", err)
+			}
+			if err := examineArticles(crawler.Store); err != nil {
+				log.Printf("Error examining articles: %s", err)
+			}
+			if err := downloadImages(ctx, crawler.Store, downloadHttpClient, crawler.Config); err != nil {
+				log.Printf("Error finding images to download: %s", err)
 			}
 		}
 	}
@@ -91,6 +96,9 @@ func downloadContent(ctx context.Context, urlString string, client *http.Client,
 		return domain.ReadLaterBookmarkWithContent{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("the server answered %s", resp.Status)
+	}
 
 	contentType := resp.Header.Get("Content-Type")
 
@@ -102,24 +110,17 @@ func downloadContent(ctx context.Context, urlString string, client *http.Client,
 
 	content := string(bodyBytes)
 
-	realUrl, err := url.Parse(urlString)
-	if err == nil {
-		article, err := readability.FromReader(strings.NewReader(content), realUrl)
-		if err != nil {
-			return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("error parsing content from %s: %w", urlString, err)
-		} else {
-			// log.Println(article.Content)
-			// log.Println(article.TextContent)
-			return domain.ReadLaterBookmarkWithContent{
-				RetrievalTime: time.Now(),
-				Title:         article.Title,
-				Byline:        article.Byline,
-				Content:       article.Content,
-				ContentType:   contentType}, nil
-		}
-	} else {
-		return domain.ReadLaterBookmarkWithContent{}, err
+	// Relative addresses count from where redirects led.
+	article, err := readability.FromReader(strings.NewReader(content), resp.Request.URL)
+	if err != nil {
+		return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("error parsing content from %s: %w", urlString, err)
 	}
+	return domain.ReadLaterBookmarkWithContent{
+		RetrievalTime: time.Now(),
+		Title:         article.Title,
+		Byline:        article.Byline,
+		Content:       article.Content,
+		ContentType:   contentType}, nil
 }
 
 func findNewFeedCandidates(store *repository.Store) error {
