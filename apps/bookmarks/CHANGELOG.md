@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.1.0] - 2026-12-30
+
 ### Added
 
 - Articles can be read in Bookmarks. "Read Later" lists them, with the ones you
@@ -25,7 +27,6 @@ Release notes for a tag are taken from the matching version section, so the
 - Articles marked as read leave the feed.
 - The pages fit the screens of phones and tablets, with larger buttons and links
   for touch.
-
 - The text of an article is kept until its bookmark is deleted. Before, it was
   deleted with the age that `BOOKMARKS_FEED_MONTHS` sets, which now only limits
   the feed. Articles that had expired are downloaded again.
