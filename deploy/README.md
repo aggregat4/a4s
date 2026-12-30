@@ -346,8 +346,9 @@ also sends a test message:
 sudo bash ~/a4s-deploy/deploy/scripts/setup-disk-space.sh
 ```
 
-The deployer never removes its database backups in `/opt/a4services/backups`.
-Once a newer backup has been pulled, they can be deleted.
+After a successful deployment, the deployer keeps the three newest backups of
+each database in `/opt/a4services/backups` and deletes the older ones that it
+made. It leaves other files there alone.
 
 ## Deploying on the live host
 

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Checks which backups deploy/scripts/deploy-service.sh deletes.
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+backup_dir=$(mktemp -d)
+trap 'rm -rf "$backup_dir"' EXIT
+
+# Only this function, because the script deploys when it runs.
+eval "$(sed -n -e '/^KEEP_BACKUPS=/p' -e '/^prune_backups() {/,/^}/p' "$repo_root/deploy/scripts/deploy-service.sh")"
+log() { :; }
+
+# The versions do not sort like the dates, and neither do the files' times.
+old=(
+  app.db.v1.9.0-to-v1.10.0.20261101T120000.bak
+  app.db.v1.10.0-to-v1.11.0.20261201T120000.bak
+)
+kept=(
+  app.db.v1.11.0-to-v1.2.0.20261230T141028.bak
+  app.db.v1.2.0-to-v1.3.0.20261230T152856.bak
+  app.db.v1.3.0-to-v2.0.0.20270101T000000.bak
+  # Not made by the deployer, or of another database
+  app.db.v1.0.0-to-v1.1.0.bak
+  app.db.bak
+  app-before-restore-20260101T000000
+  other.db.v1.0.0-to-v1.1.0.20250101T000000.bak
+  my-app.db.v1.0.0-to-v1.1.0.20250101T000000.bak
+)
+for name in "${kept[@]}" "${old[@]}"; do : >"$backup_dir/$name"; done
+
+for run in first second; do
+  prune_backups app.db
+  if ! diff <(printf '%s\n' "${kept[@]}" | sort) <(ls "$backup_dir" | sort); then
+    echo "the $run run did not keep the right backups" >&2
+    exit 1
+  fi
+done
+prune_backups missing.db

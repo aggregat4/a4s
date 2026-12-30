@@ -22,6 +22,8 @@
 #   * the database is copied with the SQLite backup API and the copy is
 #     integrity-checked before the service is touched; a transient lock is
 #     waited out (busy timeout) and retried up to three times;
+#   * after a successful deployment the three newest backups of each database are
+#     kept, and older ones deleted; a failed deployment deletes none;
 #   * the release lives in a new root-owned version directory and `current` is
 #     switched with a relative symlink plus an atomic rename;
 #   * the OpenID Provider's configuration is checked with the new release before
@@ -36,6 +38,7 @@ set -euo pipefail
 SERVICES_ROOT=/opt/a4services
 DEFAULT_ARCHIVE_DIR=/opt/a4services/releases
 DEFAULT_BACKUP_DIR=/opt/a4services/backups
+KEEP_BACKUPS=3
 
 dry_run=0
 archive_dir=$DEFAULT_ARCHIVE_DIR
@@ -46,7 +49,19 @@ version=
 log() { printf '[deploy] %s\n' "$*"; }
 die() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 
-usage() { sed -n '3,32p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,34p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Deletes all but the newest backups of a database. Only names that this script
+# gives count: people keep other copies in the same directory.
+prune_backups() { # database-file-name
+  local stamp='[0-9]{8}T[0-9]{6}' name
+  find "$backup_dir" -maxdepth 1 -type f -name "$1.v*-to-v*.bak" -printf '%f\n' |
+    sed -nE "s/^.*\.(${stamp})\.bak$/\1 &/p" | sort -r | tail -n "+$((KEEP_BACKUPS + 1))" | cut -d' ' -f2- |
+    while IFS= read -r name; do
+      rm -f -- "${backup_dir}/${name}" || return 1
+      log "deleted old backup: ${name}"
+    done
+}
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -151,7 +166,7 @@ fi
 
 if [[ $dry_run -eq 1 ]]; then
   log "would unpack into ${TARGET} (root:root), switch ${ROOT}/current, restart ${SERVICE}.service"
-  log "would back up ${ROOT}/${DATA_DIR}/${DB_GLOB} into ${backup_dir}"
+  log "would back up ${ROOT}/${DATA_DIR}/${DB_GLOB} into ${backup_dir}, and keep the newest ${KEEP_BACKUPS} of each"
   log "would verify http://127.0.0.1:${PORT}${PROBE} == ${EXPECT}"
   exit 0
 fi
@@ -159,6 +174,7 @@ fi
 # ------------------------------------------------------- database backup ----
 install -d -o root -g root -m 0700 "$backup_dir"
 backups=()
+databases=()
 shopt -s nullglob
 for db in "${ROOT}/${DATA_DIR}/"${DB_GLOB}; do
   [[ -f $db ]] || continue
@@ -185,6 +201,7 @@ for db in "${ROOT}/${DATA_DIR}/"${DB_GLOB}; do
   result=$(sqlite3 "$dest" "PRAGMA integrity_check;")
   [[ $result == ok ]] || die "integrity check of ${dest} reported: ${result}"
   backups+=("$dest")
+  databases+=("$(basename "$db")")
 done
 shopt -u nullglob
 [[ ${#backups[@]} -gt 0 ]] || log "WARNING: no database file matched ${ROOT}/${DATA_DIR}/${DB_GLOB}"
@@ -247,4 +264,8 @@ systemctl is-active --quiet "${SERVICE}.service" ||
 trap - EXIT
 log "deployed ${app} v${version} (previous ${previous})"
 if [[ ${#backups[@]} -gt 0 ]]; then log "database backup: ${backups[0]}"; fi
+# The deployment has succeeded, whatever happens here.
+for database in "${databases[@]}"; do
+  prune_backups "$database" || log "WARNING: could not delete old backups of ${database}"
+done
 exit 0
