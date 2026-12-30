@@ -129,6 +129,36 @@ test("following a link in a PDF keeps the place, and a button leads back", async
   await expect(backButton(page)).toBeHidden();
 });
 
+test("the reading list has the page that a PDF was left at", async ({ page }) => {
+  const article = await addPdf(page, 30);
+  const leave = () => page.getByRole("link", { name: "Read Later" }).first().click();
+  const started = page.getByRole("region", { name: "Continue reading" });
+  await open(page, article);
+  // Without waiting for the place to follow.
+  await scrollToPage(page, 3);
+  await leave();
+  await expect(started).toContainText("page 3 of 30");
+
+  // Far ahead.
+  await open(page, article);
+  await expect(progress(page)).toHaveText("3 / 30");
+  await scrollToPage(page, 20);
+  await leave();
+  await expect(started).toContainText("page 20 of 30");
+});
+
+test("scrolling far ahead in a PDF can be undone", async ({ page }) => {
+  const article = await addPdf(page, 30);
+  await open(page, article);
+  await scrollToPage(page, 20);
+  await expect.poll(() => savedPage(page, article)).toBe(20);
+  await expect(backButton(page)).toHaveText("Back to page 1");
+  await backButton(page).click();
+  await expect(progress(page)).toHaveText("1 / 30");
+  await expect(backButton(page)).toBeHidden();
+  await expect.poll(() => savedPosition(page, article)).toBe(0);
+});
+
 test("the end of a PDF can be reached", async ({ page }) => {
   // Slides are less high than the screen.
   const article = await addPdf(page, 12, { size: [800, 450] });

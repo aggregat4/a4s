@@ -9,11 +9,14 @@ import { placeSaver } from "/placesaver.js";
 
 /** The length of a page, as in domain.PdfPageLength. */
 const PAGE_LENGTH = 1000;
-/** How long the pages have to stay where they are to become the place. */
-const DWELL_MS = 1500;
+/**
+ * How long the pages have to stay where they are to become the place. This is
+ * short, so that the place is saved before the reader goes back to the list.
+ */
+const DWELL_MS = 500;
 /** Reading height, as a part of the height of the screen. */
 const READING_HEIGHT = 0.25;
-/** Stops to read far away from the place before it moves there. */
+/** Stops to read where a link has led, far away, before the place moves there. */
 const STOPS_TO_MOVE_FAR = 3;
 /** More screens than this away from the place is far. */
 const FAR_SCREENS = 3;
@@ -38,11 +41,21 @@ let current = place;
 let restingTop = null;
 let ready = false;
 let farAway = false;
+/** Whether a link has led away from the place. */
+let followedLink = false;
 let stopsFarAway = 0;
-let dwellTimer;
+/** The place before the reader scrolled far away from it. */
+let previousPlace = null;
+let dwellTimer = null;
+
+// Before that of placeSaver, so that it saves the last place too.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") settle();
+});
 
 const savePosition = placeSaver(article, place, (position) => {
   place = position;
+  previousPlace = null;
   if (ready) goTo(place);
   else current = place;
 });
@@ -52,9 +65,16 @@ function startWorker() {
   return new Worker(policy ? policy.createScriptURL("") : WORKER_URL, { type: "module" });
 }
 
+class LinkService extends PDFLinkService {
+  goToDestination(destination) {
+    followedLink = true;
+    return super.goToDestination(destination);
+  }
+}
+
 const eventBus = new EventBus();
 // A link leads to a place, and does not change the size of the pages.
-const linkService = new PDFLinkService({ eventBus, ignoreDestinationZoom: true });
+const linkService = new LinkService({ eventBus, ignoreDestinationZoom: true });
 const viewer = new PDFViewer({
   container: scroller,
   viewer: pages,
@@ -133,8 +153,8 @@ function pageOf(position) {
 
 function showProgress() {
   progress.textContent = `${pageOf(current)} / ${viewer.pagesCount}`;
-  returnButton.hidden = !farAway;
-  returnButton.textContent = `Back to page ${pageOf(place)}`;
+  returnButton.hidden = previousPlace === null && !(farAway && followedLink);
+  returnButton.textContent = `Back to page ${pageOf(previousPlace ?? place)}`;
 }
 
 function isFarAway() {
@@ -143,25 +163,54 @@ function isFarAway() {
 
 /** Scrolls to a position, which is not reading on. */
 function goTo(position) {
-  clearTimeout(dwellTimer);
+  stopDwelling();
   current = position;
   scroller.scrollTo({ top: scrollTopFor(position), behavior: "instant" });
   restingTop = scroller.scrollTop;
   farAway = isFarAway();
+  if (!farAway) followedLink = false;
   stopsFarAway = 0;
   showProgress();
 }
 
+function stopDwelling() {
+  clearTimeout(dwellTimer);
+  dwellTimer = null;
+}
+
+function startDwelling() {
+  stopDwelling();
+  dwellTimer = setTimeout(onDwell, DWELL_MS);
+}
+
+/** Does not wait any longer for the place to follow. */
+function settle() {
+  if (dwellTimer !== null) onDwell();
+}
+
 function onDwell() {
+  stopDwelling();
+  if (!farAway) followedLink = false;
   if (current === place) return;
   // Looking back at something: the place is still on the screen, further down.
   if (current < place && scrollTopFor(place) - scroller.scrollTop < scroller.clientHeight / 2) return;
-  if (farAway && ++stopsFarAway < STOPS_TO_MOVE_FAR) return;
-  place = current;
+  if (farAway && followedLink && ++stopsFarAway < STOPS_TO_MOVE_FAR) return;
+  setPlace(current, farAway ? place : null);
+}
+
+function setPlace(position, previous) {
+  place = position;
+  previousPlace = previous;
   farAway = false;
+  followedLink = false;
   stopsFarAway = 0;
   showProgress();
-  savePosition(place);
+  savePosition(place, { now: true });
+}
+
+function onReturn() {
+  if (previousPlace !== null) setPlace(previousPlace, null);
+  goTo(place);
 }
 
 function onScroll() {
@@ -174,8 +223,7 @@ function onScroll() {
   farAway = isFarAway();
   if (!farAway) stopsFarAway = 0;
   showProgress();
-  clearTimeout(dwellTimer);
-  dwellTimer = setTimeout(onDwell, DWELL_MS);
+  startDwelling();
 }
 
 /** Changes the size of the pages, and stays where the reader is. */
@@ -184,7 +232,7 @@ function resize(change) {
   const position = current;
   change();
   goTo(position);
-  if (current !== place) dwellTimer = setTimeout(onDwell, DWELL_MS);
+  if (current !== place) startDwelling();
 }
 
 function fitPages() {
@@ -213,7 +261,10 @@ eventBus.on("pagesloaded", () => {
 // The page opens at the place, not where it was scrolled to.
 history.scrollRestoration = "manual";
 scroller.addEventListener("scroll", onScroll, { passive: true });
-returnButton.addEventListener("click", () => goTo(place));
+returnButton.addEventListener("click", onReturn);
+pages.addEventListener("click", settle);
+// Before the click on a link there loads the reading list, which shows the place.
+document.querySelector(".readerbar").addEventListener("pointerdown", settle);
 document.querySelector(".zoomin").addEventListener("click", () => resize(() => viewer.increaseScale()));
 document.querySelector(".zoomout").addEventListener("click", () => resize(() => viewer.decreaseScale()));
 addEventListener("resize", () =>

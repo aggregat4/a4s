@@ -9,7 +9,8 @@ const SAVE_TIMEOUT_MS = 10_000;
  * @param {number} savedPosition the position that the server has
  * @param {(position: number) => void} onMoved called when another device has
  *   moved the place
- * @returns {(position: number) => void} saves a new position, after a moment
+ * @returns {(position: number, options?: { now: boolean }) => void} saves a new
+ *   position, after a moment or now
  */
 export function placeSaver(article, savedPosition, onMoved) {
   const positionUrl = `/articles/${article}/position`;
@@ -89,11 +90,12 @@ export function placeSaver(article, savedPosition, onMoved) {
     if (unsaved) save();
   });
 
-  return (next) => {
+  return (next, { now = false } = {}) => {
     position = next;
     unsaved = true;
     // Holding down a key moves through many paragraphs.
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 300);
+    if (now) save();
+    else saveTimer = setTimeout(save, 300);
   };
 }

@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- "Read Later" shows the page that a PDF was left at. It showed an older one, or
+  none, after scrolling several screens ahead or leaving soon after scrolling.
+
 ## [v2.4.0] - 2026-12-30
 
 ### Added

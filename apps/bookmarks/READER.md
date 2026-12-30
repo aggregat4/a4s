@@ -50,10 +50,12 @@ read. This is the design and the plan; the README describes the result.
   is the same on every screen and at every zoom. Only the browser knows how many
   pages there are, and tells the server when it first opens the PDF.
 - The place moves by the same rules as in an article, except that it is not a
-  paragraph: it follows once the pages have not moved for a moment. There is no
-  marker, and tapping does not set it.
+  paragraph: it follows once the pages have not moved for half a second, or as
+  soon as the reader taps them or leaves. There is no marker, so the page number
+  in the bar has to be the one that is saved.
+- Scrolling far away moves the place too, and a button takes that back.
 - After following a link far away, the place stays until the reader has stopped
-  there three times, and a button leads back.
+  there three times, and the button leads back.
 - The file is always sent as a download. PDF.js has a worker, which may compile
   WebAssembly to decode some images, and pages may not.
 
