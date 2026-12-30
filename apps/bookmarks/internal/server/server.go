@@ -29,7 +29,7 @@ import (
 //go:embed public/views/*.html
 var viewTemplates embed.FS
 
-//go:embed public/styles.css public/reader.js public/manifest.json public/images
+//go:embed public/styles.css public/reader.js public/placesaver.js public/manifest.json public/images
 var assets embed.FS
 
 // Pages load styles and images only from Bookmarks itself, and run no scripts,
@@ -126,7 +126,7 @@ func (controller *Controller) init() {
 
 func (controller *Controller) routes(mux *http.ServeMux) {
 	for _, path := range []string{
-		"/styles.css", "/reader.js", "/manifest.json",
+		"/styles.css", "/reader.js", "/placesaver.js", "/manifest.json",
 		"/images/delicious.png", "/images/icon.svg",
 		"/images/icon-192.png", "/images/icon-512.png", "/images/apple-touch-icon.png",
 	} {

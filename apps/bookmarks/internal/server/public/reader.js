@@ -2,6 +2,8 @@
 // saved as the offset of its start in the text without markup. READER.md
 // describes when it moves.
 
+import { placeSaver } from "/placesaver.js";
+
 /** How long a paragraph has to stay at reading height to become the place. */
 const DWELL_MS = 1500;
 /** Reading height, as a part of the height of the screen. */
@@ -10,8 +12,6 @@ const READING_HEIGHT = 0.25;
 const PARAGRAPHS_TO_MOVE_FAR = 3;
 /** Scrolling less than this, in pixels, is not reading on. */
 const MIN_SCROLL = 48;
-/** A request without an answer must not keep later places from being saved. */
-const SAVE_TIMEOUT_MS = 10_000;
 
 const BLOCKS =
   "p, div, section, article, aside, li, dt, dd, pre, blockquote, figure, figcaption, summary, details, tr, caption, h1, h2, h3, h4, h5, h6";
@@ -21,9 +21,7 @@ const text = body.querySelector(".articletext");
 const marker = body.querySelector(".place");
 const percent = document.querySelector(".percent");
 const wordsLeft = document.querySelector(".wordsleft");
-const saveStatus = document.querySelector(".savestatus");
 const returnButton = document.querySelector(".returntoplace");
-const positionUrl = `/articles/${body.dataset.article}/position`;
 
 /**
  * Finds the paragraphs: text in the same block, up to an empty line made of two
@@ -64,11 +62,7 @@ const paragraphs = findParagraphs();
 
 /** The paragraph that is the place. */
 let place = paragraphAt(Number(body.dataset.position));
-/** The position that the server has. */
-let savedPosition = Number(body.dataset.position);
-let unsaved = false;
-let saving = false;
-let saveTimer;
+let savePosition;
 /** Where the place was on the screen when it was set, until the user scrolls. */
 let restingTop = null;
 /** The paragraph at reading height, and the timer that makes it the place. */
@@ -169,71 +163,15 @@ function setPlace(index) {
   previousPlace = null;
   showReturnButton();
   showPlace();
-  unsaved = true;
-  // Holding down a key moves through many paragraphs.
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 300);
+  savePosition(paragraphs[place].start);
 }
 
-function send(position) {
-  return fetch(positionUrl, {
-    method: "POST",
-    body: new URLSearchParams({ position }),
-    keepalive: true, // the page may be closing
-    redirect: "manual", // to the sign-in page, when the session has ended
-    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
-  });
-}
-
-/**
- * Saves the place, and again if it has changed in the meantime. There is only
- * one request at a time: one that is overtaken would bring an older place back.
- */
-async function save() {
-  clearTimeout(saveTimer);
-  if (saving) return;
-  saving = true;
-  try {
-    while (unsaved) {
-      const position = paragraphs[place].start;
-      const response = await send(position);
-      if (!response.ok) throw new Error(`the server answered ${response.status}`);
-      savedPosition = position;
-      unsaved = position !== paragraphs[place].start;
-    }
-    saveStatus.textContent = "";
-  } catch {
-    saveStatus.textContent = "Place not saved";
-  } finally {
-    saving = false;
-  }
-}
-
-/** Saves the place of a page that may be closing, which cannot wait. */
-function saveNow() {
-  if (saving) send(paragraphs[place].start).catch(() => {}); // save() reports it
-  else save();
-}
-
-/** Goes to the place that another device has saved in the meantime. */
-async function refresh() {
-  if (unsaved) {
-    await save();
-    return;
-  }
-  try {
-    const response = await fetch(positionUrl, { redirect: "manual" });
-    if (!response.ok) return;
-    const { position } = await response.json();
-    if (unsaved || position === savedPosition) return;
-    savedPosition = position;
-    place = paragraphAt(position);
-    previousPlace = null;
-    showPlace();
-    scrollToPlace();
-  } catch {
-    // Offline. The next place that cannot be saved is reported.
-  }
+/** Goes to the place that another device has saved. */
+function onMoved(position) {
+  place = paragraphAt(position);
+  previousPlace = null;
+  showPlace();
+  scrollToPlace();
 }
 
 function onDwell() {
@@ -313,14 +251,5 @@ if (paragraphs.length > 0) {
   text.addEventListener("click", onClick);
   document.addEventListener("keydown", onKeydown);
   returnButton.addEventListener("click", onReturn);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refresh();
-    else if (unsaved) saveNow();
-  });
-  addEventListener("pageshow", (event) => {
-    if (event.persisted) refresh();
-  });
-  addEventListener("online", () => {
-    if (unsaved) save();
-  });
+  savePosition = placeSaver(body.dataset.article, Number(body.dataset.position), onMoved);
 }
