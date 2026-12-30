@@ -73,6 +73,10 @@ let dwellTimer;
 /** Paragraphs that were read far away from the place. */
 let readFarAway = 0;
 let farAway = false;
+/** The place before a tap far away from it, which may have been a mistake. */
+let previousPlace = null;
+/** Whether text was selected when the finger or mouse button went down. */
+let hadSelection = false;
 
 function paragraphAt(position) {
   return Math.max(0, paragraphs.findLastIndex((paragraph) => paragraph.start <= position));
@@ -80,6 +84,14 @@ function paragraphAt(position) {
 
 function rectOf(index) {
   return paragraphs[index].range.getBoundingClientRect();
+}
+
+/**
+ * The height of the screen. Unlike innerHeight, it does not change when a phone
+ * hides its address bar or the user zooms in.
+ */
+function screenHeight() {
+  return document.documentElement.clientHeight;
 }
 
 /** The last paragraph that starts above y, a height on the screen. */
@@ -99,17 +111,17 @@ function paragraphAbove(y) {
  * of the page, where the last paragraphs cannot scroll any higher.
  */
 function readingLine() {
-  const scrollable = document.documentElement.scrollHeight - innerHeight;
-  const tail = Math.min(innerHeight * (1 - READING_HEIGHT), scrollable);
+  const scrollable = document.documentElement.scrollHeight - screenHeight();
+  const tail = Math.min(screenHeight() * (1 - READING_HEIGHT), scrollable);
   const remaining = Math.max(0, scrollable - scrollY);
-  const line = innerHeight * READING_HEIGHT;
+  const line = screenHeight() * READING_HEIGHT;
   if (tail <= 0 || remaining >= tail) return line;
-  return line + (innerHeight - line) * (1 - remaining / tail);
+  return line + (screenHeight() - line) * (1 - remaining / tail);
 }
 
 function isFarAway() {
   const { top, bottom } = rectOf(place);
-  return bottom < -2 * innerHeight || top > 3 * innerHeight;
+  return bottom < -2 * screenHeight() || top > 3 * screenHeight();
 }
 
 function showPlace() {
@@ -121,17 +133,22 @@ function showPlace() {
   percent.textContent = `${Math.min(100, Math.floor((100 * paragraphs[place].start) / length))}%`;
 }
 
+function showReturnButton() {
+  returnButton.hidden = !farAway && previousPlace === null;
+  returnButton.textContent = previousPlace === null ? "Back to my place" : "Undo";
+}
+
 function restHere() {
   clearTimeout(dwellTimer);
   current = null;
   readFarAway = 0;
   farAway = isFarAway();
-  returnButton.hidden = !farAway;
+  showReturnButton();
   restingTop = rectOf(place).top;
 }
 
 function scrollToPlace() {
-  scrollBy({ top: rectOf(place).top - innerHeight * READING_HEIGHT, behavior: "instant" });
+  scrollBy({ top: rectOf(place).top - screenHeight() * READING_HEIGHT, behavior: "instant" });
   restHere();
 }
 
@@ -139,7 +156,8 @@ function setPlace(index) {
   place = index;
   readFarAway = 0;
   farAway = false;
-  returnButton.hidden = true;
+  previousPlace = null;
+  showReturnButton();
   showPlace();
   unsaved = true;
   // Holding down a key moves through many paragraphs.
@@ -179,6 +197,7 @@ async function refresh() {
     if (unsaved || position === savedPosition) return;
     savedPosition = position;
     place = paragraphAt(position);
+    previousPlace = null;
     showPlace();
     scrollToPlace();
   } catch {
@@ -193,7 +212,7 @@ function onDwell() {
   }
   // Looking back at something: the place is still on the screen, further down.
   const { top } = rectOf(place);
-  if (current < place && top >= 0 && top < innerHeight) return;
+  if (current < place && top >= 0 && top < screenHeight()) return;
   if (farAway && ++readFarAway < PARAGRAPHS_TO_MOVE_FAR) return;
   setPlace(current);
 }
@@ -204,7 +223,7 @@ function onScroll() {
     restingTop = null;
   }
   farAway = isFarAway();
-  returnButton.hidden = !farAway;
+  showReturnButton();
   const next = paragraphAbove(readingLine());
   if (next === current) return;
   current = next;
@@ -213,9 +232,17 @@ function onScroll() {
 }
 
 function onClick(event) {
-  if (event.target.closest("a, summary") || !getSelection().isCollapsed) return;
+  // This click may have ended the selection.
+  if (event.target.closest("a, summary") || hadSelection || !getSelection().isCollapsed) return;
+  const before = farAway ? place : null;
   setPlace(paragraphAbove(event.clientY));
+  previousPlace = before;
   restHere();
+}
+
+function onReturn() {
+  if (previousPlace !== null) setPlace(previousPlace);
+  scrollToPlace();
 }
 
 function onKeydown(event) {
@@ -249,9 +276,12 @@ if (paragraphs.length > 0) {
   });
 
   addEventListener("scroll", onScroll, { passive: true });
+  text.addEventListener("pointerdown", () => {
+    hadSelection = !getSelection().isCollapsed;
+  });
   text.addEventListener("click", onClick);
   document.addEventListener("keydown", onKeydown);
-  returnButton.addEventListener("click", scrollToPlace);
+  returnButton.addEventListener("click", onReturn);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refresh();
     else if (unsaved) save();

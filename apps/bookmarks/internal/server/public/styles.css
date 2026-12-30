@@ -250,10 +250,23 @@ nav {
     height: 5rem;
   }
 
+  label:has([type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: var(--target-size);
+  }
+
   .actions {
     display: flex;
     align-items: baseline;
     gap: 1rem;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--target-size);
+    }
   }
 }
 
@@ -294,7 +307,11 @@ nav {
       min-width: 0;
     }
 
+    /* A title can have several lines, so this only adds what one line lacks. */
     a {
+      display: inline-block;
+      max-width: 100%;
+      padding-block: calc(max(0px, var(--target-size) - 1lh) / 2);
       font-weight: bold;
     }
   }
@@ -325,6 +342,12 @@ nav {
     margin-top: 3rem;
     padding-top: 1rem;
     border-top: var(--bar-border);
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--target-size);
+    }
   }
 }
 
@@ -332,7 +355,6 @@ nav {
   position: sticky;
   z-index: 1;
   top: 0;
-  flex-wrap: nowrap;
   padding-inline: 1.25rem;
   white-space: nowrap;
 
@@ -369,6 +391,12 @@ nav {
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.1875rem;
   line-height: 1.6;
+  /* Safari would flash the whole article at every tap. */
+  -webkit-tap-highlight-color: transparent;
+
+  a {
+    -webkit-tap-highlight-color: rgb(0 0 0 / 15%);
+  }
 
   /* What a link in the text leads to does not end up below the bar. */
   [id] {

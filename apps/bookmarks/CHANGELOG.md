@@ -16,7 +16,7 @@ Release notes for a tag are taken from the matching version section, so the
   have started at the top, and bookmarks with an article have a "Read" link.
 - Bookmarks keeps your place in an article, on all your devices. A bar marks the
   paragraph where you are. It follows as you read, and you can click a paragraph
-  or press `j` and `k` to move it.
+  or press `j` and `k` to move it. A tap far away from it can be undone.
 - Articles can be marked as read and unread.
 
 ### Changed

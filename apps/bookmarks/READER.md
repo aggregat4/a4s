@@ -36,6 +36,8 @@ read. This is the design and the plan; the README describes the result.
   there for a few paragraphs.
 - Clicking or tapping a paragraph makes it the place. `j` and `k` move the place
   to the next and the previous paragraph.
+- A tap far away from the place can be undone, because it may have been a
+  mistake. One that only ends a selection does not count.
 - The server gets each new place at once. A page that comes back to the front
   asks for the place, which another device may have moved.
 

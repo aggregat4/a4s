@@ -1,92 +1,18 @@
-import { expect, test as base, type Page } from "@playwright/test";
-
-/** Long enough for a paragraph to become the place. */
-const DWELL = 2000;
-
-const test = base.extend<{ blocked: string[] }>({
-  // Every test has a user of its own, so tests share no data.
-  context: async ({ context, baseURL }, use, testInfo) => {
-    const user = `${testInfo.testId}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`;
-    await context.addCookies([{ name: "a4_dev_user", value: user, url: baseURL }]);
-    await use(context);
-  },
-  // Nothing in these pages may violate their Content-Security-Policy.
-  blocked: [
-    async ({ page }, use) => {
-      const blocked: string[] = [];
-      page.on("console", (message) => {
-        if (/Content.Security.Policy/i.test(message.text())) blocked.push(message.text());
-      });
-      await use(blocked);
-      expect(blocked).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-const sentence = "This sentence is one of many that make the article long enough to scroll through. ";
-
-/** Paragraphs that start with their number. */
-const paragraphs = (count: number) =>
-  Array.from({ length: count }, (_, i) => `<p>Paragraph ${i + 1}. ${sentence.repeat(4)}</p>`).join("\n");
-
-async function addArticle(page: Page, content = paragraphs(60), title = "A long article"): Promise<string> {
-  const response = await page.request.post("/test/articles", {
-    data: { url: `https://site.example/${encodeURIComponent(title)}`, title, content },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-  return `/articles/${await response.text()}`;
-}
-
-/** Scrolls until the paragraph is at reading height. */
-async function scrollTo(page: Page, paragraph: number) {
-  await page.getByText(`Paragraph ${paragraph}.`).evaluate((element) => {
-    scrollBy({ top: element.getBoundingClientRect().top - innerHeight / 4 + 10, behavior: "instant" });
-  });
-  // The page learns of it with the next frame.
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
-async function read(page: Page, paragraph: number) {
-  await scrollTo(page, paragraph);
-  await page.clock.runFor(DWELL);
-}
-
-/** Reads the paragraph and the two before it, so that the place follows. */
-async function readUpTo(page: Page, paragraph: number) {
-  for (const next of [paragraph - 2, paragraph - 1, paragraph]) await read(page, next);
-}
-
-/** Expects the marker to be next to the paragraph. */
-async function expectPlace(page: Page, paragraph: number) {
-  await expect
-    .poll(async () => {
-      const marker = await page.locator(".place").boundingBox();
-      const target = await page.getByText(`Paragraph ${paragraph}.`).boundingBox();
-      return marker && target && Math.abs(marker.y - target.y) < 15 && Math.abs(marker.height - target.height) < 30;
-    })
-    .toBe(true);
-}
-
-async function expectAtReadingHeight(page: Page, paragraph: number) {
-  await expect
-    .poll(() =>
-      page
-        .getByText(`Paragraph ${paragraph}.`)
-        .evaluate((element) => Math.abs(element.getBoundingClientRect().top - innerHeight / 4) < 15),
-    )
-    .toBe(true);
-}
-
-/** Waits until the server has the place that the page shows. */
-async function expectSaved(page: Page, article: string, paragraph: number) {
-  await page.clock.runFor(500);
-  const start = await page.locator(".articletext").evaluate(
-    (text, number) => text.textContent!.indexOf(`Paragraph ${number}.`),
-    paragraph,
-  );
-  await expect.poll(async () => (await (await page.request.get(`${article}/position`)).json()).position).toBe(start);
-}
+import {
+  addArticle,
+  DWELL,
+  expect,
+  expectAtReadingHeight,
+  expectPlace,
+  expectSaved,
+  paragraphs,
+  positionOf,
+  read,
+  readUpTo,
+  scrollTo,
+  sentence,
+  test,
+} from "./reader";
 
 test("the place is kept when the reader leaves and comes back", async ({ page }) => {
   await page.clock.install();
@@ -137,9 +63,6 @@ test("a page that comes back to the front goes to the place of another device", 
   await expectPlace(page, 40);
   await expectAtReadingHeight(page, 40);
 });
-
-const positionOf = (page: Page, paragraph: number) =>
-  page.locator(".articletext").evaluate((text, number) => text.textContent!.indexOf(`Paragraph ${number}.`), paragraph);
 
 test("scrolling past, looking back and jumping ahead do not move the place", async ({ page }) => {
   await page.clock.install();
@@ -204,6 +127,16 @@ test("clicking a paragraph and pressing keys set the place", async ({ page }) =>
   await expect
     .poll(async () => (await (await page.request.get(`${article}/position`)).json()).position)
     .toBe(await positionOf(page, 2));
+});
+
+test("a click that ends a selection does not move the place", async ({ page }) => {
+  await page.goto(await addArticle(page));
+  await page.getByText("Paragraph 1.").evaluate((element) => getSelection()!.selectAllChildren(element));
+  await page.getByText("Paragraph 2.").click();
+  await expect.poll(() => page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
+  await expectPlace(page, 1);
+  await page.getByText("Paragraph 2.").click();
+  await expectPlace(page, 2);
 });
 
 test("text without paragraphs is divided at its empty lines", async ({ page }) => {
