@@ -2,6 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -300,6 +303,31 @@ func TestPublicAndCuratorPagesHaveAnIcon(t *testing.T) {
 	res := p.get("/static/favicon.svg")
 	assert.Equal(t, http.StatusOK, res.status)
 	assert.Equal(t, "image/svg+xml", res.header.Get("Content-Type"))
+}
+
+func TestPhonesFindAnIconForTheHomeScreen(t *testing.T) {
+	p := newDevPortal(t)
+	for _, path := range []string{"/", "/curate"} {
+		page := p.get(path).body
+		assert.Contains(t, page, `<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">`, path)
+		assert.Contains(t, page, `<link rel="manifest" href="/manifest.json">`, path)
+	}
+	assert.Equal(t, "image/png", p.get("/static/apple-touch-icon.png").header.Get("Content-Type"))
+
+	res := p.get("/manifest.json")
+	assert.Equal(t, "application/json", res.header.Get("Content-Type"))
+	var manifest struct {
+		Name  string
+		Icons []struct{ Src, Sizes string }
+	}
+	require.NoError(t, json.Unmarshal([]byte(res.body), &manifest))
+	assert.Equal(t, "Tadao Ando", manifest.Name)
+	require.Len(t, manifest.Icons, 2)
+	for _, icon := range manifest.Icons {
+		config, err := png.DecodeConfig(strings.NewReader(p.get(icon.Src).body))
+		require.NoError(t, err, icon.Src)
+		assert.Equal(t, icon.Sizes, fmt.Sprintf("%dx%d", config.Width, config.Height))
+	}
 }
 
 func TestOnlyCuratorsMayCurate(t *testing.T) {

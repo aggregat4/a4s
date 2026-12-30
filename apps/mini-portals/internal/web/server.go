@@ -154,6 +154,29 @@ func isPublic(r *http.Request) bool {
 	return r.URL.Path != "/curate" && !strings.HasPrefix(r.URL.Path, "/curate/")
 }
 
+// manifest describes the portal to phones that add it to their home screen.
+func (s *server) manifest() ([]byte, error) {
+	type icon struct {
+		Src     string `json:"src"`
+		Sizes   string `json:"sizes"`
+		Type    string `json:"type"`
+		Purpose string `json:"purpose"`
+	}
+	body, err := json.Marshal(struct {
+		Name     string `json:"name"`
+		StartURL string `json:"start_url"`
+		Display  string `json:"display"`
+		Icons    []icon `json:"icons"`
+	}{s.Title, "/", "browser", []icon{
+		{"/static/icon-192.png", "192x192", "image/png", "any maskable"},
+		{"/static/icon-512.png", "512x512", "image/png", "any maskable"},
+	}})
+	if err != nil {
+		return nil, fmt.Errorf("web: manifest: %w", err)
+	}
+	return body, nil
+}
+
 func (s *server) routes(mux *http.ServeMux) error {
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
@@ -185,6 +208,16 @@ func (s *server) routes(mux *http.ServeMux) error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(versionBody)
+	})
+
+	manifestBody, err := s.manifest()
+	if err != nil {
+		return err
+	}
+	mux.HandleFunc("GET /manifest.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(manifestBody)
 	})
 
 	mux.HandleFunc("GET /{$}", s.showIndex)
