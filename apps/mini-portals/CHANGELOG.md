@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-30
+
 ### Added
 
 - Pages have an icon in the browser's tab: a lit doorway under an arch.
