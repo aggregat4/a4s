@@ -47,6 +47,9 @@ var styles embed.FS
 //go:embed public/scripts/*.js
 var scripts embed.FS
 
+//go:embed public/images/*.svg
+var images embed.FS
+
 // RunServer serves the provider and runs its cleanup job until the context ends.
 func RunServer(ctx context.Context, controller Controller) error {
 	ctx, stop := context.WithCancel(ctx)
@@ -85,6 +88,8 @@ func InitServer(controller Controller) http.Handler {
 	r.Handle("/public/styles/*", stylesServer)
 	scriptsServer := http.FileServer(http.FS(scripts))
 	r.Handle("/public/scripts/*", scriptsServer)
+	imagesServer := http.FileServer(http.FS(images))
+	r.Handle("/public/images/*", imagesServer)
 
 	// Routes
 	r.Get("/", controller.LandingPageHandler)

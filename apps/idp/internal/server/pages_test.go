@@ -82,6 +82,27 @@ func TestLinksOnThePagesLeadSomewhere(t *testing.T) {
 	}
 }
 
+func TestEveryPageHasAnIcon(t *testing.T) {
+	httpServer, controller := waitForServer(t)
+	defer cleanupTest(t, httpServer, controller)
+	client := createTestHttpClient()
+
+	for _, path := range []string{
+		"/", "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/delete-account", "/verify-delete",
+	} {
+		var icons []string
+		for _, link := range elements(t, makeGetRequest(t, client, site+path), "link") {
+			if link["rel"] == "icon" {
+				icons = append(icons, link["href"])
+			}
+		}
+		require.Len(t, icons, 1, "icons of %s", path)
+		res := makeGetRequest(t, client, site+icons[0])
+		assert.Equal(t, http.StatusOK, res.StatusCode, "icon of %s", path)
+		assert.Equal(t, "image/svg+xml", res.Header.Get("Content-Type"), "icon of %s", path)
+	}
+}
+
 func TestPasswordManagersKnowWhatTheFieldsAreFor(t *testing.T) {
 	httpServer, controller := waitForServer(t)
 	defer cleanupTest(t, httpServer, controller)

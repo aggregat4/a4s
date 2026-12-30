@@ -12,6 +12,7 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Added
 
+- Pages have an icon in the browser's tab: a white key on purple.
 - Pages turn on Trusted Types: the browser refuses text that a script tries to
   use as markup or code. Only the captcha on the registration page may do so.
 
