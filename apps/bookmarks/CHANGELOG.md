@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.4.0] - 2026-12-30
+
 ### Added
 
 - PDFs can be read in Bookmarks. They are stored like articles, open at the page
