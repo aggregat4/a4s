@@ -74,7 +74,8 @@ func downloadImages(ctx context.Context, store *repository.Store, fetcher *fetch
 }
 
 func downloadImage(ctx context.Context, waiting domain.WaitingImage, fetcher *fetcher, maxBytes int) (domain.StoredImage, error) {
-	response, err := fetcher.fetch(ctx, fetchRequest{address: waiting.Url, accept: acceptImage, referrer: waiting.ArticleUrl, maxBytes: maxBytes})
+	response, err := fetcher.fetch(ctx, fetchRequest{address: waiting.Url, accept: acceptImage, referrer: waiting.ArticleUrl,
+		maxBytes: func(string) int { return maxBytes }})
 	if err != nil {
 		return domain.StoredImage{}, err
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"math"
 	"net/http"
@@ -29,11 +30,11 @@ import (
 //go:embed public/views/*.html
 var viewTemplates embed.FS
 
-//go:embed public/styles.css public/reader.js public/placesaver.js public/manifest.json public/images
+//go:embed public/styles.css public/reader.js public/manifest.json public/images public/pdf.js public/placesaver.js public/pdfjs
 var assets embed.FS
 
 // Pages load styles and images only from Bookmarks itself, and run no scripts,
-// except for the article page.
+// except for the pages of articles and PDFs.
 // There is deliberately no form-action: browsers apply it to redirects too, and
 // a form sent after the session ended leads to the OpenID Provider.
 const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
@@ -98,6 +99,29 @@ func serveAsset(path string) http.HandlerFunc {
 	}
 }
 
+// The worker of PDF.js reads the file. It loads fonts and WebAssembly decoders
+// for some images, and nothing else.
+const pdfWorkerSecurityPolicy = "default-src 'none'; connect-src 'self'; script-src 'wasm-unsafe-eval'"
+
+// pdfAssets serves PDF.js, which scripts/update-pdfjs puts in public/pdfjs.
+func pdfAssets(mux *http.ServeMux) {
+	err := fs.WalkDir(assets, "public/pdfjs", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		path := strings.TrimPrefix(name, "public")
+		var handler http.Handler = serveAsset(path)
+		if path == "/pdfjs/pdf.worker.min.mjs" {
+			handler = httpserver.SecurityHeaders(pdfWorkerSecurityPolicy, handler)
+		}
+		mux.Handle("GET "+path, handler)
+		return nil
+	})
+	if err != nil {
+		panic(err) // The files are part of the source tree.
+	}
+}
+
 // weakETag names a version of some content. It is weak because the response may
 // be compressed.
 func weakETag(content []byte) string {
@@ -126,12 +150,13 @@ func (controller *Controller) init() {
 
 func (controller *Controller) routes(mux *http.ServeMux) {
 	for _, path := range []string{
-		"/styles.css", "/reader.js", "/placesaver.js", "/manifest.json",
+		"/styles.css", "/reader.js", "/pdf.js", "/placesaver.js", "/manifest.json",
 		"/images/delicious.png", "/images/icon.svg",
 		"/images/icon-192.png", "/images/icon-512.png", "/images/apple-touch-icon.png",
 	} {
 		mux.HandleFunc("GET "+path, serveAsset(path))
 	}
+	pdfAssets(mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/bookmarks", http.StatusFound)
 	})

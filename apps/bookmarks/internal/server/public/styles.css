@@ -10,6 +10,7 @@
   --error-background: #ffd0c7;
   --line-length: 80ch;
   --place: goldenrod;
+  --pdf-background: #e8e8e8;
   /* The size of what can be clicked or tapped */
   --target-size: 24px;
 }
@@ -553,6 +554,64 @@ nav {
   &::before {
     content: attr(aria-label);
   }
+}
+
+/* Reading a PDF. PDF.js needs an element of its own to scroll in. */
+
+.pdfreader {
+  --bar-height: calc(var(--target-size) + 14px);
+
+  /* Leaves room for the button that leads back. */
+  @media (width < 30rem) {
+    .returntoplace:not([hidden]) ~ .zoom {
+      display: none;
+    }
+  }
+
+  .zoom {
+    display: flex;
+    gap: 0.25rem;
+
+    button {
+      min-width: var(--target-size);
+    }
+  }
+
+  :is(.pdfheader, .pdfproblem, footer) {
+    max-width: 38rem;
+    margin: 0 auto;
+    padding: 1rem 1.25rem;
+  }
+
+  h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    text-align: left;
+    text-wrap: balance;
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  :is(.articleinfo, footer) a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-size);
+  }
+}
+
+.pdfscroller {
+  position: absolute;
+  inset: var(--bar-height) 0 0;
+  overflow: auto;
+  background-color: var(--pdf-background);
+  /* It has the focus from the start, and is nearly all there is on the page. */
+  outline: none;
 }
 
 /* Errors */

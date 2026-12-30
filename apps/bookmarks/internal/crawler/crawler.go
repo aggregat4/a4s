@@ -7,6 +7,7 @@ import (
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
 	"log"
+	"mime"
 	"net/url"
 	"time"
 
@@ -63,7 +64,7 @@ func downloadArticles(ctx context.Context, store *repository.Store, fetcher *fet
 		return err
 	}
 	for _, bookmark := range waiting {
-		article, err := downloadArticle(ctx, bookmark.Url, fetcher, config.MaxContentDownloadSizeBytes)
+		article, err := downloadArticle(ctx, bookmark.Url, fetcher, config)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -81,15 +82,27 @@ func downloadArticles(ctx context.Context, store *repository.Store, fetcher *fet
 	return nil
 }
 
-func downloadArticle(ctx context.Context, address string, fetcher *fetcher, maxBytes int) (domain.ReadLaterBookmarkWithContent, error) {
+func downloadArticle(ctx context.Context, address string, fetcher *fetcher, config domain.Configuration) (domain.ReadLaterBookmarkWithContent, error) {
 	log.Printf("Downloading content for url %s", address)
-	page, err := fetcher.fetch(ctx, fetchRequest{address: address, accept: acceptPage, maxBytes: maxBytes, wants: domain.IsHtml})
+	page, err := fetcher.fetch(ctx, fetchRequest{address: address, accept: acceptPage, maxBytes: func(contentType string) int {
+		switch {
+		case domain.IsHtml(contentType):
+			return config.MaxContentDownloadSizeBytes
+		case isPdf(contentType):
+			return config.MaxPdfSizeBytes
+		}
+		return 0
+	}})
 	if err != nil {
 		return domain.ReadLaterBookmarkWithContent{}, err
 	}
 	result := domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now(), ContentType: page.contentType}
+	if isPdf(page.contentType) {
+		result.ContentType, result.Pdf = domain.PdfType, page.body
+		return result, nil
+	}
 	if !domain.IsHtml(page.contentType) {
-		// A PDF, for example. The reading list leads to the original.
+		// A video, for example. The reading list leads to the original.
 		return result, nil
 	}
 	// Relative addresses count from where redirects led.
@@ -99,6 +112,11 @@ func downloadArticle(ctx context.Context, address string, fetcher *fetcher, maxB
 	}
 	result.Title, result.Byline, result.Content = article.Title, article.Byline, article.Content
 	return result, nil
+}
+
+func isPdf(contentType string) bool {
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	return mediaType == domain.PdfType || mediaType == "application/x-pdf"
 }
 
 var sanitisationPolicy = bluemonday.UGCPolicy()

@@ -1,5 +1,5 @@
-// Saves the reader's place in an article, and finds out when another device has
-// moved it.
+// Saves the reader's place in an article or a PDF, and finds out when another
+// device has moved it.
 
 /** A request without an answer must not keep later places from being saved. */
 const SAVE_TIMEOUT_MS = 10_000;

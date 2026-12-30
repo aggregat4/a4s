@@ -93,7 +93,7 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 	if searchQuery != "" {
 		if direction == domain.DirectionRight {
 			sqlQuery = `
-				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '')
+				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND (rl.content <> '' OR EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id)))
 				FROM bookmarks_fts bfts, bookmarks b
 				WHERE bfts.rowid = b.id
 				AND b.user_id = ?
@@ -103,7 +103,7 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 				LIMIT ?`
 		} else {
 			sqlQuery = `
-				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '')
+				SELECT b.url, highlight(bookmarks_fts, 1, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 2, '{{mark}}', '{{endmark}}'), highlight(bookmarks_fts, 3, '{{mark}}', '{{endmark}}'), b.private, b.readlater, b.created, b.updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND (rl.content <> '' OR EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id)))
 				FROM bookmarks_fts bfts, bookmarks b
 				WHERE bfts.rowid = b.id
 				AND b.user_id = ?
@@ -115,9 +115,9 @@ func (store *Store) findBookmarks(searchQuery string, direction int, userid int,
 		rows, err = store.db.Query(sqlQuery, userid, offset, searchQuery, pageSize+1)
 	} else {
 		if direction == domain.DirectionRight {
-			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '') FROM bookmarks b WHERE user_id = ? AND created < ? ORDER BY created DESC LIMIT ?"
+			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND (rl.content <> '' OR EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id))) FROM bookmarks b WHERE user_id = ? AND created < ? ORDER BY created DESC LIMIT ?"
 		} else {
-			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND rl.content <> '') FROM bookmarks b WHERE user_id = ? AND created > ? ORDER BY created ASC LIMIT ?"
+			sqlQuery = "SELECT url, title, description, tags, private, readlater, created, updated, (SELECT rl.id FROM read_later rl WHERE rl.bookmark_id = b.id AND (rl.content <> '' OR EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id))) FROM bookmarks b WHERE user_id = ? AND created > ? ORDER BY created ASC LIMIT ?"
 		}
 		rows, err = store.db.Query(sqlQuery, userid, offset, pageSize+1)
 	}
@@ -369,7 +369,12 @@ func (store *Store) MarkBookmarkAsFailedToDownload(bookmarkId uint64, attempts i
 // and download status for the given bookmark ID. It sets the retrieval_status
 // to 0 to indicate successful download and increments the attempt count.
 func (store *Store) SaveBookmarkContent(bookmarkId uint64, downloadedUrl domain.ReadLaterBookmarkWithContent, content string, attempts int) error {
-	_, err := store.db.Exec(
+	tx, err := store.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(
 		`
 		UPDATE read_later
 		SET retrieval_status = 0, retrieval_time = ?, title = ?, byline = ?, content = ?, retrieval_attempt_count = ?, content_type = ?
@@ -377,7 +382,16 @@ func (store *Store) SaveBookmarkContent(bookmarkId uint64, downloadedUrl domain.
 		`,
 		downloadedUrl.RetrievalTime.Unix(), downloadedUrl.Title, downloadedUrl.Byline, content, attempts, downloadedUrl.ContentType, bookmarkId,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if downloadedUrl.Pdf != nil {
+		// The bookmark may have been deleted in the meantime.
+		if _, err := tx.Exec("INSERT INTO article_pdfs (article_id, data) SELECT id, ? FROM read_later WHERE id = ?", downloadedUrl.Pdf, bookmarkId); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Identifying new feed candidates means finding bookmarks marked with `readlater`

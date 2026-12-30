@@ -25,6 +25,7 @@
 //	BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS  time for one (default 20)
 //	BOOKMARKS_DOWNLOAD_MAX_BYTES        size of one (default 10485760)
 //	BOOKMARKS_IMAGE_MAX_BYTES           size of an image in one (default 5242880)
+//	BOOKMARKS_PDF_MAX_BYTES             size of a PDF (default 52428800)
 //	BOOKMARKS_USER_AGENT                how the downloads identify themselves
 package main
 
@@ -63,6 +64,7 @@ func run() error {
 		MaxContentDownloadTimeoutSeconds: env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS", 20),
 		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_MAX_BYTES", 10*1024*1024),
 		MaxImageSizeBytes:                env.GetIntFromEnv("BOOKMARKS_IMAGE_MAX_BYTES", 5*1024*1024),
+		MaxPdfSizeBytes:                  env.GetIntFromEnv("BOOKMARKS_PDF_MAX_BYTES", 50*1024*1024),
 		UserAgent:                        env.GetStringFromEnv("BOOKMARKS_USER_AGENT", "Mozilla/5.0 (compatible; DeliciousBookmarks)"),
 		MaxBookmarksToDownload:           env.GetIntFromEnv("BOOKMARKS_CRAWL_BATCH", 20),
 		FeedCrawlingIntervalSeconds:      env.GetIntFromEnv("BOOKMARKS_CRAWL_INTERVAL_SECONDS", 5*60),

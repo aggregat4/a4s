@@ -189,4 +189,20 @@ var bookmarkMigrations = []migrations.Migration{
 		ALTER TABLE article_images ADD COLUMN next_attempt INTEGER NOT NULL DEFAULT 0;
 		`,
 	},
+	// PDFs can be read in Bookmarks
+	{SequenceId: 13,
+		Sql: `
+		CREATE TABLE article_pdfs (
+		article_id INTEGER NOT NULL PRIMARY KEY,
+		data BLOB NOT NULL,
+		FOREIGN KEY(article_id) REFERENCES read_later(id) ON DELETE CASCADE
+		);
+
+		-- Only their type was stored, so they are downloaded again. Other files can turn out to
+		-- be PDFs too.
+		UPDATE read_later SET content = NULL, text_length = NULL, words = NULL, retrieval_attempt_count = 0, next_attempt = 0
+			WHERE content = '' AND (content_type LIKE 'application/pdf%' OR content_type LIKE 'application/x-pdf%'
+				OR content_type LIKE 'application/octet-stream%' OR content_type LIKE 'binary/octet-stream%');
+		`,
+	},
 }

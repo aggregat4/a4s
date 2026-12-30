@@ -3,9 +3,13 @@ package server
 import (
 	"encoding/json"
 	"html/template"
+	"mime"
 	"net/http"
+	"net/url"
+	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
@@ -16,9 +20,15 @@ import (
 // others.
 const maxReadArticles = 50
 
+// More than any PDF has.
+const maxPdfPages = 1_000_000
+
 // The article page is the only one that runs a script, which keeps the place.
 const articleSecurityPolicy = "default-src 'self'; script-src 'self'; object-src 'none'; " +
 	"base-uri 'none'; frame-ancestors 'none'"
+
+// The page of a PDF runs PDF.js too, which makes images of parts of the file.
+const pdfSecurityPolicy = articleSecurityPolicy + "; img-src 'self' blob: data:; font-src 'self' data:"
 
 // Images come from anywhere, and an SVG is a document that can have scripts.
 const imageSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
@@ -46,6 +56,8 @@ func (controller *Controller) articleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /readlater", controller.showReadingList)
 	mux.Handle("GET /articles/{id}", httpserver.SecurityHeaders(articleSecurityPolicy, http.HandlerFunc(controller.showArticle)))
 	mux.Handle("GET /articles/{id}/images/{image}", httpserver.SecurityHeaders(imageSecurityPolicy, http.HandlerFunc(controller.showImage)))
+	mux.HandleFunc("GET /articles/{id}/pdf", controller.sendPdf)
+	mux.HandleFunc("POST /articles/{id}/pages", controller.savePages)
 	mux.HandleFunc("GET /articles/{id}/position", controller.showPosition)
 	mux.HandleFunc("POST /articles/{id}/position", controller.savePosition)
 	mux.HandleFunc("POST /articles/{id}/read", controller.markArticle)
@@ -114,6 +126,13 @@ func (controller *Controller) showArticle(w http.ResponseWriter, r *http.Request
 		return
 	}
 	page := articlePage{Article: stored}
+	if stored.HasPdf {
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.SecurityHeaders(pdfSecurityPolicy, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			controller.render(w, http.StatusOK, "pdf", page)
+		}), "pdf-worker").ServeHTTP(w, r)
+		return
+	}
 	if stored.Readable() {
 		images, err := controller.Store.GetArticleImages(stored.Id)
 		if err != nil {
@@ -160,6 +179,45 @@ func (controller *Controller) showImage(w http.ResponseWriter, r *http.Request) 
 	_, _ = w.Write(image.Data)
 }
 
+// sendPdf sends the file that the page of a PDF shows, and that its download
+// link saves.
+func (controller *Controller) sendPdf(w http.ResponseWriter, r *http.Request) {
+	stored, _, ok := controller.findArticle(w, r)
+	if !ok {
+		return
+	}
+	// findArticle has checked whose it is.
+	data, found, err := controller.Store.GetPdf(stored.Id)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", domain.PdfType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": pdfName(stored.Url)}))
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	// A stored PDF never changes.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	_, _ = w.Write(data)
+}
+
+// pdfName is the name of the file at an address.
+func pdfName(address string) string {
+	name := "article"
+	if parsed, err := url.Parse(address); err == nil {
+		if base := path.Base(parsed.Path); base != "." && base != "/" {
+			name = base
+		}
+	}
+	if !strings.EqualFold(path.Ext(name), ".pdf") {
+		name += ".pdf"
+	}
+	return name
+}
+
 func (controller *Controller) showPosition(w http.ResponseWriter, r *http.Request) {
 	stored, _, ok := controller.findArticle(w, r)
 	if !ok {
@@ -178,6 +236,19 @@ func (controller *Controller) savePosition(w http.ResponseWriter, r *http.Reques
 	}
 	if controller.updateArticle(w, r, func(userid int, id int64) (bool, error) {
 		return controller.Store.SetArticlePosition(userid, id, position)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (controller *Controller) savePages(w http.ResponseWriter, r *http.Request) {
+	pages, err := strconv.Atoi(r.FormValue("pages"))
+	if err != nil || pages < 1 || pages > maxPdfPages {
+		http.Error(w, "pages must be a number from 1", http.StatusBadRequest)
+		return
+	}
+	if controller.updateArticle(w, r, func(userid int, id int64) (bool, error) {
+		return controller.Store.SetPdfPages(userid, id, pages)
 	}) {
 		w.WriteHeader(http.StatusNoContent)
 	}

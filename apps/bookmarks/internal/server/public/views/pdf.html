@@ -1,0 +1,42 @@
+{{define "pdf"}}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{.Article.Title}}</title>
+    {{template "icons"}}
+    <link rel="stylesheet" href="/pdfjs/pdf_viewer.css">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/pdf.js"></script>
+  </head>
+  <body class="pdfreader">
+    <nav class="readerbar">
+      <a href="/readlater">Read Later</a>
+      <span class="savestatus" role="status"></span>
+      <button class="returntoplace" type="button" hidden>Back to my place</button>
+      <span class="zoom" role="group" aria-label="Zoom">
+        <button class="zoomout" type="button" aria-label="Zoom out">−</button>
+        <button class="zoomin" type="button" aria-label="Zoom in">+</button>
+      </span>
+      <span class="progress">{{if .Article.Pages}}{{.Article.Page}} / {{.Article.Pages}}{{end}}</span>
+    </nav>
+    <main>
+      <div class="pdfscroller" tabindex="0" aria-label="{{.Article.Title}}" role="region" data-article="{{.Article.Id}}" data-position="{{.Article.Position}}" data-pages="{{.Article.Pages}}">
+        <header class="pdfheader">
+          <h1>{{.Article.Title}}</h1>
+          <p class="articleinfo">
+            <a href="{{.Article.Url}}">{{.Article.Site}}</a>&nbsp;· <a href="/articles/{{.Article.Id}}/pdf" download>Download</a>
+          </p>
+        </header>
+        <p class="pdfproblem" role="alert" hidden>This PDF cannot be shown here. You can download it, or read it <a href="{{.Article.Url}}">on the original site</a>.</p>
+        <div class="pdfViewer"></div>
+        <footer>
+          {{template "mark-article" .Article}}
+          <a href="/readlater">Read Later</a>
+        </footer>
+      </div>
+    </main>
+  </body>
+</html>
+{{end}}

@@ -109,9 +109,19 @@ func (store *Store) GetImage(userId int, articleId, imageId int64) (domain.Store
 	return image, err == nil, err
 }
 
+// GetPdf returns the PDF of an article, or false if it is not one.
+func (store *Store) GetPdf(articleId int64) ([]byte, bool, error) {
+	var data []byte
+	err := store.db.QueryRow("SELECT data FROM article_pdfs WHERE article_id = ?", articleId).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	return data, err == nil, err
+}
+
 const articleColumns = `
 	rl.id, b.url, COALESCE(b.title, ''), COALESCE(rl.title, ''), COALESCE(rl.byline, ''), COALESCE(rl.content_type, ''),
-	COALESCE(rl.content, '') <> '', rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?,
+	COALESCE(rl.content, '') <> '', EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id), rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?,
 	COALESCE(rl.words, 0), COALESCE(rl.text_length, 0), rl.position, rl.read_at IS NOT NULL, rl.added`
 
 func scanArticle(scan func(...any) error, more ...any) (domain.Article, error) {
@@ -119,7 +129,7 @@ func scanArticle(scan func(...any) error, more ...any) (domain.Article, error) {
 	var bookmarkTitle, articleTitle string
 	var added int64
 	err := scan(append([]any{&a.Id, &a.Url, &bookmarkTitle, &articleTitle, &a.Byline, &a.ContentType,
-		&a.HasText, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read, &added}, more...)...)
+		&a.HasText, &a.HasPdf, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read, &added}, more...)...)
 	a.Added = time.Unix(added, 0)
 	a.Title = cmp.Or(bookmarkTitle, articleTitle, a.Url)
 	return a, err
@@ -205,11 +215,19 @@ func (store *Store) SetArticleRead(userId int, id int64, read bool) (bool, error
 	return store.updateArticle("UPDATE read_later SET read_at = ? WHERE user_id = ? AND id = ?", readAt, userId, id)
 }
 
-// SetArticlePosition saves the place in an article. It returns false if the
+// SetArticlePosition saves the place in an article or a PDF. It returns false if the
 // user has no such article.
 func (store *Store) SetArticlePosition(userId int, id int64, position int) (bool, error) {
 	return store.updateArticle("UPDATE read_later SET position = ?, position_updated = ? WHERE user_id = ? AND id = ?",
 		position, time.Now().Unix(), userId, id)
+}
+
+// SetPdfPages records how many pages a PDF has, which only the browser finds
+// out. It returns false if the user has no such PDF.
+func (store *Store) SetPdfPages(userId int, id int64, pages int) (bool, error) {
+	return store.updateArticle(`UPDATE read_later SET text_length = ?
+		WHERE user_id = ? AND id = ? AND EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = read_later.id)`,
+		pages*domain.PdfPageLength, userId, id)
 }
 
 func (store *Store) updateArticle(query string, args ...any) (bool, error) {

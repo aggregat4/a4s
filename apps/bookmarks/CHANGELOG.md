@@ -10,6 +10,14 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- PDFs can be read in Bookmarks. They are stored like articles, open at the page
+  where you were, and can be zoomed and downloaded. "Read Later" shows the page
+  you are on. PDFs that you marked before are downloaded again.
+- `BOOKMARKS_PDF_MAX_BYTES` sets how large a PDF can be. Larger ones can only be
+  read on their site.
+
 ## [v2.3.2] - 2026-12-30
 
 ### Changed

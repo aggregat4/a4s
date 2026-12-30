@@ -18,8 +18,8 @@ read. This is the design and the plan; the README describes the result.
 - **A place is an offset into the text**, in UTF-16 units as browsers count
   them. The stored text never changes, so the place is the same on every screen
   and at every font size. It is the start of a paragraph.
-- **Only the article page runs a script**, for keeping the place. Everything
-  else works without one.
+- **Only the pages of articles and PDFs run scripts**, for keeping the place and
+  showing PDFs. Everything else works without them.
 - **Reading offline is not included.** It needs a service worker and a way to
   merge places. Nothing here stands in its way: articles have fixed addresses
   and their images come from Bookmarks.
@@ -40,6 +40,22 @@ read. This is the design and the plan; the README describes the result.
   mistake. One that only ends a selection does not count.
 - The server gets each new place at once. A page that comes back to the front
   asks for the place, which another device may have moved.
+
+## PDFs
+
+- **The original file is stored and shown with PDF.js.** Converting PDFs to text
+  makes mistakes in formulas, tables and scans that a reader may not notice. The
+  viewers of browsers do not tell a page where the reader is.
+- **A place is a page and how far down it is**, in thousandths of a page, so it
+  is the same on every screen and at every zoom. Only the browser knows how many
+  pages there are, and tells the server when it first opens the PDF.
+- The place moves by the same rules as in an article, except that it is not a
+  paragraph: it follows once the pages have not moved for a moment. There is no
+  marker, and tapping does not set it.
+- After following a link far away, the place stays until the reader has stopped
+  there three times, and a button leads back.
+- The file is always sent as a download. PDF.js has a worker, which may compile
+  WebAssembly to decode some images, and pages may not.
 
 ## Stages
 

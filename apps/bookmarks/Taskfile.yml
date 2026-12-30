@@ -13,3 +13,8 @@ tasks:
     desc: Test the pages in Chromium, which Playwright must have installed
     cmds:
       - pnpm --dir browser-tests test
+  update-pdfjs:
+    desc: Copy PDF.js into the server, in the version that browser-tests/package.json pins
+    cmds:
+      - pnpm install
+      - scripts/update-pdfjs

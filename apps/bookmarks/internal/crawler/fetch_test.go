@@ -17,7 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const pageLimit = 100_000
+const (
+	pageLimit = 100_000
+	pdfLimit  = 200_000
+)
 
 var longPage = "<html><body><article><p>" + strings.Repeat("A long sentence, with commas, that is worth reading. ", 40) + "</p></article></body></html>"
 
@@ -49,7 +52,7 @@ func (s *site) crawlOnce(t *testing.T, paths ...string) *repository.Store {
 		require.NoError(t, store.AddOrUpdateBookmark(domain.Bookmark{URL: s.URL + path, Readlater: true}, user))
 	}
 	crawler := Crawler{Store: &store, Config: domain.Configuration{
-		MaxContentDownloadAttempts: 3, MaxContentDownloadSizeBytes: pageLimit, MaxImageSizeBytes: pageLimit, MaxBookmarksToDownload: 10,
+		MaxContentDownloadAttempts: 3, MaxContentDownloadSizeBytes: pageLimit, MaxImageSizeBytes: pageLimit, MaxPdfSizeBytes: pdfLimit, MaxBookmarksToDownload: 10,
 	}}
 	crawler.crawl(t.Context(), newFetcher(s.Client(), "test", 0))
 	return &store
@@ -101,21 +104,57 @@ func TestAPageIsNotCutOff(t *testing.T) {
 	assert.False(t, storedArticle(t, s.crawlOnce(t, "/"), 1).HasText)
 }
 
-func TestAPDFIsLeftOnItsSite(t *testing.T) {
+func TestPDFsAreStored(t *testing.T) {
+	const file = "%PDF-1.7 and so on"
+	types := map[string][]string{
+		"/declared":   {"application/pdf"},
+		"/parameter":  {"application/pdf;charset=UTF-8"},
+		"/old":        {"application/x-pdf"},
+		"/bytes":      {"application/octet-stream"},
+		"/undeclared": nil,
+	}
 	s := newSite(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/declared" {
-			w.Header().Set("Content-Type", "application/pdf")
-		} else {
-			w.Header()["Content-Type"] = nil
-		}
-		_, _ = w.Write([]byte("%PDF-1.7 " + longPage))
+		w.Header()["Content-Type"] = types[r.URL.Path]
+		_, _ = w.Write([]byte(file))
 	})
-	store := s.crawlOnce(t, "/declared", "/undeclared")
+	for path := range types {
+		store := s.crawlOnce(t, path)
+		stored := storedArticle(t, store, 1)
+		assert.True(t, stored.Finished, path)
+		assert.True(t, stored.HasPdf, path)
+		assert.True(t, stored.Readable(), path)
+		data, found, err := store.GetPdf(1)
+		require.NoError(t, err)
+		assert.True(t, found, path)
+		assert.Equal(t, file, string(data), path)
+	}
+}
+
+func TestPDFsHaveALimitOfTheirOwn(t *testing.T) {
+	s := newSite(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/pdf")
+		size := pageLimit + 1
+		if r.URL.Path == "/large" {
+			size = pdfLimit + 1
+		}
+		_, _ = w.Write([]byte("%PDF-" + strings.Repeat(" ", size-5)))
+	})
+	store := s.crawlOnce(t, "/", "/large")
 	for id := range int64(2) {
 		stored := storedArticle(t, store, id+1)
 		assert.True(t, stored.Finished)
-		assert.False(t, stored.Readable())
+		assert.Equal(t, strings.HasSuffix(stored.Url, "/large"), !stored.Readable(), stored.Url)
 	}
+}
+
+func TestOtherFilesAreLeftOnTheirSite(t *testing.T) {
+	s := newSite(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("a video"))
+	})
+	stored := storedArticle(t, s.crawlOnce(t, "/"), 1)
+	assert.True(t, stored.Finished)
+	assert.False(t, stored.Readable())
 }
 
 // Some sites redirect until they get their cookie back, or refuse clients that
@@ -153,7 +192,7 @@ func TestRequestsToASiteAreSpaced(t *testing.T) {
 	fetcher := newFetcher(s.Client(), "test", 100*time.Millisecond)
 	started := time.Now()
 	for range 3 {
-		_, err := fetcher.fetch(t.Context(), fetchRequest{address: s.URL, maxBytes: 10})
+		_, err := fetcher.fetch(t.Context(), fetchRequest{address: s.URL, maxBytes: func(string) int { return 10 }})
 		require.NoError(t, err)
 	}
 	assert.GreaterOrEqual(t, time.Since(started), 200*time.Millisecond)

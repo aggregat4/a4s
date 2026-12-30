@@ -115,6 +115,46 @@ func TestUpgradeBringsExpiredArticlesBack(t *testing.T) {
 	assert.Equal(t, "https://kept.example", articles[0].Url)
 }
 
+// Before version 13 only the type of a PDF was stored.
+func TestUpgradeDownloadsPDFsAgain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bookmarks.db")
+	db, err := sqlite.Open(path)
+	require.NoError(t, err)
+	var before []migrations.Migration
+	for _, migration := range bookmarkMigrations {
+		if migration.SequenceId < 13 {
+			before = append(before, migration)
+		}
+	}
+	require.NoError(t, migrations.MigrateSchema(db, before))
+	_, err = db.Exec(`
+		INSERT INTO users (id, username) VALUES (1, 'alice');
+		INSERT INTO bookmarks (id, user_id, url, private, readlater, created, updated) VALUES
+			(1, 1, 'https://a.example/pdf', 0, 1, 1, 1), (2, 1, 'https://a.example/video', 0, 1, 1, 1), (3, 1, 'https://a.example/text', 0, 1, 1, 1);
+		INSERT INTO read_later (id, user_id, bookmark_id, retrieval_attempt_count, retrieval_status, content, content_type) VALUES
+			(1, 1, 1, 5, 0, '', 'application/pdf'), (2, 1, 2, 1, 0, '', 'video/mp4'), (3, 1, 3, 1, 0, 'Text', 'text/html');`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	var store Store
+	require.NoError(t, store.InitAndVerifyDb(path))
+	defer store.Close()
+	waiting, err := store.GetBookmarksToDownload(5, 10)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	assert.Equal(t, "https://a.example/pdf", waiting[0].Url)
+
+	download := domain.ReadLaterBookmarkWithContent{ContentType: domain.PdfType, Pdf: []byte("%PDF-")}
+	require.NoError(t, store.SaveBookmarkContent(1, download, "", 1))
+	_, found, err := store.GetPdf(1)
+	require.NoError(t, err)
+	assert.True(t, found)
+	require.NoError(t, store.DeleteBookmark("https://a.example/pdf", 1))
+	_, found, err = store.GetPdf(1)
+	require.NoError(t, err)
+	assert.False(t, found, "the PDF is deleted with its bookmark")
+}
+
 func TestMarkingAgainRetriesAFailedDownload(t *testing.T) {
 	var store Store
 	require.NoError(t, store.InitAndVerifyDb(":memory:"))

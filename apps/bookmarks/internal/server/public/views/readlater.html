@@ -54,7 +54,9 @@
     <a href="{{if .Readable}}/articles/{{.Id}}{{else}}{{.Url}}{{end}}">{{.Title}}</a>
     <p class="articleinfo">
       {{.Site}}
-      {{if .Readable}}
+      {{if .HasPdf}}
+        · PDF{{if and .Position .Pages (not .Read)}} · page {{number .Page}} of {{number .Pages}}{{else if .Pages}} · {{number .Pages}} page{{if gt .Pages 1}}s{{end}}{{end}}
+      {{else if .Readable}}
         {{if and .Position (not .Read)}}
         · {{.Percent}}%{{if .Words}} · {{number .WordsLeft}} words left{{end}}
         {{else if .Words}}

@@ -84,7 +84,7 @@ func userOf(store *repository.Store, r *http.Request) (int, error) {
 	return store.FindOrCreateUser(cookie.Value)
 }
 
-// articles does what the crawler does, with the text from the request. An image
+// articles does what the crawler does, with the text or PDF from the request. An image
 // is stored if its address contains "stored".
 type articles struct {
 	store *repository.Store
@@ -103,7 +103,10 @@ func (a *articles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *articles) add(r *http.Request) (uint64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var request struct{ URL, Title, Content string }
+	var request struct {
+		URL, Title, Content string
+		Pdf                 []byte
+	}
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		return 0, err
 	}
@@ -131,7 +134,11 @@ func (a *articles) add(r *http.Request) (uint64, error) {
 		return 0, fmt.Errorf("%s is an article already", request.URL)
 	}
 	id := waiting[0].Id
-	if err := a.store.SaveBookmarkContent(id, domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now()}, request.Content, 1); err != nil {
+	download := domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now(), Pdf: request.Pdf}
+	if request.Pdf != nil {
+		download.ContentType = domain.PdfType
+	}
+	if err := a.store.SaveBookmarkContent(id, download, request.Content, 1); err != nil {
 		return 0, err
 	}
 	contents, err := article.Examine(request.Content)

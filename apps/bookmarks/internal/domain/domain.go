@@ -37,6 +37,8 @@ type ReadLaterBookmarkWithContent struct {
 	Content               string
 	RetrievalTime         time.Time
 	ContentType           string
+	// Pdf is the file, if the page is one.
+	Pdf []byte
 }
 
 type Configuration struct {
@@ -44,6 +46,7 @@ type Configuration struct {
 	MaxContentDownloadTimeoutSeconds int
 	MaxContentDownloadSizeBytes      int
 	MaxImageSizeBytes                int
+	MaxPdfSizeBytes                  int
 	UserAgent                        string
 	MaxBookmarksToDownload           int
 	FeedCrawlingIntervalSeconds      int
@@ -92,8 +95,10 @@ type Article struct {
 	// Finished is set once the article is downloaded, or cannot be.
 	Finished    bool
 	HasText     bool
+	HasPdf      bool
 	ContentType string
-	// Words and Length are 0 until the crawler has examined the text.
+	// Words and Length are 0 until the crawler has examined the text. A PDF has
+	// no words, and its length is 0 until it is opened.
 	Words    int
 	Length   int
 	Position int
@@ -107,9 +112,26 @@ func IsHtml(contentType string) bool {
 	return contentType == "" || strings.Contains(contentType, "text/html") || strings.Contains(contentType, "application/xhtml+xml")
 }
 
+// PdfType is the content type of PDFs.
+const PdfType = "application/pdf"
+
+// PdfPageLength is the length of each page of a PDF. A place in one is a number
+// of pages in these units, so that it can be in the middle of a page.
+const PdfPageLength = 1000
+
 // Readable tells whether the article can be read in Bookmarks.
 func (a Article) Readable() bool {
-	return a.HasText && IsHtml(a.ContentType)
+	return a.HasPdf || a.HasText && IsHtml(a.ContentType)
+}
+
+// Pages is the number of pages of a PDF, or 0 until it is opened.
+func (a Article) Pages() int {
+	return a.Length / PdfPageLength
+}
+
+// Page is the page of a PDF with the user's place.
+func (a Article) Page() int {
+	return min(a.Position/PdfPageLength+1, max(1, a.Pages()))
 }
 
 // Site is the name of the site that the article is from.

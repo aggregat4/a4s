@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Copies the parts of PDF.js that Bookmarks serves from the npm package, whose
+# version browser-tests/package.json pins. They are part of the repository, so
+# that building the server needs nothing but Go.
+#
+# With --check it changes nothing, and fails if the copies are not up to date.
+set -euo pipefail
+
+app=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+source=${app}/browser-tests/node_modules/pdfjs-dist
+target=${app}/internal/server/public/pdfjs
+
+copy=$(mktemp -d)
+trap 'rm -rf "${copy}"' EXIT
+# mktemp keeps others out, which the copy should not.
+chmod 755 "${copy}"
+
+mkdir -p "${copy}/images" "${copy}/wasm"
+# The legacy build, because the other one needs features that browsers have had
+# for less than 18 months.
+cp "${source}/legacy/build/pdf.min.mjs" "${source}/legacy/build/pdf.worker.min.mjs" \
+  "${source}/legacy/web/pdf_viewer.mjs" "${source}/legacy/web/pdf_viewer.css" "${source}/LICENSE" "${copy}"
+cp "${source}"/legacy/web/images/{loading-icon.gif,annotation-*.svg} "${copy}/images"
+cp "${source}"/wasm/{jbig2,openjpeg,qcms_bg}.wasm "${source}"/wasm/LICENSE_{JBIG2,OPENJPEG,QCMS,PDFJS_JBIG2,PDFJS_OPENJPEG,PDFJS_QCMS} "${copy}/wasm"
+cp -r "${source}/cmaps" "${source}/standard_fonts" "${source}/iccs" "${copy}"
+# These are only for developers, and not part of the package.
+sed -i '/^\/\/# sourceMappingURL=/d' "${copy}"/*.mjs
+find "${copy}" -type f -exec chmod 644 {} +
+
+if [ "${1:-}" = --check ]; then
+  if ! diff -rq "${target}" "${copy}"; then
+    echo "The copy of PDF.js is not the pinned version. Run task bookmarks:update-pdfjs" >&2
+    exit 1
+  fi
+  exit 0
+fi
+rm -rf "${target}"
+cp -r "${copy}" "${target}"

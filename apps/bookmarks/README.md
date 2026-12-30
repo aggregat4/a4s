@@ -38,6 +38,7 @@ Settings come from environment variables:
 | `BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS` | Time for one download | `20` |
 | `BOOKMARKS_DOWNLOAD_MAX_BYTES` | Size of one page. Larger ones are not downloaded | `10485760` |
 | `BOOKMARKS_IMAGE_MAX_BYTES` | Size of one image in an article. Larger ones are not stored | `5242880` |
+| `BOOKMARKS_PDF_MAX_BYTES` | Size of one PDF. Larger ones are not stored | `52428800` |
 | `BOOKMARKS_USER_AGENT` | How the downloads identify themselves. Some sites refuse names they do not know | `Mozilla/5.0 (compatible; DeliciousBookmarks)` |
 
 ## Security
@@ -48,7 +49,7 @@ All queries use bound variables to prevent SQL injection attacks.
 
 All pages are generated using go templates and all database strings are automatically escaped for the corresponding context they are used. This prevents Cross Site Scripting (XSS) attacks.
 
-Requests that change something are rejected when they come from another site, which prevents Cross Site Request Forgery (CSRF). Pages also tell the browser to run no scripts and not to let other sites show them in a frame. Only the page of an article runs a script, which comes from Bookmarks itself. The text of articles is sanitised, and their images are served in a way that keeps scripts in them from running.
+Requests that change something are rejected when they come from another site, which prevents Cross Site Request Forgery (CSRF). Pages also tell the browser to run no scripts and not to let other sites show them in a frame. Only the pages of articles and PDFs run scripts, which come from Bookmarks itself. The text of articles is sanitised, and their images are served in a way that keeps scripts in them from running.
 
 It is a good idea to operate the service behind a reverse proxy so you can layer concerns like HTTPS and rate limiting on top of it.
 
@@ -100,11 +101,13 @@ User authentication uses OpenID Connect. No credentials are stored.
 
 After logging into the application a cookie is set that is symmetrically encrypted and which contains the userid of the authenticated user.
 
-A crawler in the server regularly downloads the pages marked as read later. It stores their text and copies of their images in the database, until the bookmark is deleted.
+A crawler in the server regularly downloads the pages marked as read later. It stores their text and copies of their images in the database, or the whole file of a PDF, until the bookmark is deleted.
 
 The crawler sends the headers that sites expect from a browser, but identifies itself with a name of its own. It leaves time between requests to a site. When a site is overloaded or cannot be reached, it leaves the site alone for as long as the site asks (`Retry-After`), or for five minutes. A failed download is tried again after 5 minutes, 30 minutes, 3 hours and 18 hours, but not if the site says that the page does not exist or is not allowed. It only downloads what a user has bookmarked and follows no links, so it does not read `robots.txt`.
 
-The web application needs JavaScript only for keeping your place in an article. Everything else works without it, not for ideological reasons but simply because it doesn't need any at the moment. [READER.md](READER.md) describes how reading works.
+PDFs are shown with [PDF.js](https://mozilla.github.io/pdf.js/). The parts that Bookmarks serves are copied into `internal/server/public/pdfjs`, so that building needs only Go. To update them, change the version of `pdfjs-dist` in `browser-tests/package.json` and run `task bookmarks:update-pdfjs`. The browser tests check that the copy is the pinned version.
+
+The web application needs JavaScript only for keeping your place in an article and for showing PDFs. Everything else works without it, not for ideological reasons but simply because it doesn't need any at the moment. [READER.md](READER.md) describes how reading works.
 
 The application supports adding, editing, searching and showing all bookmarks.
 

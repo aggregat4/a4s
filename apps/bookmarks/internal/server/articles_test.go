@@ -157,3 +157,76 @@ func TestTheReadingListIsOrderedByWhenArticlesWereAdded(t *testing.T) {
 		assert.Equal(t, newestIsFirst, strings.Index(page, "/newer") < strings.Index(page, "/older"), path)
 	}
 }
+
+const testPdf = "%PDF-1.7 and so on"
+
+// addPdf adds a PDF as article 1 for the test user.
+func (ts *TestServer) addPdf(t *testing.T) {
+	t.Helper()
+	ts.save(t, "https://www.example.com/papers/a%20paper.pdf", true)
+	candidates, err := ts.Store.FindFeedCandidates()
+	require.NoError(t, err)
+	require.NoError(t, ts.Store.SaveFeedCandidate(candidates[0]))
+	require.NoError(t, ts.Store.SaveBookmarkContent(1, domain.ReadLaterBookmarkWithContent{
+		RetrievalTime: time.Now(), ContentType: domain.PdfType, Pdf: []byte(testPdf)}, "", 1))
+}
+
+func TestOnlyTheOwnerReachesAPDF(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addPdf(t)
+	file := ts.get(t, "test-user", "/articles/1/pdf")
+	assert.Equal(t, testPdf, file.Body.String())
+	assert.Equal(t, "application/pdf", file.Header().Get("Content-Type"))
+	assert.Equal(t, `attachment; filename="a paper.pdf"`, file.Header().Get("Content-Disposition"))
+	assert.Equal(t, http.StatusNotFound, ts.get(t, "somebody-else", "/articles/1/pdf").Code)
+
+	pages := func(subject, count string) int {
+		req := httptest.NewRequest(http.MethodPost, "/articles/1/pages", strings.NewReader("pages="+count))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return ts.request(t, subject, req).Code
+	}
+	assert.Equal(t, http.StatusNotFound, pages("somebody-else", "7"))
+	assert.Equal(t, http.StatusBadRequest, pages("test-user", "0"))
+	assert.Equal(t, http.StatusNoContent, pages("test-user", "40"))
+	assert.Contains(t, ts.get(t, "test-user", "/readlater").Body.String(), "PDF · 40 pages")
+	ts.post(t, "/articles/1/position", url.Values{"position": {"11500"}})
+	assert.Contains(t, ts.get(t, "test-user", "/readlater").Body.String(), "PDF · page 12 of 40")
+	assert.Contains(t, ts.get(t, "test-user", "/bookmarks").Body.String(), "/articles/1")
+}
+
+func TestThePagesOfAnArticleWithTextCannotBeSet(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addArticle(t)
+	assert.Equal(t, http.StatusNotFound, ts.get(t, "test-user", "/articles/1/pdf").Code)
+	assert.Equal(t, http.StatusNotFound, ts.post(t, "/articles/1/pages", url.Values{"pages": {"7"}}).Code)
+}
+
+func TestTheNameOfAPDF(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://example.com/a.PDF":             "a.PDF",
+		"https://arxiv.org/pdf/2501.17887":      "2501.17887.pdf",
+		"https://example.com/":                  "article.pdf",
+		"https://example.com":                   "article.pdf",
+		"https://example.com/download?file=pdf": "download.pdf",
+	} {
+		assert.Equal(t, want, pdfName(address), address)
+	}
+}
+
+func TestOnlyTheWorkerOfPDFJSCompilesWebAssembly(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	ts.addPdf(t)
+	policy := func(path string) string {
+		response := ts.get(t, "test-user", path)
+		require.Equal(t, http.StatusOK, response.Code, path)
+		return response.Header().Get("Content-Security-Policy")
+	}
+	assert.Contains(t, policy("/pdfjs/pdf.worker.min.mjs"), "script-src 'wasm-unsafe-eval'")
+	page := policy("/articles/1")
+	assert.Contains(t, page, "script-src 'self';")
+	assert.Contains(t, page, "trusted-types pdf-worker")
+	assert.NotContains(t, policy("/readlater"), "pdf-worker")
+}

@@ -1,11 +1,13 @@
 package crawler
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"mime"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -51,17 +53,16 @@ type fetchRequest struct {
 	// referrer is the page that shows an image. As in a browser, another site
 	// only learns the site of the page.
 	referrer string
-	maxBytes int
-	// wants tells from the content type whether to download the body. Without
-	// it, everything is downloaded.
-	wants func(contentType string) bool
+	// maxBytes tells from the content type how large the body can be. It is not
+	// downloaded if that is 0.
+	maxBytes func(contentType string) int
 }
 
 type fetched struct {
 	// address is where redirects led.
 	address     *url.URL
 	contentType string
-	// body is nil if the request did not want it.
+	// body is nil if it was not downloaded.
 	body []byte
 }
 
@@ -132,27 +133,41 @@ func (f *fetcher) fetch(ctx context.Context, request fetchRequest) (fetched, err
 	}
 
 	result := fetched{address: resp.Request.URL, contentType: resp.Header.Get("Content-Type")}
-	if result.contentType != "" && request.wants != nil && !request.wants(result.contentType) {
+	body := bufio.NewReader(resp.Body)
+	if saysNothing(result.contentType) {
+		start, err := body.Peek(512) // as much as DetectContentType looks at
+		if err != nil && err != io.EOF {
+			return fetched{}, fmt.Errorf("reading the response: %w", err)
+		}
+		result.contentType = http.DetectContentType(start)
+	}
+	maxBytes := request.maxBytes(result.contentType)
+	if maxBytes == 0 {
 		return result, nil
 	}
-	tooLarge := permanentError{fmt.Errorf("it is larger than %d bytes", request.maxBytes)}
-	if resp.ContentLength > int64(request.maxBytes) {
+	tooLarge := permanentError{fmt.Errorf("it is larger than %d bytes", maxBytes)}
+	if resp.ContentLength > int64(maxBytes) {
 		return fetched{}, tooLarge
 	}
-	result.body, err = io.ReadAll(io.LimitReader(resp.Body, int64(request.maxBytes)+1))
+	result.body, err = io.ReadAll(io.LimitReader(body, int64(maxBytes)+1))
 	if err != nil {
 		return fetched{}, fmt.Errorf("reading the response: %w", err)
 	}
-	if len(result.body) > request.maxBytes {
+	if len(result.body) > maxBytes {
 		return fetched{}, tooLarge
 	}
-	if result.contentType == "" {
-		result.contentType = http.DetectContentType(result.body)
-		if request.wants != nil && !request.wants(result.contentType) {
-			result.body = nil
-		}
-	}
 	return result, nil
+}
+
+// saysNothing tells whether a content type only means that there are bytes.
+// Some sites send PDFs like that, for browsers to save them.
+func saysNothing(contentType string) bool {
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	switch mediaType {
+	case "", "application/octet-stream", "binary/octet-stream":
+		return true
+	}
+	return false
 }
 
 // checkStatus returns an error unless the response has what was asked for, and
