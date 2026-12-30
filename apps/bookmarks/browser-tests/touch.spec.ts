@@ -1,4 +1,4 @@
-import { expect, test, addArticle, expectAtReadingHeight, expectPlace, expectSaved, readUpTo, scrollTo, DWELL } from "./reader";
+import { expect, test, addArticle, addFailedArticle, expectAtReadingHeight, expectPlace, expectSaved, readUpTo, scrollTo, DWELL } from "./reader";
 
 test.skip(({ hasTouch }) => !hasTouch, "needs a touch screen");
 
@@ -70,7 +70,8 @@ test("the bar fits a small phone with everything in it", async ({ page }) => {
 test("everything is large enough for a finger", async ({ page }) => {
   const article = await addArticle(page);
   for (const title of ["One", "Two"]) await addArticle(page, "<p>Text</p>", title);
-  for (const path of [article, "/readlater", "/bookmarks", "/addbookmark"]) {
+  for (const title of ["Three", "Four"]) await addFailedArticle(page, title);
+  for (const path of [article, "/readlater", "/readlater/downloads", "/bookmarks", "/addbookmark"]) {
     await page.goto(path);
     const small = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("button, summary, nav a, li a, footer a, .actions a, .bmactionbar a, input:not([type=checkbox], [type=hidden]), label:has([type=checkbox])")]

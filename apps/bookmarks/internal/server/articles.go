@@ -43,8 +43,14 @@ const (
 
 type readingListPage struct {
 	Started, Unread, Read []domain.Article
+	Downloads             domain.Downloads
 	OldestFirst           bool
 	RssFeedUrl            string
+}
+
+type downloadsPage struct {
+	domain.Downloads
+	RssFeedUrl string
 }
 
 type articlePage struct {
@@ -54,6 +60,9 @@ type articlePage struct {
 
 func (controller *Controller) articleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /readlater", controller.showReadingList)
+	mux.HandleFunc("GET /readlater/downloads", controller.showDownloads)
+	mux.HandleFunc("POST /readlater/downloads", controller.retryFailedDownloads)
+	mux.HandleFunc("POST /articles/{id}/download", controller.retryDownload)
 	mux.Handle("GET /articles/{id}", httpserver.SecurityHeaders(articleSecurityPolicy, http.HandlerFunc(controller.showArticle)))
 	mux.Handle("GET /articles/{id}/images/{image}", httpserver.SecurityHeaders(imageSecurityPolicy, http.HandlerFunc(controller.showImage)))
 	mux.HandleFunc("GET /articles/{id}/pdf", controller.sendPdf)
@@ -90,6 +99,7 @@ func (controller *Controller) showReadingList(w http.ResponseWriter, r *http.Req
 			page.Unread = append(page.Unread, article)
 		}
 	}
+	page.Downloads = domain.DownloadsOf(slices.Concat(page.Started, page.Unread))
 	page.OldestFirst = readingOrder(w, r) == oldestFirst
 	if page.OldestFirst {
 		slices.Reverse(page.Unread)
@@ -97,6 +107,46 @@ func (controller *Controller) showReadingList(w http.ResponseWriter, r *http.Req
 	// Going back from an article shows the list as it is now.
 	w.Header().Set("Cache-Control", "no-store")
 	controller.render(w, http.StatusOK, "readlater", page)
+}
+
+// showDownloads shows which unread articles are not downloaded.
+func (controller *Controller) showDownloads(w http.ResponseWriter, r *http.Request) {
+	userid, err := controller.userId(r)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	unread, err := controller.Store.FindArticles(userid, controller.Config.MaxContentDownloadAttempts, 0)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	page := downloadsPage{Downloads: domain.DownloadsOf(unread)}
+	page.RssFeedUrl, err = controller.feedUrl(userid)
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	controller.render(w, http.StatusOK, "downloads", page)
+}
+
+func (controller *Controller) retryDownload(w http.ResponseWriter, r *http.Request) {
+	if controller.updateArticle(w, r, controller.Store.RetryDownload) {
+		http.Redirect(w, r, "/readlater/downloads", http.StatusSeeOther)
+	}
+}
+
+func (controller *Controller) retryFailedDownloads(w http.ResponseWriter, r *http.Request) {
+	userid, err := controller.userId(r)
+	if err == nil {
+		err = controller.Store.RetryFailedDownloads(userid, controller.Config.MaxContentDownloadAttempts)
+	}
+	if err != nil {
+		controller.handleInternalServerError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/readlater/downloads", http.StatusSeeOther)
 }
 
 // readingOrder returns the order that the request asks for, and remembers it, or

@@ -17,6 +17,9 @@
       </nav>
     </header>
     <main class="readinglist">
+      {{with .Downloads}}{{if not .Complete}}
+      <p class="downloads"><a href="/readlater/downloads">Downloads</a>: {{template "download-counts" .}}</p>
+      {{end}}{{end}}
       {{if .Started}}
       <section aria-labelledby="started">
         <h2 id="started">Continue reading</h2>
@@ -62,6 +65,8 @@
         {{else if .Words}}
         · {{number .Words}} words
         {{end}}
+      {{else if .Failed}}
+      · Could not be downloaded
       {{else if .Finished}}
       · Only on the original site
       {{else}}

@@ -93,7 +93,13 @@ type Article struct {
 	Title  string
 	Byline string
 	// Finished is set once the article is downloaded, or cannot be.
-	Finished    bool
+	Finished bool
+	// Failed is set once there are no more attempts to download the article.
+	Failed bool
+	// Attempts is how many downloads there were, and NextAttempt when the next
+	// one may be.
+	Attempts    int
+	NextAttempt time.Time
 	HasText     bool
 	HasPdf      bool
 	ContentType string
@@ -118,6 +124,36 @@ const PdfType = "application/pdf"
 // PdfPageLength is the length of each page of a PDF. A place in one is a number
 // of pages in these units, so that it can be in the middle of a page.
 const PdfPageLength = 1000
+
+// Downloads tells how far the downloads of articles are.
+type Downloads struct {
+	// Downloaded counts the articles that need no download any more.
+	Downloaded int
+	// Waiting have not been tried yet, and Retrying have failed so far.
+	Waiting, Retrying, Failed []Article
+}
+
+// DownloadsOf returns the state of the downloads of these articles.
+func DownloadsOf(articles []Article) (downloads Downloads) {
+	for _, article := range articles {
+		switch {
+		case article.Failed:
+			downloads.Failed = append(downloads.Failed, article)
+		case article.Finished:
+			downloads.Downloaded++
+		case article.Attempts > 0:
+			downloads.Retrying = append(downloads.Retrying, article)
+		default:
+			downloads.Waiting = append(downloads.Waiting, article)
+		}
+	}
+	return downloads
+}
+
+// Complete tells whether there is nothing left to download.
+func (d Downloads) Complete() bool {
+	return len(d.Waiting)+len(d.Retrying)+len(d.Failed) == 0
+}
 
 // Readable tells whether the article can be read in Bookmarks.
 func (a Article) Readable() bool {

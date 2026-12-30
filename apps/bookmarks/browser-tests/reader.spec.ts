@@ -1,5 +1,6 @@
 import {
   addArticle,
+  addFailedArticle,
   DWELL,
   expect,
   expectAtReadingHeight,
@@ -221,6 +222,31 @@ test("the order of the unread articles can be changed and is remembered", async 
   await expect(titles).toHaveText(["Third", "Second", "First"]);
 });
 
+test("failed downloads are listed and can be tried again", async ({ page }) => {
+  await addArticle(page, "<p>Text</p>", "Stored");
+  await page.goto("/readlater");
+  await expect(page.getByRole("link", { name: "Downloads" })).toBeHidden();
+
+  for (const title of ["First", "Second", "Third"]) await addFailedArticle(page, title);
+  await page.reload();
+  await expect(page.getByText("Downloads: 1 downloaded · 3 failed")).toBeVisible();
+  await page.getByRole("link", { name: "Downloads" }).click();
+  const failed = page.getByRole("region", { name: "Failed" }).getByRole("listitem");
+  const waiting = page.getByRole("region", { name: "Waiting" }).getByRole("listitem");
+  await expect(failed.getByRole("link")).toHaveText(["Third", "Second", "First"]);
+  await expect(waiting).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Try again: Second" }).click();
+  await expect(failed.getByRole("link")).toHaveText(["Third", "First"]);
+  await expect(waiting.getByRole("link")).toHaveText(["Second"]);
+  await page.getByRole("button", { name: "Try all again" }).click();
+  await expect(waiting).toHaveCount(3);
+  await expect(failed).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Read Later" }).click();
+  await expect(page.getByText("Downloads: 1 downloaded · 3 waiting")).toBeVisible();
+});
+
 test("images are shown from Bookmarks and keep their space", async ({ page }) => {
   const elsewhere: string[] = [];
   page.on("request", (request) => {
@@ -247,9 +273,10 @@ test("no page is wider than the screen of a phone", async ({ page }) => {
       `<table><tbody><tr>${"<td>A table cell with text</td>".repeat(12)}</tr></tbody></table><p><img src="https://img.example/stored.png"></p>`,
     `A title with ${long}`,
   );
-  for (const path of [article, "/readlater", "/bookmarks", "/addbookmark"]) {
+  await addFailedArticle(page, `A failed download of ${long}`);
+  for (const path of [article, "/readlater", "/readlater/downloads", "/bookmarks", "/addbookmark"]) {
     await page.goto(path);
-    if (path === "/bookmarks") await page.locator("summary").click();
+    if (path === "/bookmarks") await page.locator("summary").first().click();
     for (const width of [320, 360, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 640 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} at ${width}`).toBeLessThanOrEqual(width);

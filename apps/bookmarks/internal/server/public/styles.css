@@ -316,7 +316,17 @@ nav {
     font-size: 1.25rem;
   }
 
-  [aria-labelledby="unread"] {
+  h3 {
+    margin: 1rem 0 0.5rem;
+  }
+
+  .downloads a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-size);
+  }
+
+  :is([aria-labelledby="unread"], [aria-labelledby="failed"]) {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;

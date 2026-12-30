@@ -1,0 +1,69 @@
+{{define "downloads"}}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Downloads</title>
+    {{template "icons"}}
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header>
+      <h1><a href="/bookmarks">Delici<span class="delicious">😋</span>us Bookmarks</a></h1>
+      <nav>
+        <a href="/bookmarks">All Bookmarks</a>
+        {{template "site-links" .RssFeedUrl}}
+      </nav>
+    </header>
+    <main class="readinglist">
+      <h2>Downloads</h2>
+      <p>Unread articles: {{template "download-counts" .}}</p>
+      {{if .Failed}}
+      <section aria-labelledby="failed">
+        <h3 id="failed">Failed</h3>
+        <form action="/readlater/downloads" method="post">
+          <button>Try all again</button>
+        </form>
+        <ul>{{range .Failed}}{{template "download" .}}{{end}}</ul>
+      </section>
+      {{end}}
+      {{if .Retrying}}
+      <section aria-labelledby="retrying">
+        <h3 id="retrying">Failed so far</h3>
+        <ul>{{range .Retrying}}{{template "download" .}}{{end}}</ul>
+      </section>
+      {{end}}
+      {{if .Waiting}}
+      <section aria-labelledby="waiting">
+        <h3 id="waiting">Waiting</h3>
+        <ul>{{range .Waiting}}{{template "download" .}}{{end}}</ul>
+      </section>
+      {{end}}
+    </main>
+  </body>
+</html>
+{{end}}
+
+{{define "download-counts"}}{{number .Downloaded}} downloaded{{with len .Waiting}} · {{number .}} waiting{{end}}{{with len .Retrying}} · {{number .}} to be tried again{{end}}{{with len .Failed}} · {{number .}} failed{{end}}{{end}}
+
+{{define "download"}}
+<li>
+  <div>
+    <a href="{{.Url}}">{{.Title}}</a>
+    <p class="articleinfo">
+      {{.Site}}
+      {{if and .Attempts (not .Failed)}}
+      · Tried {{if eq .Attempts 1}}once{{else}}{{.Attempts}} times{{end}}
+      · <time datetime="{{.NextAttempt.Format "2006-01-02T15:04:05Z07:00"}}">Next try {{.NextAttempt.Format "2006-01-02 15:04"}}</time>
+      {{end}}
+      · <time datetime="{{.Added.Format "2006-01-02"}}">Added {{.Added.Format "2006-01-02"}}</time>
+    </p>
+  </div>
+  {{if .Attempts}}
+  <form action="/articles/{{.Id}}/download" method="post">
+    <button aria-label="{{if .Failed}}Try again{{else}}Try now{{end}}: {{.Title}}">{{if .Failed}}Try again{{else}}Try now{{end}}</button>
+  </form>
+  {{end}}
+</li>
+{{end}}

@@ -121,16 +121,18 @@ func (store *Store) GetPdf(articleId int64) ([]byte, bool, error) {
 
 const articleColumns = `
 	rl.id, b.url, COALESCE(b.title, ''), COALESCE(rl.title, ''), COALESCE(rl.byline, ''), COALESCE(rl.content_type, ''),
-	COALESCE(rl.content, '') <> '', EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id), rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?,
+	COALESCE(rl.content, '') <> '', EXISTS (SELECT 1 FROM article_pdfs p WHERE p.article_id = rl.id), rl.content IS NOT NULL, rl.retrieval_attempt_count >= ?, rl.retrieval_attempt_count, rl.next_attempt,
 	COALESCE(rl.words, 0), COALESCE(rl.text_length, 0), rl.position, rl.read_at IS NOT NULL, rl.added`
 
 func scanArticle(scan func(...any) error, more ...any) (domain.Article, error) {
 	var a domain.Article
 	var bookmarkTitle, articleTitle string
-	var added int64
+	var downloaded, triedOut bool
+	var added, nextAttempt int64
 	err := scan(append([]any{&a.Id, &a.Url, &bookmarkTitle, &articleTitle, &a.Byline, &a.ContentType,
-		&a.HasText, &a.HasPdf, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read, &added}, more...)...)
-	a.Added = time.Unix(added, 0)
+		&a.HasText, &a.HasPdf, &downloaded, &triedOut, &a.Attempts, &nextAttempt, &a.Words, &a.Length, &a.Position, &a.Read, &added}, more...)...)
+	a.Added, a.NextAttempt = time.Unix(added, 0), time.Unix(nextAttempt, 0)
+	a.Finished, a.Failed = downloaded || triedOut, !downloaded && triedOut
 	a.Title = cmp.Or(bookmarkTitle, articleTitle, a.Url)
 	return a, err
 }
@@ -213,6 +215,23 @@ func (store *Store) SetArticleRead(userId int, id int64, read bool) (bool, error
 		readAt = time.Now().Unix()
 	}
 	return store.updateArticle("UPDATE read_later SET read_at = ? WHERE user_id = ? AND id = ?", readAt, userId, id)
+}
+
+// RetryDownload lets the next run of the crawler download an article, with all
+// its attempts, unless it is stored already. It returns false if the user has no
+// such article.
+func (store *Store) RetryDownload(userId int, id int64) (bool, error) {
+	return store.updateArticle(`UPDATE read_later
+		SET retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END, next_attempt = 0
+		WHERE user_id = ? AND id = ?`, userId, id)
+}
+
+// RetryFailedDownloads does this for the user's unread articles that have had
+// maxAttempts.
+func (store *Store) RetryFailedDownloads(userId, maxAttempts int) error {
+	_, err := store.db.Exec(`UPDATE read_later SET retrieval_attempt_count = 0, next_attempt = 0
+		WHERE user_id = ? AND content IS NULL AND retrieval_attempt_count >= ? AND read_at IS NULL`, userId, maxAttempts)
+	return err
 }
 
 // SetArticlePosition saves the place in an article or a PDF. It returns false if the

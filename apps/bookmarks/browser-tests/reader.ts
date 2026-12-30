@@ -39,6 +39,14 @@ export async function addArticle(page: Page, content = paragraphs(60), title = "
   return `/articles/${await response.text()}`;
 }
 
+/** Adds an article whose download has failed for good. */
+export async function addFailedArticle(page: Page, title: string) {
+  const response = await page.request.post("/test/articles", {
+    data: { url: `https://site.example/${encodeURIComponent(title)}`, title, failed: true },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
 /** Scrolls until the paragraph is at reading height. */
 export async function scrollTo(page: Page, paragraph: number) {
   await page.getByText(`Paragraph ${paragraph}.`).evaluate(

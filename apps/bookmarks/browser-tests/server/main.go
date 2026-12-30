@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,7 +86,7 @@ func userOf(store *repository.Store, r *http.Request) (int, error) {
 }
 
 // articles does what the crawler does, with the text or PDF from the request. An image
-// is stored if its address contains "stored".
+// is stored if its address contains "stored". The download can also fail.
 type articles struct {
 	store *repository.Store
 	mu    sync.Mutex
@@ -106,6 +107,7 @@ func (a *articles) add(r *http.Request) (uint64, error) {
 	var request struct {
 		URL, Title, Content string
 		Pdf                 []byte
+		Failed              bool
 	}
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		return 0, err
@@ -126,14 +128,19 @@ func (a *articles) add(r *http.Request) (uint64, error) {
 			return 0, err
 		}
 	}
-	waiting, err := a.store.GetBookmarksToDownload(downloadAttempts, 1)
+	// Not the articles that wait for a download: other tests leave some there.
+	stored, err := a.store.FindArticles(user, downloadAttempts, 0)
 	if err != nil {
 		return 0, err
 	}
-	if len(waiting) != 1 {
+	index := slices.IndexFunc(stored, func(article domain.Article) bool { return article.Url == request.URL })
+	if index < 0 || stored[index].Finished {
 		return 0, fmt.Errorf("%s is an article already", request.URL)
 	}
-	id := waiting[0].Id
+	id := uint64(stored[index].Id)
+	if request.Failed {
+		return id, a.store.MarkBookmarkAsFailedToDownload(id, downloadAttempts, time.Now())
+	}
 	download := domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now(), Pdf: request.Pdf}
 	if request.Pdf != nil {
 		download.ContentType = domain.PdfType

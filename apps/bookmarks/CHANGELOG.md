@@ -10,6 +10,17 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- "Read Later" shows how many articles are downloaded, waiting or failed, and
+  leads to a list of those that are not downloaded. Failed downloads can be tried
+  again there, one by one or all at once.
+
+### Changed
+
+- An article whose download failed for good says "Could not be downloaded".
+  "Only on the original site" is now only for pages without text, like videos.
+
 ## [v2.4.1] - 2026-12-30
 
 ### Fixed

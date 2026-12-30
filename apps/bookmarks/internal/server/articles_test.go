@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,8 +119,72 @@ func TestArticlesWithoutTextLeadToTheirSite(t *testing.T) {
 
 	require.NoError(t, ts.Store.MarkBookmarkAsFailedToDownload(1, 3, time.Now()))
 	page := ts.get(t, "test-user", "/readlater").Body.String()
-	assert.Contains(t, page, "Only on the original site")
+	assert.Contains(t, page, "Could not be downloaded")
 	assert.Contains(t, page, `<a href="https://example.com/article">`)
+
+	require.NoError(t, ts.Store.SaveBookmarkContent(1, domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now(), ContentType: "video/mp4"}, "", 1))
+	page = ts.get(t, "test-user", "/readlater").Body.String()
+	assert.Contains(t, page, "Only on the original site")
+	assert.NotContains(t, page, "/readlater/downloads", "there is nothing left to download")
+}
+
+func TestDownloadsAreTriedAgain(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	for _, name := range []string{"stored", "failed", "failed-too", "failing", "read"} {
+		ts.save(t, "https://example.com/"+name, true)
+	}
+	candidates, err := ts.Store.FindFeedCandidates()
+	require.NoError(t, err)
+	for _, candidate := range candidates {
+		require.NoError(t, ts.Store.SaveFeedCandidate(candidate))
+	}
+	articles, err := ts.Store.FindArticles(ts.TestUserID, 3, 0)
+	require.NoError(t, err)
+	ids := map[string]int64{}
+	for _, article := range articles {
+		ids[strings.TrimPrefix(article.Url, "https://example.com/")] = article.Id
+	}
+	next := time.Date(2090, 5, 2, 9, 33, 0, 0, time.Local)
+	require.NoError(t, ts.Store.SaveBookmarkContent(uint64(ids["stored"]), domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now()}, "<p>Text</p>", 1))
+	for name, attempts := range map[string]int{"failed": 3, "failed-too": 3, "failing": 2, "read": 3} {
+		require.NoError(t, ts.Store.MarkBookmarkAsFailedToDownload(uint64(ids[name]), attempts, next))
+	}
+	_, err = ts.Store.SetArticleRead(ts.TestUserID, ids["read"], true)
+	require.NoError(t, err)
+	due := func() (addresses []string) {
+		waiting, err := ts.Store.GetBookmarksToDownload(3, 10)
+		require.NoError(t, err)
+		for _, bookmark := range waiting {
+			addresses = append(addresses, strings.TrimPrefix(bookmark.Url, "https://example.com/"))
+		}
+		return addresses
+	}
+	path := func(name string) string { return "/articles/" + strconv.FormatInt(ids[name], 10) + "/download" }
+	send := func(path, subject, site string) int {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Header.Set("Sec-Fetch-Site", site)
+		return ts.request(t, subject, req).Code
+	}
+
+	page := ts.get(t, "test-user", "/readlater/downloads")
+	assert.Equal(t, "no-store", page.Header().Get("Cache-Control"))
+	assert.Contains(t, page.Body.String(), "Tried 2 times")
+	assert.Contains(t, page.Body.String(), "2090-05-02 09:33")
+	assert.NotContains(t, page.Body.String(), "example.com/read\"", "it is not on the list to read any more")
+	assert.NotContains(t, ts.get(t, "somebody-else", "/readlater/downloads").Body.String(), "example.com/")
+
+	assert.Equal(t, http.StatusNotFound, send(path("failed"), "somebody-else", "same-origin"))
+	assert.Equal(t, http.StatusForbidden, send(path("failed"), "test-user", "cross-site"))
+	assert.Equal(t, http.StatusForbidden, send("/readlater/downloads", "test-user", "cross-site"))
+	assert.Equal(t, http.StatusSeeOther, send("/readlater/downloads", "somebody-else", "same-origin"))
+	assert.Empty(t, due())
+
+	assert.Equal(t, http.StatusSeeOther, send(path("failing"), "test-user", "same-origin"))
+	assert.Equal(t, http.StatusSeeOther, send(path("stored"), "test-user", "same-origin"), "it was downloaded in the meantime")
+	assert.Equal(t, []string{"failing"}, due())
+	assert.Equal(t, http.StatusSeeOther, send("/readlater/downloads", "test-user", "same-origin"))
+	assert.ElementsMatch(t, []string{"failing", "failed", "failed-too"}, due())
 }
 
 func TestTheReadingListIsOrderedByWhenArticlesWereAdded(t *testing.T) {
