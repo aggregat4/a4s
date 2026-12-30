@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The icon on the home screen is a yellow face on white, so that it also looks
+  good when an iPhone shows dark icons.
+
 ## [v2.3.1] - 2026-12-30
 
 ### Fixed

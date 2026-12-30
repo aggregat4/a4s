@@ -4,13 +4,17 @@
 #
 # Phones cut an icon into a shape of their own. So the background fills the whole
 # square, and the drawing is small enough to stay inside every shape.
+#
+# With dark icons, iOS replaces what it takes for the background with black. So
+# the drawing has to be recognizable without the background. The face of
+# Bookmarks needs its yellow, which is why its background is white.
 set -euo pipefail
 
 if [ "$#" -lt 3 ]; then
   cat >&2 <<'USAGE'
 usage: scripts/render-home-icons <icon.svg> <background> <folder> [size in percent]
 
-  bookmarks     icon.svg    '#ffcc33' apps/bookmarks/internal/server/public/images 80
+  bookmarks     icon.svg    '#ffffff' apps/bookmarks/internal/server/public/images 80
   rssgrid       favicon.svg '#2563eb' apps/rssgrid/internal/templates
   mini-portals  favicon.svg '#0f5c56' apps/mini-portals/internal/web/static
 
