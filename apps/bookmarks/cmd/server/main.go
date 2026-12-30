@@ -18,7 +18,7 @@
 // Tuning, which is optional:
 //
 //	BOOKMARKS_PAGE_SIZE                 bookmarks on a page (default 50)
-//	BOOKMARKS_FEED_MONTHS               age of the articles in the feed (default 6)
+//	BOOKMARKS_FEED_MONTHS               months an article stays in the feed (default 6)
 //	BOOKMARKS_CRAWL_INTERVAL_SECONDS    time between downloads (default 300)
 //	BOOKMARKS_CRAWL_BATCH               articles to download each time (default 20)
 //	BOOKMARKS_DOWNLOAD_ATTEMPTS         tries for an article (default 3)

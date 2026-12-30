@@ -321,8 +321,9 @@ func TestIntegration_RSSFeed(t *testing.T) {
 		},
 	}
 
-	err := ts.Store.SaveBookmarks(ts.TestUserID, bookmarks)
-	require.NoError(t, err)
+	for _, bookmark := range bookmarks {
+		require.NoError(t, ts.Store.AddOrUpdateBookmark(bookmark, ts.TestUserID))
+	}
 
 	// Get bookmark IDs and add them to read_later table with content
 	bookmark1ID, err := ts.Store.FindExistingBookmarkId("https://example.com/article1", ts.TestUserID)
@@ -393,26 +394,79 @@ func TestTheFeedLeavesOutArticlesThatAreNotDownloadedYet(t *testing.T) {
 	ts := setupTestServer(t)
 	defer ts.cleanup()
 	require.NoError(t, ts.Store.AddOrUpdateBookmark(domain.Bookmark{URL: "https://example.com/article", Title: "An article", Readlater: true}, ts.TestUserID))
-	candidates, err := ts.Store.FindFeedCandidates(0)
+	candidates, err := ts.Store.FindFeedCandidates()
 	require.NoError(t, err)
 	require.Len(t, candidates, 1)
 	require.NoError(t, ts.Store.SaveFeedCandidate(candidates[0]))
-	feedID, err := ts.Store.GetOrCreateFeedIdForUser(ts.TestUserID)
-	require.NoError(t, err)
-	feed := func() string {
-		rec := httptest.NewRecorder()
-		ts.Server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/feeds/"+feedID, nil))
-		require.Equal(t, http.StatusOK, rec.Code)
-		return rec.Body.String()
-	}
 
-	assert.NotContains(t, feed(), "<item>")
+	assert.NotContains(t, ts.feed(t), "<item>")
 
 	waiting, err := ts.Store.GetBookmarksToDownload(3, 10)
 	require.NoError(t, err)
 	require.Len(t, waiting, 1)
 	require.NoError(t, ts.Store.SaveBookmarkContent(waiting[0].Id, domain.ReadLaterBookmarkWithContent{Title: "An article", RetrievalTime: time.Unix(1, 0)}, "", 1))
-	assert.Contains(t, feed(), "<item>", "a page without readable content is still listed")
+	assert.Contains(t, ts.feed(t), "<item>", "a page without readable content is still listed")
+}
+
+// save submits the form that adds or edits a bookmark.
+func (ts *TestServer) save(t *testing.T, address string, readLater bool) {
+	t.Helper()
+	form := url.Values{"url": {address}, "title": {address}}
+	if readLater {
+		form.Set("readlater", "on")
+	}
+	require.Equal(t, http.StatusFound, ts.post(t, "/bookmarks", form).Code)
+}
+
+func (ts *TestServer) post(t *testing.T, path string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", ts.createTestSession(t))
+	rec := httptest.NewRecorder()
+	ts.Server.ServeHTTP(rec, req)
+	return rec
+}
+
+func (ts *TestServer) feed(t *testing.T) string {
+	t.Helper()
+	feedID, err := ts.Store.GetOrCreateFeedIdForUser(ts.TestUserID)
+	require.NoError(t, err)
+	rec := httptest.NewRecorder()
+	ts.Server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/feeds/"+feedID, nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	return rec.Body.String()
+}
+
+// download gives every article that waits for it this content.
+func (ts *TestServer) download(t *testing.T, content string) {
+	t.Helper()
+	candidates, err := ts.Store.FindFeedCandidates()
+	require.NoError(t, err)
+	for _, candidate := range candidates {
+		require.NoError(t, ts.Store.SaveFeedCandidate(candidate))
+	}
+	waiting, err := ts.Store.GetBookmarksToDownload(3, 100)
+	require.NoError(t, err)
+	for _, article := range waiting {
+		require.NoError(t, ts.Store.SaveBookmarkContent(article.Id,
+			domain.ReadLaterBookmarkWithContent{Title: article.Url, RetrievalTime: time.Now(), ContentType: "text/html"}, content, 1))
+	}
+}
+
+func TestTheFeedFollowsReadLater(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	const address = "https://example.com/article"
+	ts.save(t, address, true)
+	ts.download(t, "<p>Text</p>")
+	require.Contains(t, ts.feed(t), address)
+
+	ts.save(t, address, false)
+	assert.NotContains(t, ts.feed(t), address)
+
+	ts.save(t, address, true)
+	assert.Contains(t, ts.feed(t), address, "the text is still there")
 }
 
 func TestIntegration_Pagination(t *testing.T) {

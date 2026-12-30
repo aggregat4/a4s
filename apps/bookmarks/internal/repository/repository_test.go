@@ -47,7 +47,7 @@ func TestUpgradeKeepsBookmarksAndAllowsAURLPerUser(t *testing.T) {
 	assert.EqualValues(t, 100, first.Created.Unix())
 	assert.EqualValues(t, 200, first.Updated.Unix())
 
-	articles, err := store.FindReadLaterBookmarksWithContent("1", 3)
+	articles, err := store.FindReadLaterBookmarksWithContent("1", 3, 0)
 	require.NoError(t, err)
 	require.Len(t, articles, 1)
 	assert.Equal(t, "https://b.example", articles[0].Url)
@@ -66,11 +66,78 @@ func TestUpgradeKeepsBookmarksAndAllowsAURLPerUser(t *testing.T) {
 
 	// Deleting a bookmark still deletes its article.
 	require.NoError(t, store.DeleteBookmark("https://b.example", 1))
-	articles, err = store.FindReadLaterBookmarksWithContent("1", 3)
+	articles, err = store.FindReadLaterBookmarksWithContent("1", 3, 0)
 	require.NoError(t, err)
 	assert.Empty(t, articles)
 
 	var indexes int
 	require.NoError(t, store.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'bookmarks_created_idx' AND tbl_name = 'bookmarks'").Scan(&indexes))
 	assert.Equal(t, 1, indexes)
+}
+
+// Until v2.0.0 the text of an article was deleted once its bookmark was too old
+// for the feed.
+func TestUpgradeBringsExpiredArticlesBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bookmarks.db")
+	db, err := sqlite.Open(path)
+	require.NoError(t, err)
+	var before []migrations.Migration
+	for _, migration := range bookmarkMigrations {
+		if migration.SequenceId < 9 {
+			before = append(before, migration)
+		}
+	}
+	require.NoError(t, migrations.MigrateSchema(db, before))
+	_, err = db.Exec(`
+		INSERT INTO users (id, username) VALUES (1, 'alice');
+		INSERT INTO bookmarks (id, user_id, url, private, readlater, created, updated) VALUES
+			(1, 1, 'https://expired.example', 0, 1, 100, 100),
+			(2, 1, 'https://kept.example', 0, 1, 200, 200),
+			(3, 1, 'https://plain.example', 0, 0, 300, 300);
+		INSERT INTO read_later (user_id, bookmark_id, retrieval_attempt_count, retrieval_status, content) VALUES (1, 2, 1, 0, 'Saved text');`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	var store Store
+	require.NoError(t, store.InitAndVerifyDb(path))
+	defer store.Close()
+
+	waiting, err := store.GetBookmarksToDownload(3, 10)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	assert.Equal(t, "https://expired.example", waiting[0].Url)
+	require.NoError(t, store.SaveBookmarkContent(waiting[0].Id, domain.ReadLaterBookmarkWithContent{}, "Text", 1))
+
+	articles, err := store.FindReadLaterBookmarksWithContent("1", 3, 150)
+	require.NoError(t, err)
+	require.Len(t, articles, 1, "an old article does not come back to the feed")
+	assert.Equal(t, "https://kept.example", articles[0].Url)
+}
+
+func TestMarkingAgainRetriesAFailedDownload(t *testing.T) {
+	var store Store
+	require.NoError(t, store.InitAndVerifyDb(":memory:"))
+	defer store.Close()
+	user, err := store.FindOrCreateUser("somebody")
+	require.NoError(t, err)
+	mark := func(readLater bool) {
+		require.NoError(t, store.AddOrUpdateBookmark(domain.Bookmark{URL: "https://a.example", Readlater: readLater}, user))
+	}
+	waiting := func() []domain.ReadLaterBookmark {
+		articles, err := store.GetBookmarksToDownload(1, 10)
+		require.NoError(t, err)
+		return articles
+	}
+	mark(true)
+	candidates, err := store.FindFeedCandidates()
+	require.NoError(t, err)
+	require.NoError(t, store.SaveFeedCandidate(candidates[0]))
+	require.NoError(t, store.MarkBookmarkAsFailedToDownload(waiting()[0].Id, 1))
+	require.Empty(t, waiting())
+
+	mark(true)
+	assert.Empty(t, waiting(), "editing a bookmark does not mark it again")
+	mark(false)
+	mark(true)
+	assert.Len(t, waiting(), 1)
 }

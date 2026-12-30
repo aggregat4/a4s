@@ -209,15 +209,36 @@ func (store *Store) DeleteBookmark(url string, userid int) error {
 	return err
 }
 
+// AddOrUpdateBookmark saves a bookmark. The user may have saved the URL before:
+// that bookmark then gets the new contents. Marking it as read later again puts
+// its article back in the feed, and allows new attempts if the download failed.
 func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) error {
-	// we perform an upsert because the user may already have stored the URL and we just want to update the other fields
-	_, err := store.db.Exec(`
+	tx, err := store.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().Unix()
+	if bookmark.Readlater {
+		_, err = tx.Exec(`
+			UPDATE read_later
+			SET added = ?, retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END
+			WHERE bookmark_id IN (SELECT id FROM bookmarks WHERE user_id = ? AND url = ? AND readlater = 0)`,
+			now, userid, bookmark.URL)
+		if err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(`
 			INSERT INTO bookmarks (user_id, url, title, description, tags, private, readlater, created, updated) 
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(user_id, url) DO UPDATE SET title = ?, description = ?, tags = ?, private = ?, readlater = ?, updated = ?`,
-		userid, bookmark.URL, bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix(), time.Now().Unix(),
-		bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, time.Now().Unix())
-	return err
+		userid, bookmark.URL, bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, now, now,
+		bookmark.Title, bookmark.Description, bookmark.Tags, bookmark.Private, bookmark.Readlater, now)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (store *Store) FindUserIdForFeedId(feedId string) (string, error) {
@@ -237,18 +258,21 @@ func (store *Store) FindUserIdForFeedId(feedId string) (string, error) {
 	return "", errors.New("feed not found")
 }
 
-// FindReadLaterBookmarksWithContent returns the read later bookmarks of a user
-// that are downloaded, and those where maxDownloadAttempts downloads failed. It
-// leaves out those still waiting for a download.
-func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownloadAttempts int) ([]domain.ReadLaterBookmarkWithContent, error) {
+// FindReadLaterBookmarksWithContent returns the bookmarks that a user marked as
+// read later after the cutoff time and that are downloaded, and those where
+// maxDownloadAttempts downloads failed. It leaves out those still waiting for a
+// download.
+func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownloadAttempts int, cutoff int64) ([]domain.ReadLaterBookmarkWithContent, error) {
 	rows, err := store.db.Query(
 		`
 		SELECT b.url, rl.retrieval_status, rl.retrieval_time, rl.title, rl.byline, rl.content, rl.content_type
 		FROM read_later rl, bookmarks b
 		WHERE rl.user_id = ?
 		AND rl.bookmark_id = b.id
+		AND b.readlater = 1
+		AND rl.added > ?
 		AND (rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?)
-		`, userId, maxDownloadAttempts)
+		`, userId, cutoff, maxDownloadAttempts)
 	if err != nil {
 		return nil, err
 	}
@@ -282,21 +306,6 @@ func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownload
 	return result, nil
 }
 
-func (store *Store) PruneFeedCandidates(cutoffDate int64) error {
-	_, err := store.db.Exec(
-		`
-		DELETE FROM read_later
-		WHERE bookmark_id IN (
-			SELECT b.id
-			FROM bookmarks b
-			WHERE b.readlater = 1
-			AND b.created < ? 	
-		)
-		`, cutoffDate,
-	)
-	return err
-}
-
 // GetBookmarksToDownload queries the database to find bookmarks that have been
 // marked for downloading content but have not succeeded yet, limiting results
 // to those that have had less than maxDownloadAttempts. It returns a slice of
@@ -308,8 +317,10 @@ func (store *Store) GetBookmarksToDownload(maxDownloadAttempts, maxBookmarksToDo
         SELECT rl.id, b.url, rl.retrieval_attempt_count
         FROM bookmarks b, read_later rl
         WHERE b.id = rl.bookmark_id
+		AND b.readlater = 1
 		AND rl.content is NULL
         AND rl.retrieval_attempt_count < ?
+		ORDER BY rl.added DESC
 		LIMIT ?
         `,
 		maxDownloadAttempts, maxBookmarksToDownload,
@@ -364,17 +375,16 @@ func (store *Store) SaveBookmarkContent(bookmarkId uint64, downloadedUrl domain.
 	return err
 }
 
-// Identifying new feed candidates means finding bookmarks marked with `readlater` in the last X
-// months that have not been added to the read_later table yet and adding them.
-func (store *Store) FindFeedCandidates(cutoffDate int64) ([]domain.FeedCandidate, error) {
+// Identifying new feed candidates means finding bookmarks marked with `readlater`
+// that have not been added to the read_later table yet and adding them.
+func (store *Store) FindFeedCandidates() ([]domain.FeedCandidate, error) {
 	rows, err := store.db.Query(
 		`
 		SELECT b.id, b.user_id
 		FROM bookmarks b LEFT JOIN read_later rl ON b.id = rl.bookmark_id
-		WHERE b.readlater = 1  
-		AND b.created > ?  
+		WHERE b.readlater = 1
 		AND rl.id IS NULL
-		`, cutoffDate,
+		`,
 	)
 	if err != nil {
 		return nil, err
@@ -396,8 +406,8 @@ func (store *Store) FindFeedCandidates(cutoffDate int64) ([]domain.FeedCandidate
 
 func (store *Store) SaveFeedCandidate(feedCandidate domain.FeedCandidate) error {
 	_, err := store.db.Exec(
-		`INSERT INTO read_later (user_id, bookmark_id, retrieval_attempt_count, retrieval_status) VALUES (?, ?, ?, ?)`,
-		feedCandidate.UserId, feedCandidate.BookmarkId, 0, 0)
+		`INSERT INTO read_later (user_id, bookmark_id, retrieval_attempt_count, retrieval_status, added) VALUES (?, ?, ?, ?, ?)`,
+		feedCandidate.UserId, feedCandidate.BookmarkId, 0, 0, time.Now().Unix())
 	return err
 }
 

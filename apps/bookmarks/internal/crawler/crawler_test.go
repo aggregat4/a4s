@@ -56,7 +56,6 @@ func TestCrawlerDoesNotReadInternalPages(t *testing.T) {
 		MaxContentDownloadSizeBytes:      1 << 20,
 		MaxBookmarksToDownload:           10,
 		FeedCrawlingIntervalSeconds:      1,
-		MonthsToAddToFeed:                1,
 	}}
 	defer start(&crawler)()
 
@@ -65,7 +64,7 @@ func TestCrawlerDoesNotReadInternalPages(t *testing.T) {
 	require.Eventually(t, func() bool {
 		waiting, err := store.GetBookmarksToDownload(1, 10)
 		require.NoError(t, err)
-		articles, err = store.FindReadLaterBookmarksWithContent(strconv.Itoa(user), 1)
+		articles, err = store.FindReadLaterBookmarksWithContent(strconv.Itoa(user), 1, 0)
 		require.NoError(t, err)
 		return len(waiting) == 0 && len(articles) == 1
 	}, 10*time.Second, 20*time.Millisecond)
@@ -110,7 +109,6 @@ func TestCrawlerCarriesOnAfterDatabaseErrors(t *testing.T) {
 		MaxContentDownloadSizeBytes:      1 << 20,
 		MaxBookmarksToDownload:           10,
 		FeedCrawlingIntervalSeconds:      1,
-		MonthsToAddToFeed:                1,
 	}}
 	defer start(&crawler)()
 

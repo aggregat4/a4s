@@ -37,22 +37,14 @@ func (crawler *Crawler) Run(ctx context.Context) {
 		case <-ticker.C:
 			log.Println("Running bookmark crawler")
 			// An error only ends its own step: the next run tries again.
-			if err := findNewFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
+			if err := findNewFeedCandidates(crawler.Store); err != nil {
 				log.Printf("Error finding new feed candidates: %s", err)
-			}
-			if err := pruneFeedCandidates(crawler.Store, crawler.Config.MonthsToAddToFeed); err != nil {
-				log.Printf("Error pruning feed candidates: %s", err)
 			}
 			if err := downloadNewReadLaterItems(ctx, crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
 				log.Printf("Error finding bookmarks to download: %s", err)
 			}
 		}
 	}
-}
-
-func pruneFeedCandidates(store *repository.Store, monthsToAddToFeed int) error {
-	log.Println("Pruning feed candidates")
-	return store.PruneFeedCandidates(calculateFeedCutoffDate(monthsToAddToFeed))
 }
 
 // Download all the bookmarks that are not downladed yet and where retrieval_attempt_count is
@@ -130,10 +122,9 @@ func downloadContent(ctx context.Context, urlString string, client *http.Client,
 	}
 }
 
-func findNewFeedCandidates(store *repository.Store, defaultMonthsToAddToFeed int) error {
+func findNewFeedCandidates(store *repository.Store) error {
 	log.Printf("Finding new feed candidates")
-	feed_cutoff_date := calculateFeedCutoffDate(defaultMonthsToAddToFeed)
-	feedCandidates, err := store.FindFeedCandidates(feed_cutoff_date)
+	feedCandidates, err := store.FindFeedCandidates()
 	if err != nil {
 		return err
 	}
@@ -146,8 +137,4 @@ func findNewFeedCandidates(store *repository.Store, defaultMonthsToAddToFeed int
 		}
 	}
 	return nil
-}
-
-func calculateFeedCutoffDate(monthsToAddToFeed int) int64 {
-	return time.Now().AddDate(0, -monthsToAddToFeed, 0).Unix()
 }

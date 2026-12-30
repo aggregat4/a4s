@@ -347,7 +347,8 @@ func (controller *Controller) showFeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "feed with id "+feedId+" not found", http.StatusNotFound)
 		return
 	}
-	readLaterBookmarks, err := controller.Store.FindReadLaterBookmarksWithContent(userId, controller.Config.MaxContentDownloadAttempts)
+	cutoff := time.Now().AddDate(0, -controller.Config.MonthsToAddToFeed, 0).Unix()
+	readLaterBookmarks, err := controller.Store.FindReadLaterBookmarksWithContent(userId, controller.Config.MaxContentDownloadAttempts, cutoff)
 	if err != nil {
 		controller.handleInternalServerError(w, err)
 		return

@@ -10,8 +10,18 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The text of an article is kept until its bookmark is deleted. Before, it was
+  deleted with the age that `BOOKMARKS_FEED_MONTHS` sets, which now only limits
+  the feed. Articles that had expired are downloaded again.
+
 ### Fixed
 
+- An old bookmark that is marked as "read later" is downloaded too. The age that
+  counts for the feed is the time since it was marked.
+- An article whose "read later" is taken back leaves the feed. Marking it again
+  tries a failed download again.
 - The server refuses to start with the example text of the environment template
   as its `BOOKMARKS_SESSION_KEY`. Anyone who knew it could forge a session.
 

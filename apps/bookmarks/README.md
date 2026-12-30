@@ -31,7 +31,7 @@ Settings come from environment variables:
 | `BOOKMARKS_SESSION_KEY` | Encrypts the session cookie: at least 32 random bytes, for example from `openssl rand -base64 32` | a new one at every start, which signs everyone out |
 | `BOOKMARKS_COOKIE_SECURE` | `false` allows the session cookie over plain HTTP | `true` |
 | `BOOKMARKS_PAGE_SIZE` | Bookmarks on a page | `50` |
-| `BOOKMARKS_FEED_MONTHS` | Age in months of the articles in the feed | `6` |
+| `BOOKMARKS_FEED_MONTHS` | Months that an article stays in the feed after it is marked as read later | `6` |
 | `BOOKMARKS_CRAWL_INTERVAL_SECONDS` | Time between downloads of articles | `300` |
 | `BOOKMARKS_CRAWL_BATCH` | Articles to download each time | `20` |
 | `BOOKMARKS_DOWNLOAD_ATTEMPTS` | Tries for an article | `3` |

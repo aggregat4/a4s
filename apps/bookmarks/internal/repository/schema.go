@@ -131,4 +131,23 @@ var bookmarkMigrations = []migrations.Migration{
 		ALTER TABLE users DROP COLUMN last_update;
 		`,
 	},
+	// The text of an article is now kept, and only the feed has a time limit
+	{SequenceId: 9,
+		Sql: `
+		-- When the bookmark was marked as read later, which can be long after it was created
+		ALTER TABLE read_later ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
+		UPDATE read_later SET added = (SELECT created FROM bookmarks b WHERE b.id = bookmark_id)
+			WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.id = bookmark_id);
+
+		DELETE FROM read_later WHERE EXISTS
+			(SELECT 1 FROM read_later other WHERE other.bookmark_id = read_later.bookmark_id AND other.id < read_later.id);
+		CREATE UNIQUE INDEX read_later_bookmark_idx ON read_later(bookmark_id);
+
+		-- The articles that had expired are downloaded again. They count as added when their
+		-- bookmark was created, so the old ones do not come back to the feed.
+		INSERT INTO read_later (user_id, bookmark_id, retrieval_attempt_count, retrieval_status, added)
+			SELECT user_id, id, 0, 0, created FROM bookmarks b
+			WHERE readlater = 1 AND NOT EXISTS (SELECT 1 FROM read_later rl WHERE rl.bookmark_id = b.id);
+		`,
+	},
 }
