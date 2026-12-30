@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.4.1] - 2026-12-30
+
 ### Fixed
 
 - "Read Later" shows the page that a PDF was left at. It showed an older one, or
