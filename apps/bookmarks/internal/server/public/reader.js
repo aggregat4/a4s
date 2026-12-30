@@ -10,6 +10,8 @@ const READING_HEIGHT = 0.25;
 const PARAGRAPHS_TO_MOVE_FAR = 3;
 /** Scrolling less than this, in pixels, is not reading on. */
 const MIN_SCROLL = 48;
+/** A request without an answer must not keep later places from being saved. */
+const SAVE_TIMEOUT_MS = 10_000;
 
 const BLOCKS =
   "p, div, section, article, aside, li, dt, dd, pre, blockquote, figure, figcaption, summary, details, tr, caption, h1, h2, h3, h4, h5, h6";
@@ -65,6 +67,7 @@ let place = paragraphAt(Number(body.dataset.position));
 /** The position that the server has. */
 let savedPosition = Number(body.dataset.position);
 let unsaved = false;
+let saving = false;
 let saveTimer;
 /** Where the place was on the screen when it was set, until the user scrolls. */
 let restingTop = null;
@@ -172,23 +175,44 @@ function setPlace(index) {
   saveTimer = setTimeout(save, 300);
 }
 
+function send(position) {
+  return fetch(positionUrl, {
+    method: "POST",
+    body: new URLSearchParams({ position }),
+    keepalive: true, // the page may be closing
+    redirect: "manual", // to the sign-in page, when the session has ended
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  });
+}
+
+/**
+ * Saves the place, and again if it has changed in the meantime. There is only
+ * one request at a time: one that is overtaken would bring an older place back.
+ */
 async function save() {
   clearTimeout(saveTimer);
-  const position = paragraphs[place].start;
+  if (saving) return;
+  saving = true;
   try {
-    const response = await fetch(positionUrl, {
-      method: "POST",
-      body: new URLSearchParams({ position }),
-      keepalive: true, // the page may be closing
-      redirect: "manual", // to the sign-in page, when the session has ended
-    });
-    if (!response.ok) throw new Error(`the server answered ${response.status}`);
-    savedPosition = position;
-    unsaved = position !== paragraphs[place].start;
+    while (unsaved) {
+      const position = paragraphs[place].start;
+      const response = await send(position);
+      if (!response.ok) throw new Error(`the server answered ${response.status}`);
+      savedPosition = position;
+      unsaved = position !== paragraphs[place].start;
+    }
     saveStatus.textContent = "";
   } catch {
     saveStatus.textContent = "Place not saved";
+  } finally {
+    saving = false;
   }
+}
+
+/** Saves the place of a page that may be closing, which cannot wait. */
+function saveNow() {
+  if (saving) send(paragraphs[place].start).catch(() => {}); // save() reports it
+  else save();
 }
 
 /** Goes to the place that another device has saved in the meantime. */
@@ -291,7 +315,7 @@ if (paragraphs.length > 0) {
   returnButton.addEventListener("click", onReturn);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refresh();
-    else if (unsaved) save();
+    else if (unsaved) saveNow();
   });
   addEventListener("pageshow", (event) => {
     if (event.persisted) refresh();

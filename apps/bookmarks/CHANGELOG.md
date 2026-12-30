@@ -16,6 +16,11 @@ Release notes for a tag are taken from the matching version section, so the
   recognize at small sizes. It also shows where you are not signed in, such as in
   feed readers.
 
+### Fixed
+
+- On a slow connection, an article could open a little before the place where you
+  were, because an older place arrived after the newer one.
+
 ## [v2.2.0] - 2026-12-30
 
 ### Added

@@ -170,6 +170,26 @@ test("a place that cannot be saved is reported, and saved later", async ({ page 
   expect((await (await page.request.get(`${article}/position`)).json()).position).toBe(await positionOf(page, 2));
 });
 
+test("a slow request does not replace a newer place", async ({ page }) => {
+  const article = await addArticle(page);
+  await page.goto(article);
+  let sent = 0;
+  let finished = 0;
+  await page.route("**/position", async (route) => {
+    if (route.request().method() === "POST" && ++sent === 1) await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST") finished++;
+  });
+  await page.getByText("Paragraph 2.").click();
+  await expect.poll(() => sent).toBe(1);
+  await page.keyboard.press("j");
+  await expect.poll(() => finished).toBe(2);
+  await page.reload();
+  await expectPlace(page, 3);
+});
+
 test("articles are marked as read and unread", async ({ page }) => {
   const article = await addArticle(page);
   await page.goto(article);
