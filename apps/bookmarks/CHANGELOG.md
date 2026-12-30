@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.3.0] - 2026-12-30
+
 ### Changed
 
 - The icon in the browser's tab is a sharper, bolder 😋 that is easier to
