@@ -10,6 +10,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Fixed
+
+- Bookmarks has an icon on the home screen of phones and tablets.
+
 ## [v2.3.0] - 2026-12-30
 
 ### Changed

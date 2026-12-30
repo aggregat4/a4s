@@ -6,7 +6,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -390,8 +392,10 @@ func TestTheIconsNeedNoSignIn(t *testing.T) {
 
 	signedOut := newClient(t)
 	for path, contentType := range map[string]string{
-		"/images/delicious.png": "image/png",
-		"/images/icon.svg":      "image/svg+xml",
+		"/images/delicious.png":        "image/png",
+		"/images/icon.svg":             "image/svg+xml",
+		"/images/apple-touch-icon.png": "image/png",
+		"/manifest.json":               "application/json",
 	} {
 		require.Contains(t, page, `href="`+path+`"`)
 		res, err := signedOut.Get(a.url(path))
@@ -399,6 +403,21 @@ func TestTheIconsNeedNoSignIn(t *testing.T) {
 		res.Body.Close()
 		require.Equal(t, http.StatusOK, res.StatusCode, path)
 		require.Equal(t, contentType, res.Header.Get("Content-Type"), path)
+	}
+
+	res, err := signedOut.Get(a.url("/manifest.json"))
+	require.NoError(t, err)
+	defer res.Body.Close()
+	var manifest struct{ Icons []struct{ Src, Sizes string } }
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&manifest))
+	require.Len(t, manifest.Icons, 2)
+	for _, icon := range manifest.Icons {
+		res, err := signedOut.Get(a.url(icon.Src))
+		require.NoError(t, err)
+		config, err := png.DecodeConfig(res.Body)
+		res.Body.Close()
+		require.NoError(t, err, icon.Src)
+		require.Equal(t, icon.Sizes, fmt.Sprintf("%dx%d", config.Width, config.Height))
 	}
 }
 
