@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.1.0] - 2026-12-30
+
 ### Added
 
 - The app turns on Trusted Types: the browser refuses text that a script tries
