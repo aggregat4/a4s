@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- "Read Later" shows when each article was added, and can list the unread ones
+  with the newest or the oldest first. The browser remembers the order.
+
 ## [v2.1.0] - 2026-12-30
 
 ### Added

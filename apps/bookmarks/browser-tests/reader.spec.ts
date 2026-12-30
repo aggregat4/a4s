@@ -185,6 +185,22 @@ test("articles are marked as read and unread", async ({ page }) => {
   await expect(page).toHaveURL(article);
 });
 
+test("the order of the unread articles can be changed and is remembered", async ({ page }) => {
+  for (const title of ["First", "Second", "Third"]) await addArticle(page, "<p>Text</p>", title);
+  const titles = page.getByRole("region", { name: "Unread" }).getByRole("listitem").getByRole("link");
+  await page.goto("/readlater");
+  await expect(titles).toHaveText(["Third", "Second", "First"]);
+  await page.getByRole("link", { name: "Oldest first" }).click();
+  await expect(titles).toHaveText(["First", "Second", "Third"]);
+  await expect(page.getByRole("link", { name: "Oldest first" })).toHaveAttribute("aria-current", "true");
+
+  await titles.first().click();
+  await page.getByRole("link", { name: "Read Later" }).first().click();
+  await expect(titles).toHaveText(["First", "Second", "Third"]);
+  await page.getByRole("link", { name: "Newest first" }).click();
+  await expect(titles).toHaveText(["Third", "Second", "First"]);
+});
+
 test("images are shown from Bookmarks and keep their space", async ({ page }) => {
   const elsewhere: string[] = [];
   page.on("request", (request) => {

@@ -25,6 +25,12 @@
       {{end}}
       <section aria-labelledby="unread">
         <h2 id="unread">Unread</h2>
+        {{if gt (len .Unread) 1}}
+        <nav aria-label="Order of the unread articles">
+          <a href="/readlater?order=newest"{{if not .OldestFirst}} aria-current="true"{{end}}>Newest first</a> ·
+          <a href="/readlater?order=oldest"{{if .OldestFirst}} aria-current="true"{{end}}>Oldest first</a>
+        </nav>
+        {{end}}
         {{if .Unread}}
         <ul>{{range .Unread}}{{template "readinglist-article" .}}{{end}}</ul>
         {{else}}
@@ -59,6 +65,7 @@
       {{else}}
       · Not downloaded yet
       {{end}}
+      · <time datetime="{{.Added.Format "2006-01-02"}}">Added {{.Added.Format "2006-01-02"}}</time>
     </p>
   </div>
   {{template "mark-article" .}}

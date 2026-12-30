@@ -69,7 +69,7 @@ test("the bar fits a small phone with everything in it", async ({ page }) => {
 
 test("everything is large enough for a finger", async ({ page }) => {
   const article = await addArticle(page);
-  await addArticle(page, "<p>Text</p>", "Read already");
+  for (const title of ["One", "Two"]) await addArticle(page, "<p>Text</p>", title);
   for (const path of [article, "/readlater", "/bookmarks", "/addbookmark"]) {
     await page.goto(path);
     const small = await page.evaluate(() =>

@@ -10,6 +10,7 @@ import (
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
+	"github.com/aggregat4/a4s/pkg/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -119,4 +120,40 @@ func TestArticlesWithoutTextLeadToTheirSite(t *testing.T) {
 	page := ts.get(t, "test-user", "/readlater").Body.String()
 	assert.Contains(t, page, "Only on the original site")
 	assert.Contains(t, page, `<a href="https://example.com/article">`)
+}
+
+func TestTheReadingListIsOrderedByWhenArticlesWereAdded(t *testing.T) {
+	ts := setupTestServer(t)
+	defer ts.cleanup()
+	added := map[string]time.Time{
+		"https://example.com/older": time.Date(2025, 3, 1, 12, 0, 0, 0, time.Local),
+		"https://example.com/newer": time.Date(2026, 5, 2, 12, 0, 0, 0, time.Local),
+	}
+	// The older one is saved last, so only the date can put them in order.
+	ts.save(t, "https://example.com/newer", true)
+	ts.save(t, "https://example.com/older", true)
+	candidates, err := ts.Store.FindFeedCandidates()
+	require.NoError(t, err)
+	for _, candidate := range candidates {
+		require.NoError(t, ts.Store.SaveFeedCandidate(candidate))
+	}
+	db, err := sqlite.Open(ts.DBPath)
+	require.NoError(t, err)
+	defer db.Close()
+	for address, date := range added {
+		_, err := db.Exec("UPDATE read_later SET added = ? WHERE bookmark_id = (SELECT id FROM bookmarks WHERE url = ?)", date.Unix(), address)
+		require.NoError(t, err)
+	}
+
+	for path, newestIsFirst := range map[string]bool{
+		"/readlater":              true,
+		"/readlater?order=newest": true,
+		"/readlater?order=oldest": false,
+		"/readlater?order=other":  true,
+	} {
+		page := ts.get(t, "test-user", path).Body.String()
+		assert.Contains(t, page, "Added 2025-03-01")
+		assert.Contains(t, page, "Added 2026-05-02")
+		assert.Equal(t, newestIsFirst, strings.Index(page, "/newer") < strings.Index(page, "/older"), path)
+	}
 }

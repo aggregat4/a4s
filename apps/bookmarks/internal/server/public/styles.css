@@ -315,6 +315,36 @@ nav {
     font-size: 1.25rem;
   }
 
+  [aria-labelledby="unread"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 1rem;
+
+    > :is(ul, p) {
+      flex-basis: 100%;
+      min-width: 0;
+    }
+  }
+
+  time {
+    white-space: nowrap;
+  }
+
+  nav {
+    column-gap: 0.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+
+    [aria-current] {
+      color: inherit;
+      font-weight: bold;
+      text-decoration: none;
+    }
+  }
+
   ul {
     margin: 0;
     padding: 0;

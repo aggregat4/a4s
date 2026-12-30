@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
@@ -22,8 +23,17 @@ const articleSecurityPolicy = "default-src 'self'; script-src 'self'; object-src
 // Images come from anywhere, and an SVG is a document that can have scripts.
 const imageSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
+// The order of the unread articles is remembered in the browser, so that it is
+// still there after reading one.
+const (
+	orderCookie = "bookmarks_readlater_order"
+	newestFirst = "newest"
+	oldestFirst = "oldest"
+)
+
 type readingListPage struct {
 	Started, Unread, Read []domain.Article
+	OldestFirst           bool
 	RssFeedUrl            string
 }
 
@@ -68,9 +78,34 @@ func (controller *Controller) showReadingList(w http.ResponseWriter, r *http.Req
 			page.Unread = append(page.Unread, article)
 		}
 	}
+	page.OldestFirst = readingOrder(w, r) == oldestFirst
+	if page.OldestFirst {
+		slices.Reverse(page.Unread)
+	}
 	// Going back from an article shows the list as it is now.
 	w.Header().Set("Cache-Control", "no-store")
 	controller.render(w, http.StatusOK, "readlater", page)
+}
+
+// readingOrder returns the order that the request asks for, and remembers it, or
+// else the one that was asked for last.
+func readingOrder(w http.ResponseWriter, r *http.Request) string {
+	order := r.FormValue("order")
+	if order == newestFirst || order == oldestFirst {
+		http.SetCookie(w, &http.Cookie{
+			Name:     orderCookie,
+			Value:    order,
+			Path:     "/readlater",
+			MaxAge:   365 * 24 * 60 * 60,
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+		})
+		return order
+	}
+	if cookie, err := r.Cookie(orderCookie); err == nil {
+		return cookie.Value
+	}
+	return newestFirst
 }
 
 func (controller *Controller) showArticle(w http.ResponseWriter, r *http.Request) {

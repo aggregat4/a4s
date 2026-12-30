@@ -98,6 +98,8 @@ type Article struct {
 	Length   int
 	Position int
 	Read     bool
+	// Added is when the bookmark was marked as read later.
+	Added time.Time
 }
 
 // IsHtml tells whether a downloaded page had text that can be shown.

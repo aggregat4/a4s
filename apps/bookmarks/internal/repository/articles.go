@@ -112,13 +112,15 @@ func (store *Store) GetImage(userId int, articleId, imageId int64) (domain.Store
 const articleColumns = `
 	rl.id, b.url, COALESCE(b.title, ''), COALESCE(rl.title, ''), COALESCE(rl.byline, ''), COALESCE(rl.content_type, ''),
 	COALESCE(rl.content, '') <> '', rl.content IS NOT NULL OR rl.retrieval_attempt_count >= ?,
-	COALESCE(rl.words, 0), COALESCE(rl.text_length, 0), rl.position, rl.read_at IS NOT NULL`
+	COALESCE(rl.words, 0), COALESCE(rl.text_length, 0), rl.position, rl.read_at IS NOT NULL, rl.added`
 
 func scanArticle(scan func(...any) error, more ...any) (domain.Article, error) {
 	var a domain.Article
 	var bookmarkTitle, articleTitle string
+	var added int64
 	err := scan(append([]any{&a.Id, &a.Url, &bookmarkTitle, &articleTitle, &a.Byline, &a.ContentType,
-		&a.HasText, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read}, more...)...)
+		&a.HasText, &a.Finished, &a.Words, &a.Length, &a.Position, &a.Read, &added}, more...)...)
+	a.Added = time.Unix(added, 0)
 	a.Title = cmp.Or(bookmarkTitle, articleTitle, a.Url)
 	return a, err
 }
