@@ -19,6 +19,7 @@ Release notes for a tag are taken from the matching version section, so the
 
 - The server refuses to start with the example text of the environment template
   as its `RSSGRID_SESSION_KEY`. Anyone who knew it could forge a session.
+- RSSGrid has an icon on the home screen of phones and tablets.
 
 ## [v2.0.0] - 2026-12-25
 

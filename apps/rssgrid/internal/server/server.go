@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/apps/rssgrid/internal/db"
@@ -198,10 +199,10 @@ func (s *Server) logErrorAndRespond(w http.ResponseWriter, statusCode int, userM
 }
 
 // isPublicPath reports whether a request path should bypass OIDC authentication.
-// Public paths include the OIDC callback and the favicon (which browsers request
-// pre-login and must not trigger an auth redirect loop).
+// Public paths include the OIDC callback, and the favicon and static files, which
+// browsers may request without cookies, as they do for the manifest.
 func isPublicPath(path string) bool {
-	return path == "/auth/callback" || path == "/favicon.svg"
+	return path == "/auth/callback" || path == "/favicon.svg" || strings.HasPrefix(path, "/static/")
 }
 
 // handleFavicon serves the embedded SVG favicon. It is registered as a public
