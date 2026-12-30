@@ -75,6 +75,7 @@ tasks:
       - bash scripts/check-changelog
       - bash -n scripts/package-release.sh
       - bash -n scripts/changelog-notes.sh
+      - bash -n scripts/render-home-icons
       - go vet ./...
       - bash scripts/check-deadcode
   modernize:

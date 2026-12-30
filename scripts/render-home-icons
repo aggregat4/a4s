@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Renders the icons for the home screen of phones from the SVG icon of an app.
+# Run it after changing the SVG and commit the results. It needs rsvg-convert.
+#
+# Phones cut an icon into a shape of their own. So the background fills the whole
+# square, and the drawing is small enough to stay inside every shape.
+set -euo pipefail
+
+if [ "$#" -lt 3 ]; then
+  cat >&2 <<'USAGE'
+usage: scripts/render-home-icons <icon.svg> <background> <folder> [size in percent]
+
+  bookmarks     icon.svg    '#ffcc33' apps/bookmarks/internal/server/public/images 80
+  rssgrid       favicon.svg '#2563eb' apps/rssgrid/internal/templates
+  mini-portals  favicon.svg '#0f5c56' apps/mini-portals/internal/web/static
+
+The SVG has the viewBox "0 0 32 32", and its <svg> tags on lines of their own.
+USAGE
+  exit 1
+fi
+svg=$1 background=$2 folder=$3 percent=${4:-77}
+
+grep -q 'viewBox="0 0 32 32"' "$svg" || { echo "${svg}: the viewBox is not 0 0 32 32" >&2; exit 1; }
+margin=$(awk -v p="$percent" 'BEGIN { print 32 * (100 - p) / 200 }')
+scale=$(awk -v p="$percent" 'BEGIN { print p / 100 }')
+icon=$(
+  echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+  echo "<rect width=\"32\" height=\"32\" fill=\"${background}\"/><g transform=\"translate(${margin} ${margin}) scale(${scale})\">"
+  grep -v -e '<svg' -e '</svg>' "$svg"
+  echo '</g></svg>'
+)
+for size in 180 192 512; do
+  name=icon-${size}.png
+  [ "$size" != 180 ] || name=apple-touch-icon.png
+  rsvg-convert --width "$size" --height "$size" --output "${folder}/${name}" <<<"$icon"
+done
