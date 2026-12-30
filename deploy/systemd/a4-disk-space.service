@@ -1,0 +1,19 @@
+[Unit]
+Description=A4 disk space alert
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/a4-check-disk-space
+# The Discord webhook of the security alerts, which is all that is needed here.
+EnvironmentFile=/etc/a4s/secnews.env
+UnsetEnvironment=SECNEWS_API_TOKEN
+DynamicUser=yes
+StateDirectory=a4-disk-space
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077

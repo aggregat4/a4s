@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Runs deploy/scripts/check-disk-space.sh with a df and a curl that are made up.
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin" "$tmp/state"
+cat >"$tmp/bin/df" <<'STUB'
+#!/usr/bin/env bash
+printf 'Avail\n %s\n' "$FREE_MB"
+STUB
+cat >"$tmp/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+grep -qx 'url = "https://discord.example/secret"' || exit 3
+[[ "$*" != *secret* ]] || exit 4
+[[ -z ${OFFLINE:-} ]] || exit 6
+printf '%s\n' "$*" >>"$SENT"
+STUB
+chmod +x "$tmp"/bin/*
+export PATH="$tmp/bin:$PATH" SENT="$tmp/sent" STATE_DIRECTORY="$tmp/state"
+export SECNEWS_DISCORD_WEBHOOK=https://discord.example/secret
+
+# Runs the check and compares what it sent, if anything.
+expect() { # free-mb expected-text-or-empty [argument]
+  : >"$SENT"
+  FREE_MB=$1 bash "$repo_root/deploy/scripts/check-disk-space.sh" ${3:+"$3"} >"$tmp/log" 2>&1 || true
+  if grep -q secret "$tmp/log"; then echo "the log has the webhook" >&2; exit 1; fi
+  if [[ -z $2 && -s $SENT ]] || ! grep -qF -- "$2" "$SENT" && [[ -n $2 ]]; then
+    echo "with $1 MB free: expected '${2:-no message}', sent '$(cat "$SENT")'" >&2
+    cat "$tmp/log" >&2
+    exit 1
+  fi
+}
+
+expect 9000 ""
+expect 9000 "Test of the disk space alert: 8.8 GB free" --test
+expect 3072 ""
+OFFLINE=1 expect 3071 ""
+expect 3071 "getting full: 3.0 GB free"
+expect 2500 ""
+expect 3100 "" # around the limit
+expect 3000 ""
+expect 1000 "almost full: 1.0 GB free"
+expect 1500 ""
+expect 900 ""
+expect 3584 "enough disk space again: 3.5 GB free"
+expect 9000 ""
+expect 500 "almost full: 0.5 GB free"

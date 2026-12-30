@@ -331,6 +331,24 @@ database is a matter of stopping its service and putting the copy in place
 with the service account as owner; Notes needs one more step
 ([`notes-backups.md`](notes-backups.md)).
 
+## Disk space
+
+[`journald/a4s.conf`](journald/a4s.conf) limits the journal to 500 MB.
+`a4-disk-space.timer` runs [`scripts/check-disk-space.sh`](scripts/check-disk-space.sh)
+every hour, which sends a Discord message when less than 3 GB is free, another
+one below 1 GB, and one when there is enough space again. It uses the webhook of
+the Security News service, from `/etc/a4s/secnews.env`.
+
+Install both, or a change to them, from the host copy of this directory. This
+also sends a test message:
+
+```bash
+sudo bash ~/a4s-deploy/deploy/scripts/setup-disk-space.sh
+```
+
+The deployer never removes its database backups in `/opt/a4services/backups`.
+Once a newer backup has been pulled, they can be deleted.
+
 ## Deploying on the live host
 
 The production host runs Debian 12 "bookworm" and serves every public service

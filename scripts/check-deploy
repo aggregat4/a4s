@@ -12,7 +12,7 @@ if command -v systemd-analyze >/dev/null 2>&1; then
   deploy_check_tmp=$(mktemp -d)
   trap 'rm -rf "$deploy_check_tmp"' EXIT
 
-  cp "$repo_root"/deploy/systemd/*.service "$deploy_check_tmp"/
+  cp "$repo_root"/deploy/systemd/*.{service,timer} "$deploy_check_tmp"/
   sed -i -E \
     -e 's|^ExecStart=.*$|ExecStart=/bin/true|' \
     -e 's|^ReadWritePaths=.*$|ReadWritePaths=/tmp|' \
@@ -22,5 +22,5 @@ if command -v systemd-analyze >/dev/null 2>&1; then
     -e '/^Group=/d' \
     "$deploy_check_tmp"/*.service
 
-  systemd-analyze verify "$deploy_check_tmp"/*.service
+  systemd-analyze verify "$deploy_check_tmp"/*.{service,timer}
 fi
