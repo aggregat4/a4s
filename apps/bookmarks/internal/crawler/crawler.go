@@ -1,14 +1,13 @@
 package crawler
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
-	"io"
 	"log"
-	"net/http"
-	"strings"
+	"net/url"
 	"time"
 
 	"github.com/aggregat4/a4s/pkg/publichttp"
@@ -27,54 +26,53 @@ func (crawler *Crawler) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Duration(crawler.Config.FeedCrawlingIntervalSeconds) * time.Second)
 	defer ticker.Stop()
 	log.Println("Starting bookmark crawler")
-	downloadHttpClient := publichttp.NewClient(time.Duration(crawler.Config.MaxContentDownloadTimeoutSeconds) * time.Second)
-	sanitisationPolicy := bluemonday.UGCPolicy()
+	client := publichttp.NewClient(time.Duration(crawler.Config.MaxContentDownloadTimeoutSeconds) * time.Second)
+	fetcher := newFetcher(client, crawler.Config.UserAgent, requestSpacing)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			log.Println("Running bookmark crawler")
-			// An error only ends its own step: the next run tries again.
-			if err := findNewFeedCandidates(crawler.Store); err != nil {
-				log.Printf("Error finding new feed candidates: %s", err)
-			}
-			if err := downloadNewReadLaterItems(ctx, crawler.Store, downloadHttpClient, sanitisationPolicy, crawler.Config); err != nil {
-				log.Printf("Error finding bookmarks to download: %s", err)
-			}
-			if err := examineArticles(crawler.Store); err != nil {
-				log.Printf("Error examining articles: %s", err)
-			}
-			if err := downloadImages(ctx, crawler.Store, downloadHttpClient, crawler.Config); err != nil {
-				log.Printf("Error finding images to download: %s", err)
-			}
+			crawler.crawl(ctx, fetcher)
 		}
 	}
 }
 
-// Download all the bookmarks that are not downladed yet and where retrieval_attempt_count is
-// not more than our threshold. We also limit the amount of bookmarks we attempt to download so
-// that we download in smaller batches and not overwhelm the system
-func downloadNewReadLaterItems(ctx context.Context, store *repository.Store, client *http.Client, sanitisationPolicy *bluemonday.Policy, config domain.Configuration) error {
-	bookmarksToDownload, err := store.GetBookmarksToDownload(config.MaxContentDownloadAttempts, config.MaxBookmarksToDownload)
+// crawl does everything once. An error only ends its own step: the next run
+// tries again.
+func (crawler *Crawler) crawl(ctx context.Context, fetcher *fetcher) {
+	if err := findNewFeedCandidates(crawler.Store); err != nil {
+		log.Printf("Error finding new feed candidates: %s", err)
+	}
+	if err := downloadArticles(ctx, crawler.Store, fetcher, crawler.Config); err != nil {
+		log.Printf("Error finding bookmarks to download: %s", err)
+	}
+	if err := examineArticles(crawler.Store); err != nil {
+		log.Printf("Error examining articles: %s", err)
+	}
+	if err := downloadImages(ctx, crawler.Store, fetcher, crawler.Config); err != nil {
+		log.Printf("Error finding images to download: %s", err)
+	}
+}
+
+// downloadArticles downloads a batch of the articles that wait for it.
+func downloadArticles(ctx context.Context, store *repository.Store, fetcher *fetcher, config domain.Configuration) error {
+	waiting, err := store.GetBookmarksToDownload(config.MaxContentDownloadAttempts, config.MaxBookmarksToDownload)
 	if err != nil {
 		return err
 	}
-
-	for _, bookmark := range bookmarksToDownload {
-		downloadedUrl, err := downloadContent(ctx, bookmark.Url, client, config.MaxContentDownloadSizeBytes)
+	for _, bookmark := range waiting {
+		article, err := downloadArticle(ctx, bookmark.Url, fetcher, config.MaxContentDownloadSizeBytes)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
-			// TODO: figure out what go logging semantics are since I need this info to debug
-			log.Printf("Error downloading content for url '%s' and marking it as failed to download: %s", bookmark.Url, err)
-			err = store.MarkBookmarkAsFailedToDownload(bookmark.Id, bookmark.AttemptCount+1)
+			log.Printf("Error downloading '%s': %s", bookmark.Url, err)
+			attempts, next := nextAttempt(err, bookmark.AttemptCount, config.MaxContentDownloadAttempts, time.Now())
+			err = store.MarkBookmarkAsFailedToDownload(bookmark.Id, attempts, next)
 		} else {
-			// Sanitise the content with bluemonday just to be sure and to perhaps have some saner content
-			sanitised := sanitisationPolicy.Sanitize(downloadedUrl.Content)
-			// log.Println(sanitised)
-			err = store.SaveBookmarkContent(bookmark.Id, downloadedUrl, sanitised, bookmark.AttemptCount+1)
+			err = store.SaveBookmarkContent(bookmark.Id, article, article.Content, bookmark.AttemptCount+1)
 		}
 		if err != nil {
 			log.Printf("Error saving the download of url '%s': %s", bookmark.Url, err)
@@ -83,44 +81,42 @@ func downloadNewReadLaterItems(ctx context.Context, store *repository.Store, cli
 	return nil
 }
 
-func downloadContent(ctx context.Context, urlString string, client *http.Client, maxContentDownloadSizeBytes int) (domain.ReadLaterBookmarkWithContent, error) {
-	log.Printf("Downloading content for url %s", urlString)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlString, nil)
+func downloadArticle(ctx context.Context, address string, fetcher *fetcher, maxBytes int) (domain.ReadLaterBookmarkWithContent, error) {
+	log.Printf("Downloading content for url %s", address)
+	page, err := fetcher.fetch(ctx, fetchRequest{address: address, accept: acceptPage, maxBytes: maxBytes, wants: domain.IsHtml})
 	if err != nil {
 		return domain.ReadLaterBookmarkWithContent{}, err
 	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return domain.ReadLaterBookmarkWithContent{}, err
+	result := domain.ReadLaterBookmarkWithContent{RetrievalTime: time.Now(), ContentType: page.contentType}
+	if !domain.IsHtml(page.contentType) {
+		// A PDF, for example. The reading list leads to the original.
+		return result, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("the server answered %s", resp.Status)
-	}
-
-	contentType := resp.Header.Get("Content-Type")
-
-	limitReader := io.LimitReader(resp.Body, int64(maxContentDownloadSizeBytes))
-	bodyBytes, err := io.ReadAll(limitReader)
-	if err != nil {
-		return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("error reading response body from %s: %w", urlString, err)
-	}
-
-	content := string(bodyBytes)
-
 	// Relative addresses count from where redirects led.
-	article, err := readability.FromReader(strings.NewReader(content), resp.Request.URL)
+	article, err := extract(page.body, page.address)
 	if err != nil {
-		return domain.ReadLaterBookmarkWithContent{}, fmt.Errorf("error parsing content from %s: %w", urlString, err)
+		return domain.ReadLaterBookmarkWithContent{}, permanentError{err}
 	}
-	return domain.ReadLaterBookmarkWithContent{
-		RetrievalTime: time.Now(),
-		Title:         article.Title,
-		Byline:        article.Byline,
-		Content:       article.Content,
-		ContentType:   contentType}, nil
+	result.Title, result.Byline, result.Content = article.Title, article.Byline, article.Content
+	return result, nil
+}
+
+var sanitisationPolicy = bluemonday.UGCPolicy()
+
+// extract returns the readable part of a page, sanitised. The crawler runs
+// inside the server, so a page that makes the parser panic must not stop it.
+func extract(page []byte, address *url.URL) (article readability.Article, err error) {
+	defer func() {
+		if reason := recover(); reason != nil {
+			err = fmt.Errorf("the parser panicked: %v", reason)
+		}
+	}()
+	article, err = readability.FromReader(bytes.NewReader(page), address)
+	if err != nil {
+		return article, fmt.Errorf("parsing the page: %w", err)
+	}
+	article.Content = sanitisationPolicy.Sanitize(article.Content)
+	return article, nil
 }
 
 func findNewFeedCandidates(store *repository.Store) error {

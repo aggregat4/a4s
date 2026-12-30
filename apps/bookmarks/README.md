@@ -34,10 +34,11 @@ Settings come from environment variables:
 | `BOOKMARKS_FEED_MONTHS` | Months that an article stays in the feed after it is marked as read later | `6` |
 | `BOOKMARKS_CRAWL_INTERVAL_SECONDS` | Time between downloads of articles | `300` |
 | `BOOKMARKS_CRAWL_BATCH` | Articles to download each time | `20` |
-| `BOOKMARKS_DOWNLOAD_ATTEMPTS` | Tries for an article | `3` |
+| `BOOKMARKS_DOWNLOAD_ATTEMPTS` | Tries for an article or an image | `5` |
 | `BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS` | Time for one download | `20` |
-| `BOOKMARKS_DOWNLOAD_MAX_BYTES` | Size of one download | `2097152` |
+| `BOOKMARKS_DOWNLOAD_MAX_BYTES` | Size of one page. Larger ones are not downloaded | `10485760` |
 | `BOOKMARKS_IMAGE_MAX_BYTES` | Size of one image in an article. Larger ones are not stored | `5242880` |
+| `BOOKMARKS_USER_AGENT` | How the downloads identify themselves. Some sites refuse names they do not know | `Mozilla/5.0 (compatible; DeliciousBookmarks)` |
 
 ## Security
 
@@ -100,6 +101,8 @@ User authentication uses OpenID Connect. No credentials are stored.
 After logging into the application a cookie is set that is symmetrically encrypted and which contains the userid of the authenticated user.
 
 A crawler in the server regularly downloads the pages marked as read later. It stores their text and copies of their images in the database, until the bookmark is deleted.
+
+The crawler sends the headers that sites expect from a browser, but identifies itself with a name of its own. It leaves time between requests to a site. When a site is overloaded or cannot be reached, it leaves the site alone for as long as the site asks (`Retry-After`), or for five minutes. A failed download is tried again after 5 minutes, 30 minutes, 3 hours and 18 hours, but not if the site says that the page does not exist or is not allowed. It only downloads what a user has bookmarked and follows no links, so it does not read `robots.txt`.
 
 The web application needs JavaScript only for keeping your place in an article. Everything else works without it, not for ideological reasons but simply because it doesn't need any at the moment. [READER.md](READER.md) describes how reading works.
 

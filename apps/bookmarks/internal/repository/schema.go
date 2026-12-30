@@ -182,4 +182,11 @@ var bookmarkMigrations = []migrations.Migration{
 		ALTER TABLE read_later ADD COLUMN position_updated INTEGER;
 		`,
 	},
+	// Failed downloads are tried again later and later, or when the server asks for it
+	{SequenceId: 12,
+		Sql: `
+		ALTER TABLE read_later ADD COLUMN next_attempt INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE article_images ADD COLUMN next_attempt INTEGER NOT NULL DEFAULT 0;
+		`,
+	},
 }

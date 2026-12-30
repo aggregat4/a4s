@@ -56,16 +56,17 @@ func (store *Store) SaveArticleContents(id int64, contents article.Contents) err
 }
 
 // GetImagesToDownload returns images without a stored copy that had less than
-// maxAttempts downloads, those of the latest articles first.
+// maxAttempts downloads and whose next one is due, those of the latest articles
+// first.
 func (store *Store) GetImagesToDownload(maxAttempts, limit int) ([]domain.WaitingImage, error) {
 	rows, err := store.db.Query(`
-		SELECT i.id, i.url
+		SELECT i.id, i.url, b.url, i.attempts
 		FROM article_images i
 		JOIN read_later rl ON rl.id = i.article_id
 		JOIN bookmarks b ON b.id = rl.bookmark_id
-		WHERE i.data IS NULL AND i.attempts < ? AND b.readlater = 1
+		WHERE i.data IS NULL AND i.attempts < ? AND i.next_attempt <= ? AND b.readlater = 1
 		ORDER BY rl.added DESC, i.id
-		LIMIT ?`, maxAttempts, limit)
+		LIMIT ?`, maxAttempts, time.Now().Unix(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +74,7 @@ func (store *Store) GetImagesToDownload(maxAttempts, limit int) ([]domain.Waitin
 	var images []domain.WaitingImage
 	for rows.Next() {
 		var image domain.WaitingImage
-		if err := rows.Scan(&image.Id, &image.Url); err != nil {
+		if err := rows.Scan(&image.Id, &image.Url, &image.ArticleUrl, &image.Attempts); err != nil {
 			return nil, err
 		}
 		images = append(images, image)
@@ -81,8 +82,10 @@ func (store *Store) GetImagesToDownload(maxAttempts, limit int) ([]domain.Waitin
 	return images, rows.Err()
 }
 
-func (store *Store) MarkImageAsFailed(id int64) error {
-	_, err := store.db.Exec("UPDATE article_images SET attempts = attempts + 1 WHERE id = ?", id)
+// MarkImageAsFailed records how many attempts there were, and that the next one
+// has to wait.
+func (store *Store) MarkImageAsFailed(id int64, attempts int, next time.Time) error {
+	_, err := store.db.Exec("UPDATE article_images SET attempts = ?, next_attempt = ? WHERE id = ?", attempts, next.Unix(), id)
 	return err
 }
 

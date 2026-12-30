@@ -76,7 +76,7 @@ func TestClientDoesNotReachLocalServers(t *testing.T) {
 	client := NewClient(5 * time.Second)
 	for _, address := range []string{local.URL, strings.Replace(local.URL, "127.0.0.1", "localhost", 1)} {
 		_, err := client.Get(address)
-		require.ErrorContains(t, err, "not a public address")
+		require.ErrorIs(t, err, ErrNotPublic)
 	}
 	assert.Zero(t, requests.Load())
 }

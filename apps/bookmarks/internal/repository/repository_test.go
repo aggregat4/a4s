@@ -4,6 +4,7 @@ import (
 	"math"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/pkg/migrations"
@@ -132,7 +133,7 @@ func TestMarkingAgainRetriesAFailedDownload(t *testing.T) {
 	candidates, err := store.FindFeedCandidates()
 	require.NoError(t, err)
 	require.NoError(t, store.SaveFeedCandidate(candidates[0]))
-	require.NoError(t, store.MarkBookmarkAsFailedToDownload(waiting()[0].Id, 1))
+	require.NoError(t, store.MarkBookmarkAsFailedToDownload(waiting()[0].Id, 1, time.Now()))
 	require.Empty(t, waiting())
 
 	mark(true)

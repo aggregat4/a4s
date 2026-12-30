@@ -28,6 +28,12 @@ Release notes for a tag are taken from the matching version section, so the
 - The text of an article is kept until its bookmark is deleted. Before, it was
   deleted with the age that `BOOKMARKS_FEED_MONTHS` sets, which now only limits
   the feed. Articles that had expired are downloaded again.
+- Downloads look more like those of a browser, so fewer sites refuse them, and
+  identify themselves with the name that `BOOKMARKS_USER_AGENT` sets.
+- A failed download is tried again later and later, over about a day, instead of
+  at once. A site that asks to be left alone for a while is, and requests to the
+  same site have some time between them. `BOOKMARKS_DOWNLOAD_ATTEMPTS` is now 5
+  by default.
 - The images of articles are stored in the database. `BOOKMARKS_IMAGE_MAX_BYTES`
   limits the size of each.
 
@@ -37,6 +43,8 @@ Release notes for a tag are taken from the matching version section, so the
   counts for the feed is the time since it was marked.
 - An article whose "read later" is taken back leaves the feed. Marking it again
   tries a failed download again.
+- A page that is larger than `BOOKMARKS_DOWNLOAD_MAX_BYTES` is not saved without
+  its end any more, but reported as failed. The limit is now 10 MB by default.
 - An error page of a site is not saved as the article any more. The download is
   tried again instead.
 - The server refuses to start with the example text of the environment template

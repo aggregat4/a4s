@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"log"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
@@ -50,19 +49,20 @@ func examineArticles(store *repository.Store) error {
 }
 
 // downloadImages stores copies of the images that are missing one.
-func downloadImages(ctx context.Context, store *repository.Store, client *http.Client, config domain.Configuration) error {
+func downloadImages(ctx context.Context, store *repository.Store, fetcher *fetcher, config domain.Configuration) error {
 	waiting, err := store.GetImagesToDownload(config.MaxContentDownloadAttempts, maxImagesPerRun)
 	if err != nil {
 		return err
 	}
 	for _, waitingImage := range waiting {
-		stored, err := downloadImage(ctx, waitingImage.Url, client, config.MaxImageSizeBytes)
+		stored, err := downloadImage(ctx, waitingImage, fetcher, config.MaxImageSizeBytes)
 		if ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			log.Printf("Error downloading image '%s': %s", waitingImage.Url, err)
-			err = store.MarkImageAsFailed(waitingImage.Id)
+			attempts, next := nextAttempt(err, waitingImage.Attempts, config.MaxContentDownloadAttempts, time.Now())
+			err = store.MarkImageAsFailed(waitingImage.Id, attempts, next)
 		} else {
 			err = store.SaveImage(waitingImage.Id, stored)
 		}
@@ -73,29 +73,15 @@ func downloadImages(ctx context.Context, store *repository.Store, client *http.C
 	return nil
 }
 
-func downloadImage(ctx context.Context, address string, client *http.Client, maxBytes int) (domain.StoredImage, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+func downloadImage(ctx context.Context, waiting domain.WaitingImage, fetcher *fetcher, maxBytes int) (domain.StoredImage, error) {
+	response, err := fetcher.fetch(ctx, fetchRequest{address: waiting.Url, accept: acceptImage, referrer: waiting.ArticleUrl, maxBytes: maxBytes})
 	if err != nil {
 		return domain.StoredImage{}, err
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return domain.StoredImage{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return domain.StoredImage{}, fmt.Errorf("the server answered %s", resp.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
-	if err != nil {
-		return domain.StoredImage{}, err
-	}
-	if len(data) > maxBytes {
-		return domain.StoredImage{}, fmt.Errorf("it is larger than %d bytes", maxBytes)
-	}
-	contentType := imageType(data, resp.Header.Get("Content-Type"))
+	data := response.body
+	contentType := imageType(data, response.contentType)
 	if contentType == "" {
-		return domain.StoredImage{}, errors.New("it is not an image that browsers show")
+		return domain.StoredImage{}, permanentError{errors.New("it is not an image that browsers show")}
 	}
 	result := domain.StoredImage{ContentType: contentType, Data: data}
 	// Without a known size the page still shows it.

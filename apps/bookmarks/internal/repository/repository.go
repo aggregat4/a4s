@@ -223,7 +223,7 @@ func (store *Store) AddOrUpdateBookmark(bookmark domain.Bookmark, userid int) er
 	if bookmark.Readlater {
 		_, err = tx.Exec(`
 			UPDATE read_later
-			SET added = ?, read_at = NULL, retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END
+			SET added = ?, read_at = NULL, next_attempt = 0, retrieval_attempt_count = CASE WHEN content IS NULL THEN 0 ELSE retrieval_attempt_count END
 			WHERE bookmark_id IN (SELECT id FROM bookmarks WHERE user_id = ? AND url = ? AND readlater = 0)`,
 			now, userid, bookmark.URL)
 		if err != nil {
@@ -310,7 +310,7 @@ func (store *Store) FindReadLaterBookmarksWithContent(userId string, maxDownload
 
 // GetBookmarksToDownload queries the database to find bookmarks that have been
 // marked for downloading content but have not succeeded yet, limiting results
-// to those that have had less than maxDownloadAttempts. It returns a slice of
+// to those that have had less than maxDownloadAttempts and whose next attempt is due. It returns a slice of
 // ReadLaterBookmark structs containing the id, url, and current attempt count
 // for each matching bookmark.
 func (store *Store) GetBookmarksToDownload(maxDownloadAttempts, maxBookmarksToDownload int) ([]domain.ReadLaterBookmark, error) {
@@ -322,10 +322,11 @@ func (store *Store) GetBookmarksToDownload(maxDownloadAttempts, maxBookmarksToDo
 		AND b.readlater = 1
 		AND rl.content is NULL
         AND rl.retrieval_attempt_count < ?
+		AND rl.next_attempt <= ?
 		ORDER BY rl.added DESC
 		LIMIT ?
         `,
-		maxDownloadAttempts, maxBookmarksToDownload,
+		maxDownloadAttempts, time.Now().Unix(), maxBookmarksToDownload,
 	)
 	if err != nil {
 		return nil, err
@@ -350,14 +351,16 @@ func (store *Store) GetBookmarksToDownload(maxDownloadAttempts, maxBookmarksToDo
 	return bookmarksToDownload, nil
 }
 
-func (store *Store) MarkBookmarkAsFailedToDownload(bookmarkId uint64, attempts int) error {
+// MarkBookmarkAsFailedToDownload records how many attempts there were, and that
+// the next one has to wait.
+func (store *Store) MarkBookmarkAsFailedToDownload(bookmarkId uint64, attempts int, next time.Time) error {
 	_, err := store.db.Exec(
 		`
 		UPDATE read_later
-		SET retrieval_status = 1, retrieval_attempt_count = ?
+		SET retrieval_status = 1, retrieval_attempt_count = ?, next_attempt = ?
 		WHERE id = ?
 		`,
-		attempts, bookmarkId,
+		attempts, next.Unix(), bookmarkId,
 	)
 	return err
 }

@@ -157,7 +157,7 @@ func (a *articles) storeImages() error {
 		if strings.Contains(waitingImage.Url, "stored") {
 			err = a.store.SaveImage(waitingImage.Id, domain.StoredImage{ContentType: "image/png", Width: 1200, Height: 800, Data: picture.Bytes()})
 		} else {
-			err = a.store.MarkImageAsFailed(waitingImage.Id)
+			err = a.store.MarkImageAsFailed(waitingImage.Id, downloadAttempts, time.Now())
 		}
 		if err != nil {
 			return err

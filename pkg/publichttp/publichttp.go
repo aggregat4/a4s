@@ -4,6 +4,7 @@
 package publichttp
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,6 +13,9 @@ import (
 	"syscall"
 	"time"
 )
+
+// ErrNotPublic is the reason for a refused connection.
+var ErrNotPublic = errors.New("not a public address")
 
 // NewClient returns a client that refuses addresses that are not public. The
 // timeout covers a whole request, including reading the response.
@@ -52,12 +56,12 @@ func check(address string, own []netip.Addr) error {
 	}
 	ip := target.Addr().Unmap()
 	if !public(ip) {
-		return fmt.Errorf("%s is not a public address", ip)
+		return fmt.Errorf("%s is %w", ip, ErrNotPublic)
 	}
 	// A firewall doesn't filter what the machine sends to itself, so only its
 	// web server is as public as it is for everybody else.
 	if slices.Contains(own, ip) && target.Port() != 80 && target.Port() != 443 {
-		return fmt.Errorf("%s is not a public address of this machine", target)
+		return fmt.Errorf("%s is %w of this machine", target, ErrNotPublic)
 	}
 	return nil
 }

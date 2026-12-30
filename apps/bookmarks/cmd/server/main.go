@@ -21,10 +21,11 @@
 //	BOOKMARKS_FEED_MONTHS               months an article stays in the feed (default 6)
 //	BOOKMARKS_CRAWL_INTERVAL_SECONDS    time between downloads (default 300)
 //	BOOKMARKS_CRAWL_BATCH               articles to download each time (default 20)
-//	BOOKMARKS_DOWNLOAD_ATTEMPTS         tries for an article (default 3)
+//	BOOKMARKS_DOWNLOAD_ATTEMPTS         tries for an article or image (default 5)
 //	BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS  time for one (default 20)
-//	BOOKMARKS_DOWNLOAD_MAX_BYTES        size of one (default 2097152)
+//	BOOKMARKS_DOWNLOAD_MAX_BYTES        size of one (default 10485760)
 //	BOOKMARKS_IMAGE_MAX_BYTES           size of an image in one (default 5242880)
+//	BOOKMARKS_USER_AGENT                how the downloads identify themselves
 package main
 
 import (
@@ -58,10 +59,11 @@ func main() {
 func run() error {
 	port := env.GetIntFromEnv("PORT", 8080)
 	config := domain.Configuration{
-		MaxContentDownloadAttempts:       env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_ATTEMPTS", 3),
+		MaxContentDownloadAttempts:       env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_ATTEMPTS", 5),
 		MaxContentDownloadTimeoutSeconds: env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_TIMEOUT_SECONDS", 20),
-		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_MAX_BYTES", 2*1024*1024),
+		MaxContentDownloadSizeBytes:      env.GetIntFromEnv("BOOKMARKS_DOWNLOAD_MAX_BYTES", 10*1024*1024),
 		MaxImageSizeBytes:                env.GetIntFromEnv("BOOKMARKS_IMAGE_MAX_BYTES", 5*1024*1024),
+		UserAgent:                        env.GetStringFromEnv("BOOKMARKS_USER_AGENT", "Mozilla/5.0 (compatible; DeliciousBookmarks)"),
 		MaxBookmarksToDownload:           env.GetIntFromEnv("BOOKMARKS_CRAWL_BATCH", 20),
 		FeedCrawlingIntervalSeconds:      env.GetIntFromEnv("BOOKMARKS_CRAWL_INTERVAL_SECONDS", 5*60),
 		MonthsToAddToFeed:                env.GetIntFromEnv("BOOKMARKS_FEED_MONTHS", 6),

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/article"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
@@ -114,7 +115,7 @@ func TestArticlesWithoutTextLeadToTheirSite(t *testing.T) {
 	require.NoError(t, ts.Store.SaveFeedCandidate(candidates[0]))
 	assert.Contains(t, ts.get(t, "test-user", "/readlater").Body.String(), "Not downloaded yet")
 
-	require.NoError(t, ts.Store.MarkBookmarkAsFailedToDownload(1, 3))
+	require.NoError(t, ts.Store.MarkBookmarkAsFailedToDownload(1, 3, time.Now()))
 	page := ts.get(t, "test-user", "/readlater").Body.String()
 	assert.Contains(t, page, "Only on the original site")
 	assert.Contains(t, page, `<a href="https://example.com/article">`)
