@@ -14,6 +14,7 @@ Release notes for a tag are taken from the matching version section, so the
 
 - Articles can be read in Bookmarks. "Read Later" lists them, with the ones you
   have started at the top, and bookmarks with an article have a "Read" link.
+  How far you are is shown in percent and in words left.
 - Bookmarks keeps your place in an article, on all your devices. A bar marks the
   paragraph where you are. It follows as you read, and you can click a paragraph
   or press `j` and `k` to move it. A tap far away from it can be undone.

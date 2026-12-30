@@ -16,6 +16,8 @@ import (
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/gorilla/feeds"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/domain"
 	"github.com/aggregat4/a4s/apps/bookmarks/internal/repository"
@@ -109,6 +111,10 @@ func isPublic(r *http.Request) bool {
 
 func (controller *Controller) init() {
 	funcMap := template.FuncMap{
+		// 11821 as 11,821
+		"number": func(n int) string {
+			return message.NewPrinter(language.English).Sprintf("%d", n)
+		},
 		"highlight": func(text string) template.HTML {
 			return template.HTML(highlight(template.HTMLEscapeString(text)))
 		},

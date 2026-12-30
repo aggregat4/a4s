@@ -15,7 +15,7 @@
       {{if .Text}}
       <span class="savestatus" role="status"></span>
       <button class="returntoplace" type="button" hidden>Back to my place</button>
-      <span class="percent">{{.Article.Percent}}%</span>
+      <span class="progress"><span class="percent">{{.Article.Percent}}%</span><span class="wordsleft">{{if .Article.Words}} · {{number .Article.WordsLeft}} words left{{end}}</span></span>
       {{end}}
     </nav>
     <main>
@@ -25,11 +25,11 @@
           <p class="articleinfo">
             {{if .Article.Byline}}{{.Article.Byline}} · {{end}}
             <a href="{{.Article.Url}}">{{.Article.Site}}</a>
-            {{if .Article.Words}}· {{.Article.Minutes}} min{{end}}
+            {{if .Article.Words}}· {{number .Article.Words}} words{{end}}
           </p>
         </header>
         {{if .Text}}
-        <div class="articlebody" data-article="{{.Article.Id}}" data-position="{{.Article.Position}}" data-length="{{.Article.Length}}">
+        <div class="articlebody" data-article="{{.Article.Id}}" data-position="{{.Article.Position}}" data-length="{{.Article.Length}}" data-words="{{.Article.Words}}">
           <div class="place" aria-hidden="true" hidden></div>
           <div class="articletext">{{.Text}}</div>
         </div>

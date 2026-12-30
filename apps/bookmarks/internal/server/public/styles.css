@@ -39,11 +39,18 @@ input:not([type="checkbox"]) {
   min-height: var(--target-size);
 }
 
-/* Phones zoom in on smaller fields. */
+/* Phones zoom in on smaller fields, and the usual text of buttons is too small
+   for their size there. */
 @media (pointer: coarse) {
+  button,
   input,
   textarea {
+    font: inherit;
     font-size: 1rem;
+  }
+
+  button {
+    padding-inline: 0.75rem;
   }
 }
 
@@ -104,6 +111,17 @@ nav {
 
   .signout {
     display: inline;
+
+    /* Like the links next to it, so that they fit on one line of a phone */
+    @media (pointer: coarse) {
+      button {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--link);
+        text-decoration: underline;
+      }
+    }
   }
 }
 
@@ -188,6 +206,15 @@ nav {
     cursor: default;
     font-size: 0.8333rem;
     list-style: none;
+
+    @media (pointer: coarse) {
+      display: flex;
+      align-items: center;
+      box-sizing: border-box;
+      min-height: var(--target-size);
+      padding-inline: 0.75rem;
+      font-size: 1rem;
+    }
 
     &::after {
       position: absolute;
@@ -320,6 +347,9 @@ nav {
 /* Reading an article */
 
 .reader {
+  /* The height of the bar with one line */
+  padding-top: calc(var(--target-size) + 14px);
+
   main {
     max-width: 38rem;
     margin: 0 auto;
@@ -351,10 +381,12 @@ nav {
   }
 }
 
+/* This is not part of the flow, so that the text does not move when the bar gets
+   a second line. */
 .readerbar {
-  position: sticky;
+  position: fixed;
   z-index: 1;
-  top: 0;
+  inset: 0 0 auto;
   padding-inline: 1.25rem;
   white-space: nowrap;
 
@@ -363,8 +395,13 @@ nav {
     color: var(--error);
   }
 
-  .percent {
-    min-width: 4ch;
+  @media (width < 30rem) {
+    .returntoplace:not([hidden]) ~ .progress .wordsleft {
+      display: none;
+    }
+  }
+
+  .progress {
     font-variant-numeric: tabular-nums;
     text-align: right;
   }

@@ -18,6 +18,7 @@ const body = document.querySelector(".articlebody");
 const text = body.querySelector(".articletext");
 const marker = body.querySelector(".place");
 const percent = document.querySelector(".percent");
+const wordsLeft = document.querySelector(".wordsleft");
 const saveStatus = document.querySelector(".savestatus");
 const returnButton = document.querySelector(".returntoplace");
 const positionUrl = `/articles/${body.dataset.article}/position`;
@@ -130,7 +131,13 @@ function showPlace() {
   marker.style.setProperty("--place-top", `${rect.top - body.getBoundingClientRect().top}px`);
   marker.style.setProperty("--place-height", `${rect.height}px`);
   const length = Number(body.dataset.length) || text.textContent.length;
-  percent.textContent = `${Math.min(100, Math.floor((100 * paragraphs[place].start) / length))}%`;
+  const words = Number(body.dataset.words);
+  const part = Math.min(1, paragraphs[place].start / length);
+  percent.textContent = `${Math.floor(100 * part)}%`;
+  if (words > 0) {
+    // As in the reading list, words are taken to be spread evenly.
+    wordsLeft.textContent = ` · ${(words - Math.floor(words * part)).toLocaleString("en")} words left`;
+  }
 }
 
 function showReturnButton() {

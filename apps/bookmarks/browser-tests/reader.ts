@@ -41,11 +41,17 @@ export async function addArticle(page: Page, content = paragraphs(60), title = "
 
 /** Scrolls until the paragraph is at reading height. */
 export async function scrollTo(page: Page, paragraph: number) {
-  await page.getByText(`Paragraph ${paragraph}.`).evaluate((element) => {
-    scrollBy({ top: element.getBoundingClientRect().top - innerHeight / 4 + 10, behavior: "instant" });
-  });
-  // The page learns of it with the next frame.
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.getByText(`Paragraph ${paragraph}.`).evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        const before = window.scrollY;
+        // The page listens too, and was first. Animation frames do not tell,
+        // because the tests control the clock.
+        addEventListener("scroll", () => resolve(), { once: true });
+        window.scrollBy({ top: element.getBoundingClientRect().top - innerHeight / 4 + 10, behavior: "instant" });
+        if (window.scrollY === before) resolve();
+      }),
+  );
 }
 
 export async function read(page: Page, paragraph: number) {

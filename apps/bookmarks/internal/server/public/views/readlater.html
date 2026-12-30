@@ -50,9 +50,9 @@
       {{.Site}}
       {{if .Readable}}
         {{if and .Position (not .Read)}}
-        · {{.Percent}}%{{if .Words}}, {{.MinutesLeft}} min left{{end}}
+        · {{.Percent}}%{{if .Words}} · {{number .WordsLeft}} words left{{end}}
         {{else if .Words}}
-        · {{.Minutes}} min
+        · {{number .Words}} words
         {{end}}
       {{else if .Finished}}
       · Only on the original site

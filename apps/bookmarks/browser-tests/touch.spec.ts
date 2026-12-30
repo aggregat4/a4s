@@ -53,6 +53,12 @@ test("the bar fits a small phone with everything in it", async ({ page }) => {
   await expect(page.getByText("Place not saved")).toBeVisible();
   await scrollTo(page, 40);
   await expect(page.getByRole("button", { name: "Back to my place" })).toBeVisible();
+  const top = () => page.locator("article").evaluate((element) => element.getBoundingClientRect().top + scrollY);
+  const before = await top();
+  await page.getByRole("button", { name: "Back to my place" }).tap();
+  await expect(page.getByRole("button", { name: "Back to my place" })).toBeHidden();
+  expect(await top(), "the bar does not move the text").toBe(before);
+  await scrollTo(page, 40);
   const parts = page.locator(".readerbar > :visible");
   for (const part of await parts.all()) {
     const { x, width } = (await part.boundingBox())!;

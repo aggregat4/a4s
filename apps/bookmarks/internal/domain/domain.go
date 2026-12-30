@@ -127,13 +127,11 @@ func (a Article) Percent() int {
 	return min(100*a.Position/a.Length, 100)
 }
 
-// Minutes estimates how long the whole article takes to read, or 0.
-func (a Article) Minutes() int {
-	const wordsPerMinute = 230
-	return (a.Words + wordsPerMinute - 1) / wordsPerMinute
-}
-
-// MinutesLeft estimates how long the rest of the article takes to read.
-func (a Article) MinutesLeft() int {
-	return (a.Minutes()*(100-a.Percent()) + 99) / 100
+// WordsLeft tells about how many words come after the user's place. The words
+// are taken to be spread evenly over the text. reader.js does the same.
+func (a Article) WordsLeft() int {
+	if a.Length == 0 {
+		return a.Words
+	}
+	return max(0, a.Words-a.Words*a.Position/a.Length)
 }

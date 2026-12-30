@@ -21,10 +21,12 @@ test("the place is kept when the reader leaves and comes back", async ({ page })
   await readUpTo(page, 20);
   await expectPlace(page, 20);
   await expectSaved(page, article, 20);
+  const progress = await page.locator(".progress").innerText();
 
   await page.getByRole("link", { name: "Read Later" }).first().click();
   const started = page.getByRole("region", { name: "Continue reading" });
-  await expect(started.getByText(/3\d%, \d+ min left/)).toBeVisible();
+  await expect(started.getByText(/3\d% · [\d,]+ words left/)).toBeVisible();
+  await expect(started, "the list says the same as the article").toContainText(progress);
   await started.getByRole("link", { name: "A long article" }).click();
   await expectPlace(page, 20);
   await expectAtReadingHeight(page, 20);
@@ -106,8 +108,15 @@ test("the end of an article can be reached", async ({ page }) => {
   const article = await addArticle(page, paragraphs(12));
   await page.goto(article);
   for (let paragraph = 1; paragraph <= 12; paragraph++) await read(page, paragraph);
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-  await page.waitForTimeout(100);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const before = window.scrollY;
+        addEventListener("scroll", () => resolve(), { once: true });
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+        if (window.scrollY === before) resolve();
+      }),
+  );
   await page.clock.runFor(DWELL);
   await expectSaved(page, article, 12);
   await page.reload();
