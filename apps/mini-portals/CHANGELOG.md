@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.5.1] - 2026-12-30
+
 ### Fixed
 
 - Portals have an icon on the home screen of phones and tablets.
