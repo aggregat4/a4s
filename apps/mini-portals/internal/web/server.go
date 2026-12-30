@@ -27,7 +27,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/*.css
+//go:embed static
 var staticFS embed.FS
 
 //go:embed theme

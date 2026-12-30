@@ -292,6 +292,16 @@ func TestAssetsAreRevalidatedWithETags(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, p.get("/static/missing.css").status)
 }
 
+func TestPublicAndCuratorPagesHaveAnIcon(t *testing.T) {
+	p := newDevPortal(t)
+	for _, path := range []string{"/", "/curate"} {
+		assert.Contains(t, p.get(path).body, `<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">`, path)
+	}
+	res := p.get("/static/favicon.svg")
+	assert.Equal(t, http.StatusOK, res.status)
+	assert.Equal(t, "image/svg+xml", res.header.Get("Content-Type"))
+}
+
 func TestOnlyCuratorsMayCurate(t *testing.T) {
 	p := newDevPortal(t)
 	p.setDevUser("reader")
