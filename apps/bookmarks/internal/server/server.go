@@ -29,7 +29,7 @@ import (
 //go:embed public/views/*.html
 var viewTemplates embed.FS
 
-//go:embed public/styles.css public/reader.js public/images/delicious.png
+//go:embed public/styles.css public/reader.js public/images/delicious.png public/images/icon.svg
 var assets embed.FS
 
 // Pages load styles and images only from Bookmarks itself, and run no scripts,
@@ -47,7 +47,7 @@ type Controller struct {
 }
 
 // NewHandler returns the Bookmarks handler: every page needs a logged-in
-// user, except the login callback and the read-later feeds. A session cookie
+// user, except the login callback, the icons and the read-later feeds. A session cookie
 // that cannot be read, for example after the secret key changed, counts as
 // logged out, and logging in replaces it.
 func NewHandler(controller *Controller, sessions *session.Manager) http.Handler {
@@ -106,7 +106,8 @@ func weakETag(content []byte) string {
 
 func isPublic(r *http.Request) bool {
 	return r.URL.Path == "/oidccallback" ||
-		(r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/feeds/"))
+		(r.Method == http.MethodGet &&
+			(strings.HasPrefix(r.URL.Path, "/feeds/") || strings.HasPrefix(r.URL.Path, "/images/")))
 }
 
 func (controller *Controller) init() {
@@ -123,7 +124,7 @@ func (controller *Controller) init() {
 }
 
 func (controller *Controller) routes(mux *http.ServeMux) {
-	for _, path := range []string{"/styles.css", "/reader.js", "/images/delicious.png"} {
+	for _, path := range []string{"/styles.css", "/reader.js", "/images/delicious.png", "/images/icon.svg"} {
 		mux.HandleFunc("GET "+path, serveAsset(path))
 	}
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

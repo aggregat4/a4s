@@ -371,7 +371,7 @@ func TestTheReadLaterFeedNeedsNoLogin(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, res.StatusCode)
 }
 
-func TestTheRootAndTheLogo(t *testing.T) {
+func TestTheRoot(t *testing.T) {
 	a := startApp(t)
 	client := newClient(t)
 	body(t, login(t, a, client, "/bookmarks"))
@@ -381,12 +381,25 @@ func TestTheRootAndTheLogo(t *testing.T) {
 	res.Body.Close()
 	require.Equal(t, http.StatusFound, res.StatusCode)
 	require.Equal(t, "/bookmarks", res.Header.Get("Location"))
+}
 
-	res, err = client.Get(a.url("/images/delicious.png"))
-	require.NoError(t, err)
-	res.Body.Close()
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	require.Equal(t, "image/png", res.Header.Get("Content-Type"))
+// Feed readers and browsers may ask for the icons without being signed in.
+func TestTheIconsNeedNoSignIn(t *testing.T) {
+	a := startApp(t)
+	page := body(t, login(t, a, newClient(t), "/bookmarks"))
+
+	signedOut := newClient(t)
+	for path, contentType := range map[string]string{
+		"/images/delicious.png": "image/png",
+		"/images/icon.svg":      "image/svg+xml",
+	} {
+		require.Contains(t, page, `href="`+path+`"`)
+		res, err := signedOut.Get(a.url(path))
+		require.NoError(t, err)
+		res.Body.Close()
+		require.Equal(t, http.StatusOK, res.StatusCode, path)
+		require.Equal(t, contentType, res.Header.Get("Content-Type"), path)
+	}
 }
 
 func TestPagesAreCompressed(t *testing.T) {

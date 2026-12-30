@@ -10,6 +10,12 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The icon in the browser's tab is a sharper, bolder 😋 that is easier to
+  recognize at small sizes. It also shows where you are not signed in, such as in
+  feed readers.
+
 ## [v2.2.0] - 2026-12-30
 
 ### Added
