@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v2.3.2] - 2026-12-30
+
 ### Changed
 
 - The icon on the home screen is a yellow face on white, so that it also looks
