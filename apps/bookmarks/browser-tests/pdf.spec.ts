@@ -72,6 +72,16 @@ test("a PDF is shown, with its text and images", async ({ page }) => {
   expect(failed).toEqual([]);
 });
 
+// Chromium asks for the manifest only to install the page, so it is asked for here.
+test("the manifest that a page names needs no sign-in", async ({ page }) => {
+  await open(page, await addPdf(page, 1));
+  const status = await page.evaluate(async () => {
+    const { href } = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    return (await fetch(href, { credentials: "omit" })).status;
+  });
+  expect(status).toBe(200);
+});
+
 test("the place in a PDF is kept when the reader leaves and comes back", async ({ page }) => {
   const article = await addPdf(page, 30);
   await open(page, article);

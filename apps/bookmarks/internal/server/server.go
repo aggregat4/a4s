@@ -57,19 +57,27 @@ func NewHandler(controller *Controller, sessions *session.Manager) http.Handler 
 		mux.Handle("GET /oidccallback", sessions.CallbackHandler())
 		mux.Handle("POST /auth/logout", sessions.LogoutHandler())
 		mux.Handle("/", pages)
-		authenticate := sessions.OIDCMiddleware(isPublic)
+		authenticate := sessions.OIDCMiddleware(func(r *http.Request) bool { return r.URL.Path == "/oidccallback" })
 		return authenticate(sessions.WithUser(mux))
 	})
 }
 
 // NewHandlerWithSignIn returns the handler with another way to sign in, such as
 // the one of the browser tests. signIn wraps the pages and sets the user of
-// each request with session.ContextWithUserID.
+// each request with session.ContextWithUserID. Requests for what is public do
+// not go through it.
 func NewHandlerWithSignIn(controller *Controller, signIn func(pages http.Handler) http.Handler) http.Handler {
 	controller.init()
 	mux := http.NewServeMux()
 	controller.routes(mux)
-	return withMiddleware(signIn(mux))
+	signedIn := signIn(mux)
+	return withMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isPublic(r) {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		signedIn.ServeHTTP(w, r)
+	}))
 }
 
 // withMiddleware logs each request, recovers from panics, compresses
@@ -128,9 +136,11 @@ func weakETag(content []byte) string {
 	return fmt.Sprintf(`W/"%x"`, sha256.Sum256(content))
 }
 
+// isPublic tells which requests need no signed-in user: the manifest, the icons
+// and the read-later feeds.
 func isPublic(r *http.Request) bool {
 	// Browsers ask for the manifest without cookies.
-	return r.URL.Path == "/oidccallback" || r.URL.Path == "/manifest.json" ||
+	return r.URL.Path == "/manifest.json" ||
 		(r.Method == http.MethodGet &&
 			(strings.HasPrefix(r.URL.Path, "/feeds/") || strings.HasPrefix(r.URL.Path, "/images/")))
 }
