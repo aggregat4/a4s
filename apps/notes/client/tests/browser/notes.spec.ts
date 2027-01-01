@@ -22,7 +22,7 @@ test("? shows the keyboard shortcuts, and closes them again", async ({ page }) =
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await page.keyboard.press("?");
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Anywhere", "In the search box", "Sorting the Inbox", "In a note"]);
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Anywhere", "In the search box", "Sorting the Inbox", "Writer mode", "In a note"]);
   await page.keyboard.press("?");
   await expect(dialog).toBeHidden();
 

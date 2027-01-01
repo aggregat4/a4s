@@ -7,6 +7,7 @@
  *   /tags/<tag path>    the notes of a tag and the tags below it
  *   /trash              Trash
  *   /notes/<noteId>     a note
+ *   /notes/<noteId>/write  a note in writer mode
  *   /new                a new note, started in All notes (the manifest's shortcut)
  *   ?q=<query>          a search, on any of them
  *
@@ -23,6 +24,8 @@ export type Route = {
   scope: Scope;
   query: string;
   noteId: string | null;
+  /** Whether the note is open in writer mode. */
+  writing: boolean;
 };
 
 /** What the app keeps in each history entry. */
@@ -32,7 +35,7 @@ export type HistoryState = {
   depth: number;
 };
 
-const NOTE_PATH = /^\/notes\/([^/]+)$/;
+const NOTE_PATH = /^\/notes\/([^/]+)(\/write)?$/;
 
 /** Opening the app here starts a new note; the address then becomes the note's. */
 export const NEW_NOTE_PATH = "/new";
@@ -62,16 +65,16 @@ function isScope(scope: unknown): scope is Scope {
 /** The view an address names, or null for an address that is not the app's. */
 export function parseRoute(url: URL, state: Partial<HistoryState> | null): Route | null {
   const query = url.searchParams.get("q") ?? "";
-  if (url.pathname === "/" || url.pathname === NEW_NOTE_PATH) return { scope: "all", query, noteId: null };
-  if (url.pathname === "/inbox") return { scope: "inbox", query, noteId: null };
-  if (url.pathname === "/trash") return { scope: "trash", query, noteId: null };
+  if (url.pathname === "/" || url.pathname === NEW_NOTE_PATH) return { scope: "all", query, noteId: null, writing: false };
+  if (url.pathname === "/inbox") return { scope: "inbox", query, noteId: null, writing: false };
+  if (url.pathname === "/trash") return { scope: "trash", query, noteId: null, writing: false };
   const tag = TAG_PATH.exec(url.pathname);
   if (tag) {
     const path = tagOf(tag[1]);
-    return path === null ? null : { scope: `tag:${path}`, query, noteId: null };
+    return path === null ? null : { scope: `tag:${path}`, query, noteId: null, writing: false };
   }
   const note = NOTE_PATH.exec(url.pathname);
-  if (note) return { scope: isScope(state?.scope) ? state.scope : "all", query, noteId: decodeURIComponent(note[1]) };
+  if (note) return { scope: isScope(state?.scope) ? state.scope : "all", query, noteId: decodeURIComponent(note[1]), writing: note[2] !== undefined };
   return null;
 }
 
@@ -80,7 +83,7 @@ export function routeAddress(route: Route): string {
   const tag = scopeTag(route.scope);
   const path =
     route.noteId !== null
-      ? `/notes/${encodeURIComponent(route.noteId)}`
+      ? `/notes/${encodeURIComponent(route.noteId)}${route.writing ? "/write" : ""}`
       : tag !== null
         ? `/tags/${tag.split("/").map(encodeURIComponent).join("/")}`
         : route.scope === "inbox" || route.scope === "trash"

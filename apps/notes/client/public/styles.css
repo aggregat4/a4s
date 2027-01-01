@@ -35,6 +35,16 @@
     --file-preview-height: 20rem;
     --tag-tree-indent: 1.25rem;
     --tag-count-opacity: 0.65;
+
+    /* Writer mode (notes-spec §9). Dimmed text is about 3:1 against the page:
+       it can be made out, and comes back at a move of the pointer. */
+    --font-family-serif: ui-serif, "Charter", "Iowan Old Style", "Georgia", serif;
+    --writing-width: 680px;
+    --writing-line-height: 1.7;
+    --writing-gutter: 4.5rem;
+    --color-text-dimmed: light-dark(#8f8f8f, #7d7d7d);
+    --dimmed-opacity: 0.35;
+    --transition-dim: 0.25s ease;
 }
 
 /* Additions to the shared base layer (web/styles/base.css). */
@@ -192,15 +202,68 @@
     }
 }
 
-/* The way back to the list, where the note has the window. It stays while
-   the note scrolls. Beside the list, the note starts with its text. */
+/* The open note's controls, which stay while it scrolls. Beside the list,
+   that is only Write, an icon in the note's right margin: the head takes no
+   room, and the note starts with its text. Where the note has the window,
+   the head is a bar with the way back and Write. */
 .note-head {
-    display: none;
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 0 var(--space-md);
-    background-color: var(--color-surface);
+    flex: none;
+
+    .write {
+        display: grid;
+        place-items: center;
+        margin-left: auto;
+    }
+
+    .write-icon {
+        width: var(--icon-size-lg);
+        height: var(--icon-size-lg);
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+@media (width > 1100px) {
+    .note-head {
+        width: 100%;
+        max-width: calc(var(--note-width) + 2 * var(--note-padding-inline));
+        height: 0;
+        min-height: 0;
+        margin: 0 auto;
+        border: 0;
+
+        .back {
+            display: none;
+        }
+
+        .write {
+            position: absolute;
+            top: calc(var(--space-md) + var(--top-inset));
+            right: calc((var(--note-padding-inline) - var(--control-height)) / 2);
+            width: var(--control-height);
+            height: var(--control-height);
+            padding: 0;
+
+            &:not(:hover) {
+                border-color: transparent;
+                background: none;
+            }
+        }
+
+        .write-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+    }
 }
 
 /* Controls kept in place while their column scrolls show an edge once
@@ -1585,7 +1648,12 @@
     }
 
     .note-head {
-        display: flex;
+        padding: 0 var(--space-md);
+        background-color: var(--color-surface);
+
+        .write-icon {
+            display: none;
+        }
     }
 }
 
@@ -1620,5 +1688,271 @@
     .note {
         --note-padding-inline: var(--space-md);
         padding-top: var(--space-xs);
+    }
+}
+
+/* ---------- Writer mode ---------- */
+
+/* The open note alone (notes-spec §9). The app is as tall as what can be
+   seen of the page, above a phone's keyboard (ui/visible-area.ts). */
+.notes-app:where(:has(> .panes[data-view="write"])) {
+    position: fixed;
+    inset: var(--visible-top, 0) 0 auto;
+    height: var(--visible-height, 100dvh);
+
+    > :not(.panes, a4-shortcuts-dialog, a4-settings-dialog, a4-import-dialog),
+    .sidebar,
+    .list-pane,
+    .note-head {
+        display: none;
+    }
+
+    .panes {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .note-section {
+        scrollbar-width: none;
+    }
+}
+
+.note-pane[data-writing] {
+    --note-width: var(--writing-width);
+    --writer-bar-height: calc(var(--control-height) + 2 * var(--space-md));
+
+    .note {
+        animation: writer-in var(--transition-dim);
+
+        /* Room for the line being written to stay near the middle, whether
+           the note is short or its end is reached. */
+        padding-top: calc(0.16 * var(--visible-height, 100dvh));
+        padding-bottom: calc(0.55 * var(--visible-height, 100dvh) - var(--writer-bar-height));
+    }
+
+    .triage,
+    .trash-notice,
+    .large-note,
+    .note-foot {
+        display: none;
+    }
+}
+
+.note-pane:where([data-writing]) .note-editor {
+    --font-size-base: 20px;
+    --font-size-lg: 22px;
+    --font-size-xl: 24px;
+    --font-size-2xl: 28px;
+    --font-size-3xl: 34px;
+
+    .cm-scroller {
+        line-height: var(--writing-line-height);
+    }
+
+    .cm-search-match {
+        background: none;
+    }
+
+    .cm-line,
+    .cm-line :where(*) {
+        transition: color var(--transition-dim);
+    }
+
+    .cm-attachment,
+    .cm-file {
+        transition: opacity var(--transition-dim);
+    }
+}
+
+.note-pane:where([data-writing][data-typeface="serif"]) .note-editor .cm-content {
+    font-family: var(--font-family-serif);
+}
+
+.note-pane:where([data-writing][data-typeface="mono"]) .note-editor .cm-content {
+    font-family: var(--font-family-mono);
+}
+
+/* Typing: the pointer and the controls go, and the text not being written
+   is dimmed, its markers with it. */
+.note-pane:where([data-typing]),
+.note-pane:where([data-typing]) .cm-content {
+    cursor: none;
+}
+
+.note-pane:where([data-typing]) .writer-controls {
+    pointer-events: none;
+    background: none;
+}
+
+/* A save that failed is said even while typing. */
+.writer-controls > :where(:not(.save-status[data-status="failed"])) {
+    :where([data-typing]) & {
+        opacity: 0;
+    }
+}
+
+.note-pane:where([data-typing][data-focus="paragraph"]) .note-editor .cm-line:where(:not(.cm-writing-line)),
+.note-pane:where([data-typing][data-focus="sentence"]) .note-editor .cm-line {
+    --color-muted: var(--color-text-dimmed);
+    color: var(--color-text-dimmed);
+}
+
+.note-pane:where([data-typing][data-focus="sentence"]) .note-editor .cm-writing-sentence {
+    color: var(--color-text);
+}
+
+.note-pane:where([data-typing]:not([data-focus="off"])) .note-editor :is(.cm-attachment, .cm-file) {
+    opacity: var(--dimmed-opacity);
+}
+
+@keyframes writer-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Done, where Write was: a phone has no Escape key. */
+.writer-head {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 0;
+
+    .writer-done {
+        position: absolute;
+        top: calc(var(--space-xs) + var(--top-inset));
+        right: var(--space-md);
+        min-height: var(--touch-target);
+
+        /* It comes up under the finger or the pointer that pressed Write,
+           which is not a reason to stand out. */
+        &,
+        &:hover {
+            color: var(--color-muted);
+            background-color: var(--color-surface);
+            border-color: var(--color-border);
+        }
+    }
+}
+
+@media (hover: hover) {
+    .note-pane:where(:not([data-typing])) .writer-done:hover {
+        color: var(--color-surface);
+        background-color: var(--color-text);
+    }
+}
+
+.writer-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm) var(--space-lg);
+    padding: var(--space-md) var(--space-lg) calc(var(--space-md) + env(safe-area-inset-bottom));
+    background-color: var(--color-surface);
+    color: var(--color-muted);
+    font-size: var(--font-size-md);
+
+    > * {
+        transition: opacity var(--transition-dim);
+    }
+
+    label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+    }
+
+    .writer-choices {
+        display: flex;
+        gap: var(--space-sm) var(--space-lg);
+        margin-left: auto;
+    }
+
+    .writer-words {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .writer-options {
+        display: none;
+    }
+}
+
+@media (width > 760px) {
+    .note-pane[data-writing] {
+        --heading-gutter: var(--writing-gutter);
+        --note-padding-inline: var(--writing-gutter);
+    }
+}
+
+@media (width <= 1100px) {
+    .writer-head {
+        display: block;
+    }
+
+    .writer-controls .writer-back {
+        display: none;
+    }
+}
+
+@media (width <= 760px) {
+    .note-pane[data-writing] {
+        .note {
+            --note-padding-inline: var(--space-xl);
+        }
+    }
+
+    .note-pane:where([data-writing]) .note-editor {
+        --font-size-base: 18px;
+        --font-size-lg: 20px;
+        --font-size-xl: 21px;
+        --font-size-2xl: 24px;
+        --font-size-3xl: 28px;
+    }
+
+    .writer-controls {
+        flex-wrap: wrap;
+
+        .writer-options {
+            display: block;
+            min-height: var(--touch-target);
+            margin-left: auto;
+        }
+
+        .writer-choices {
+            display: none;
+        }
+
+        &[data-choices] .writer-choices {
+            display: grid;
+            flex: 1 0 100%;
+        }
+
+        label {
+            justify-content: space-between;
+        }
+
+        select {
+            min-height: var(--touch-target);
+        }
+    }
+}
+
+/* Nothing is dimmed for those who ask for more contrast. */
+@media (prefers-contrast: more) {
+    .note-pane[data-writing] {
+        --color-text-dimmed: var(--color-text);
+        --dimmed-opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .note-pane[data-writing] {
+        --transition-dim: 0s;
+    }
+
+    .writer-controls {
+        --transition-dim: 0s;
     }
 }

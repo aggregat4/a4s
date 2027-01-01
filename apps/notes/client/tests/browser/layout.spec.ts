@@ -163,7 +163,7 @@ test("each column keeps its scrolling to itself, so a pull past its top does not
 async function standalone(page: Page, on: boolean): Promise<void> {
   const applied = await page.evaluate((on) => {
     const rules = Array.from(document.styleSheets).flatMap((sheet) => Array.from(sheet.cssRules));
-    const standaloneRules = rules.filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.cssText.includes("--top-inset"));
+    const standaloneRules = rules.filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.cssText.includes("--top-inset:"));
     for (const rule of standaloneRules) rule.media.mediaText = on ? "all" : "(display-mode: standalone)";
     return standaloneRules.length;
   }, on);

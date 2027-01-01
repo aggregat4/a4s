@@ -39,6 +39,14 @@ const GROUPS: { name: string; shortcuts: Shortcut[] }[] = [
     ],
   },
   {
+    name: "Writer mode",
+    shortcuts: [
+      { keys: ["w"], does: "Write, with only the note on the screen" },
+      { keys: [MOD, "Shift", "Enter"], does: "The same, while typing" },
+      { keys: ["Esc"], does: "Leave writer mode" },
+    ],
+  },
+  {
     name: "In a note",
     shortcuts: [
       { keys: [MOD, "click"], does: "Open a link" },

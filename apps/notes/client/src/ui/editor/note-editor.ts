@@ -20,6 +20,7 @@ import { tagOccurrences } from "../../domain/derive.js";
 import { matchRanges } from "../../domain/search.js";
 import { sizeLabel } from "../format.js";
 import type { TextEdit } from "../../domain/tag-edits.js";
+import { holdLine, isWriting, setWriting, writerMode } from "./writer-mode.js";
 import { diff, toCodePoints, toUtf16 } from "./text-sync.js";
 
 export type NoteEditorOptions = {
@@ -31,6 +32,8 @@ export type NoteEditorOptions = {
   /** The link at the cursor changed: the link, or null. */
   onLink: (link: NoteLink | null) => void;
   onBlur: () => void;
+  /** The user typed, or moved the cursor with the keyboard. */
+  onWriting: () => void;
   /** Files pasted or dropped at a position, in UTF-16 offsets. */
   onFiles: (files: File[], at: number) => void;
   /** How attachments are shown and opened (notes-spec §11). */
@@ -303,6 +306,8 @@ function listLine(depth: number, digits: number, task: boolean): Decoration {
 
 export class NoteEditor {
   private readonly view: EditorView;
+  /** Whether the user has put the cursor somewhere or changed the text. */
+  private used = false;
 
   constructor(parent: HTMLElement, private readonly options: NoteEditorOptions) {
     const decorations = ViewPlugin.fromClass(
@@ -346,6 +351,7 @@ export class NoteEditor {
           EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true", autocapitalize: "sentences" }),
           decorations,
           attachments,
+          writerMode(),
           EditorView.updateListener.of((u) => this.updated(u)),
           EditorView.domEventHandlers({
             click: (event, view) => this.openLinkOnModifierClick(event, view),
@@ -376,6 +382,28 @@ export class NoteEditor {
   focusEnd(): void {
     this.view.dispatch({ selection: { anchor: this.view.state.doc.length } });
     this.view.focus();
+  }
+
+  /**
+   * Turns writer mode on, with the cursor where it was, or at the end of a
+   * note that has only been looked at; or turns it off, keeping the line
+   * being written in sight.
+   */
+  setWriting(on: boolean): void {
+    const end = on && !this.used && !this.view.hasFocus;
+    this.view.dispatch({ effects: setWriting.of(on), selection: end ? { anchor: this.view.state.doc.length } : undefined });
+    // The text is laid out anew, in another size and width.
+    if (on) holdLine(this.view, false);
+    else this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head, { y: "center" }) });
+  }
+
+  /** Brings the line being written back to its height, as when the window or the typeface changes. */
+  centre(): void {
+    holdLine(this.view, false);
+  }
+
+  hasFocus(): boolean {
+    return this.view.hasFocus;
   }
 
   /** Shows text merged from elsewhere, keeping the cursor where it is. */
@@ -454,6 +482,8 @@ export class NoteEditor {
       });
       this.options.onEdit(edits.reverse());
     }
+    if (u.transactions.some((tr) => tr.isUserEvent("select") || (tr.docChanged && !tr.annotation(merged)))) this.used = true;
+    if (u.transactions.some(isWriting)) this.options.onWriting();
     if (u.docChanged || u.selectionSet) this.options.onLink(linkAt(u.state, u.state.selection.main.head));
   }
 

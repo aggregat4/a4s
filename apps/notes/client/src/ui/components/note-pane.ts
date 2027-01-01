@@ -5,16 +5,20 @@ import { AttachmentTooLarge, type OpenNote, type SaveStatus, type Session } from
 import type { Metadata } from "../../crdt/registry.js";
 import type { NoteRow } from "../../storage/note-store.js";
 import { dayOf, inInbox, noteDate } from "../../domain/query.js";
+import { onWritingChoices, setTypeface, setWritingFocus, typeface, writingFocus, type Typeface, type WritingFocus } from "../../app/writing-choices.js";
 import { suggestTags } from "../../domain/suggest.js";
 import { addTagEdit, cleanTag, removeTagEdits } from "../../domain/tag-edits.js";
 import { onDay } from "../../shared/time.js";
 import { NoteEditor, type NoteLink } from "../editor/note-editor.js";
+import { followVisibleArea } from "../visible-area.js";
 import { contextLabel, dateLabel, dateTimeLabel } from "../format.js";
 
 /** Notes larger than this get a visible warning (notes-spec §5.5). */
 const LARGE_NOTE_BYTES = 256 * 1024;
 /** How long to wait before saving again after a save failed. */
 const RETRY_MS = 3000;
+/** In writer mode, the pointer moves this far, in pixels, before the controls come back: a nudge of the desk is less. */
+const POINTER_SLACK = 24;
 
 /**
  * Whether a note was changed after it was written: its first save comes a
@@ -75,6 +79,13 @@ export class NotePaneElement extends HTMLElement {
   /** Which of Move to Trash and Remove from all devices is asking for confirmation. */
   private confirming: "trash" | "purge" | null = null;
 
+  /** Writer mode (notes-spec §9): what undoes its listeners, and the note's words when it started. */
+  private writer: { stop: () => void; words: number } | null = null;
+  /** Whether writer mode's choices show on a phone, where a button opens them. */
+  private choicesOpen = false;
+  /** How far the pointer has moved since the last key. */
+  private moved = 0;
+
   /** Called once, after the element is in the page. */
   setup(session: Session, model: NotesModel, files: AttachmentFiles): void {
     this.session = session;
@@ -87,7 +98,9 @@ export class NotePaneElement extends HTMLElement {
       else this.renderView();
     });
     const unsubscribeFiles = files.onArrive(() => this.editor?.refreshAttachments());
+    const unsubscribeChoices = onWritingChoices(() => this.choicesChanged());
     this.unsubscribe = () => {
+      unsubscribeChoices();
       unsubscribeModel();
       unsubscribeFiles();
     };
@@ -97,6 +110,7 @@ export class NotePaneElement extends HTMLElement {
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.writer?.stop();
   }
 
   /**
@@ -197,6 +211,7 @@ export class NotePaneElement extends HTMLElement {
         this.renderView();
       },
       onBlur: () => void this.flush(),
+      onWriting: () => this.setTyping(true),
       attachments: {
         imageUrl: (hash) => this.files.imageUrl(hash),
         fileInfo: (hash) => this.files.info(hash),
@@ -205,6 +220,10 @@ export class NotePaneElement extends HTMLElement {
       },
       onFiles: (files, at) => void this.attachFiles(files, at),
     });
+    if (this.writer) {
+      this.writer.words = this.words();
+      this.startWriting();
+    }
     if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
   }
 
@@ -217,6 +236,136 @@ export class NotePaneElement extends HTMLElement {
     this.focusWanted = null;
     if (atEnd) this.editor.focusEnd();
     else this.editor.focus();
+  }
+
+  /**
+   * Writer mode (notes-spec §9): the open note alone, in larger text. While
+   * the user types, only the text shows; moving the pointer, scrolling or
+   * touching brings the controls back.
+   */
+  set writing(on: boolean) {
+    if (on === (this.writer !== null)) return;
+    if (!on) {
+      this.writer!.stop();
+      this.writer = null;
+      this.choicesOpen = false;
+      this.setTyping(false);
+      this.renderView();
+      this.editor?.setWriting(false);
+      return;
+    }
+    const look = () => this.setTyping(false);
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      this.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+      if (this.moved > POINTER_SLACK) look();
+    };
+    const focusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).closest(".writer-controls, .writer-done")) look();
+    };
+    const stopFollowing = followVisibleArea(document.documentElement);
+    const recentre = () => this.hasTyping() && this.editor?.centre();
+    const listening = new AbortController();
+    const { signal } = listening;
+    this.addEventListener("pointermove", move, { signal });
+    this.addEventListener("wheel", look, { signal, passive: true });
+    this.addEventListener("touchmove", look, { signal, passive: true });
+    this.addEventListener("focusin", focusIn, { signal });
+    window.addEventListener("resize", recentre, { signal });
+    window.visualViewport?.addEventListener("resize", recentre, { signal });
+    this.writer = {
+      words: this.words(),
+      stop: () => {
+        listening.abort();
+        stopFollowing();
+      },
+    };
+    this.renderView();
+    if (this.editor) this.startWriting();
+  }
+
+  /** Puts the open note's editor in writer mode, ready to type. */
+  private startWriting(): void {
+    this.editor?.setWriting(true);
+    this.focusEditor();
+    this.setTyping(true);
+  }
+
+  /** Whether the editor has the focus. */
+  get editing(): boolean {
+    return this.editor?.hasFocus() ?? false;
+  }
+
+  private hasTyping(): boolean {
+    return this.hasAttribute("data-typing");
+  }
+
+  private setTyping(typing: boolean): void {
+    this.moved = 0;
+    this.toggleAttribute("data-typing", typing && this.writer !== null && this.note !== null);
+  }
+
+  private words(): number {
+    return (this.note && this.model.row(this.note.noteId)?.wordCount) ?? 0;
+  }
+
+  /** Shows writer mode's choices, changed here or in another tab. */
+  private choicesChanged(): void {
+    if (!this.writer) return;
+    this.renderView();
+    this.editor?.centre();
+  }
+
+  private leaveWriting(): void {
+    this.dispatchEvent(new CustomEvent("leave-writing", { bubbles: true }));
+  }
+
+  /** Writer mode's controls: one line below the text. */
+  private writerControls(status: SaveStatus | null) {
+    const words = this.words();
+    const added = words - (this.writer?.words ?? 0);
+    const choice = (value: string, label: string, chosen: string) => html`<option value=${value} ?selected=${value === chosen}>${label}</option>`;
+    return html`<section class="writer-controls" aria-label="Writer mode" ?data-choices=${this.choicesOpen}>
+      <button type="button" class="writer-back" aria-keyshortcuts="Escape" @click=${() => this.leaveWriting()}>← Notes <kbd>Esc</kbd></button>
+      <div class="writer-choices" id="writer-choices">
+        <label
+          >Focus
+          <select
+            @change=${(e: Event) => {
+              setWritingFocus((e.target as HTMLSelectElement).value as WritingFocus);
+              this.choicesChanged();
+            }}
+          >
+            ${choice("paragraph", "Paragraph", writingFocus())} ${choice("sentence", "Sentence", writingFocus())} ${choice("off", "Off", writingFocus())}
+          </select></label
+        >
+        <label
+          >Typeface
+          <select
+            @change=${(e: Event) => {
+              setTypeface((e.target as HTMLSelectElement).value as Typeface);
+              this.choicesChanged();
+            }}
+          >
+            ${choice("system", "System", typeface())} ${choice("serif", "Serif", typeface())} ${choice("mono", "Mono", typeface())}
+          </select></label
+        >
+      </div>
+      <p class="writer-words">${words} ${words === 1 ? "word" : "words"}${added > 0 ? ` · ${added} new` : ""}</p>
+      ${saveStatus(status)}
+      <button
+        type="button"
+        class="writer-options"
+        aria-expanded=${this.choicesOpen ? "true" : "false"}
+        aria-controls="writer-choices"
+        @click=${() => {
+          this.choicesOpen = !this.choicesOpen;
+          this.renderView();
+        }}
+      >
+        Options
+      </button>
+    </section>`;
   }
 
   /** Saves unsaved edits now. */
@@ -256,6 +405,7 @@ export class NotePaneElement extends HTMLElement {
     this.confirming = null;
     this.editingDate = false;
     this.newPreview = null;
+    this.setTyping(false);
     if (note) await note.flush().catch(() => undefined);
   }
 
@@ -513,6 +663,9 @@ export class NotePaneElement extends HTMLElement {
   }
 
   private renderView(): void {
+    this.toggleAttribute("data-writing", this.writer !== null);
+    this.dataset.focus = writingFocus();
+    this.dataset.typeface = typeface();
     const row = this.note ? this.model.row(this.note.noteId) : undefined;
     const meta = row?.metadata;
     // A new note says nothing about saving until it exists.
@@ -525,6 +678,7 @@ export class NotePaneElement extends HTMLElement {
     const large = row !== undefined && row.text.length * 3 > LARGE_NOTE_BYTES && new TextEncoder().encode(row.text).length > LARGE_NOTE_BYTES;
     render(
       html`
+        ${this.writer ? html`<div class="writer-head"><button type="button" class="writer-done" @click=${() => this.leaveWriting()}>Done</button></div>` : nothing}
         <div class="empty-note" ?hidden=${this.note !== null}>
           ${this.missing !== null
             ? this.model.row(this.missing)?.purged
@@ -606,6 +760,7 @@ export class NotePaneElement extends HTMLElement {
                 : nothing}
           </footer>
         </article>
+        ${this.writer ? this.writerControls(status) : nothing}
       `,
       this,
     );

@@ -659,7 +659,7 @@ after the backup comes back on devices that still have it, as in §4.5.
   always editable Markdown, styled so it reads well (title and headings sized,
   emphasis and code styled, list and quote indentation, links underlined,
   tags with a dashed underline). There is no separate reading view and no
-  edit mode.
+  edit mode. Writer mode (§9) is the same editor, laid out differently.
 - Markdown syntax characters stay in the text and are de-emphasized rather
   than hidden, so what is stored is always what is shown.
 - Markers hang, so text lines up. Where the note pane has a margin (wider
@@ -777,11 +777,12 @@ prototype and its screenshots are last in the repository at the tag
   goes on a line of its own under the search box, so the box keeps the
   column's width. The open note starts with its text: the note is the most
   important thing on the page, and its actions are seldom used, so they are
-  in its footer. Notices (sync status, §5.6, and the Home Screen hint,
+  in its footer. Only Write (writer mode, below) is beside the text, as an
+  icon in the note's right margin, which is always free. Notices (sync status, §5.6, and the Home Screen hint,
   §5.7) run across the top of the window, above the columns. The only
   lines are the columns' edges.
 - **Kept in place:** the list's search, heading and order stay while the
-  list scrolls, as does the note's "← Notes" in narrow layouts. They lie
+  list scrolls, as do the note's Write, and its "← Notes" in narrow layouts. They lie
   flat while the column is at its top, and show a shadow at their lower
   edge once something has scrolled under them.
 - **Under the status bar:** in an app opened from the Home Screen, iOS
@@ -833,7 +834,7 @@ prototype and its screenshots are last in the repository at the tag
   quarter of the best are left out, as common words alone bring them in. At
   most five are shown, best first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
-  show one pane at a time; an open note is headed by a "← Notes" control. Search heads the list, so it is not shown with the note; `/` goes
+  show one pane at a time; an open note is headed by a "← Notes" control and Write. Search heads the list, so it is not shown with the note; `/` goes
   back to the list and focuses it, as a step Back undoes.
   Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the note's "← Notes" control goes back
@@ -842,6 +843,33 @@ prototype and its screenshots are last in the repository at the tag
   a solid button like the one on wider screens, which opens a new note in
   the note view; the sidebar's head is hidden. Tags shows the sidebar on its
   own: the collections, the tag tree and Settings. Keyboard hints are hidden.
+- **Writer mode** shows the open note alone, for writing: no columns, notices,
+  triage, footer or search marks, and larger text in a narrower column. It is
+  the same editor, so the cursor, undo history and saving carry over.
+  - *Typing and looking.* While the user types or moves the cursor with the
+    keyboard, only the text shows; the pointer hides too. Moving the pointer,
+    scrolling, touching, or moving the focus to the controls brings back one
+    line of controls below the text: "← Notes" (Escape), the two choices, the
+    word count with the words added since it was opened, and the save status.
+    A failed save is said even while typing.
+  - *Focus:* while typing, the text is dimmed except for the Paragraph
+    (default) or the Sentence being written, or nothing is (Off). A paragraph
+    is a Markdown block, and the title one of its own. Nothing is dimmed when
+    the system asks for more contrast.
+  - *Typeface:* System, Serif or Mono, from the device's own fonts. Both
+    choices are kept per device in `localStorage`, as Appearance is.
+  - *The line being written* is held a little above the middle of the window
+    as it is typed. A click or an edit from another device moves nothing.
+  - *In and out:* Write, `w`, or Ctrl+Shift+Enter (⌘⇧Enter) while typing; with
+    no note open, it starts a new one. Escape, Back or "← Notes" leaves. In
+    narrow layouts **Done** takes the place of Write and always shows, since
+    phones and tablets have no Escape key; on a phone the two choices are
+    behind Options.
+  - A note not written in since it was opened goes on at its end.
+  - Keys of the list and of triage do nothing in writer mode, as what they act
+    on does not show.
+  - On a phone, the app is as tall as what the keyboard leaves visible, from
+    the visual viewport.
 - **Tag tree:** in the sidebar under the collections, sorted by name, each
   tag with its count (§4.2). A tag with tags below it has a toggle that
   shows them; which tags are open is kept on the device, and the tags above
@@ -865,6 +893,7 @@ prototype and its screenshots are last in the repository at the tag
   | `/tags/<tag path>` | The notes of a tag and the tags below it, each part of the path percent-encoded |
   | `/trash` | Trash |
   | `/notes/<noteId>` | A note, with the list it was opened from |
+  | `/notes/<noteId>/write` | A note in writer mode, a history entry after the one it was opened from |
   | `/new` | A new note, started in All notes; the address becomes the note's |
   | `?q=<query>` | A search (§6): of all notes on `/`, `/inbox` and a note, so `/inbox?q=…` becomes `/?q=…`; within the tag on a tag's address, and within Trash on `/trash` |
 

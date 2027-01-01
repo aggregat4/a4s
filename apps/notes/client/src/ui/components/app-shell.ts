@@ -61,7 +61,8 @@ export type AppSetup = {
  * wordmark and New note, has Inbox, All notes and the tag tree; the list of
  * notes is headed by search; the open note starts with its text. Narrow
  * windows show the list or the note, one at a time, the note headed by the
- * way back; phones show the sidebar as Tags.
+ * way back; phones show the sidebar as Tags. Writer mode shows the open note
+ * alone.
  */
 export class NotesAppElement extends HTMLElement {
   private app!: AppSetup;
@@ -69,8 +70,8 @@ export class NotesAppElement extends HTMLElement {
   private query = "";
   private order: OrderChoice = "auto";
   private selected: string | null = null;
-  /** What a narrow window shows; "tags" is the sidebar, which phones show on its own. */
-  private view: "list" | "note" | "tags" = "list";
+  /** What a narrow window shows; "tags" is the sidebar, which phones show on its own. Writer mode ("write") has every window. */
+  private view: "list" | "note" | "tags" | "write" = "list";
   /** Tags whose children the tag tree shows. */
   private expanded = readExpanded();
   private limit = PAGE;
@@ -82,6 +83,8 @@ export class NotesAppElement extends HTMLElement {
   private sync: SyncStatus = { state: "synced", pending: 0 };
   /** Whether the current history entry is a search being typed. */
   private searching = false;
+  /** Whether the step back out of writer mode is under way, so a second Escape or tap does not take another. */
+  private leaving = false;
   /** The tag being renamed, and the name typed for it so far. */
   private renaming: { from: string; to: string } | null = null;
 
@@ -120,11 +123,15 @@ export class NotesAppElement extends HTMLElement {
     if (startNew) this.newNote("replace");
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
+    this.addEventListener("leave-writing", () => this.leaveWriting());
     this.addEventListener("note-removed", () => this.noteRemoved());
     this.addEventListener("triaged", (e) => this.triaged((e as CustomEvent<{ skipped: boolean }>).detail.skipped));
     window.addEventListener("popstate", () => {
+      const { view } = this;
+      this.leaving = false;
       this.followAddress();
       this.renderView();
+      if (view === "write" && this.view !== "write") this.leftWriting();
     });
     this.addEventListener("import-notes", () => this.importDialog.open());
     this.addEventListener("export-notes", () => void this.exportNotes());
@@ -229,18 +236,18 @@ export class NotesAppElement extends HTMLElement {
 
   /** The view on screen, as its address names it (notes-spec §9). */
   private route(): Route {
-    return { scope: this.scope, query: this.query, noteId: this.view === "note" ? this.selected : null };
+    return { scope: this.scope, query: this.query, noteId: this.view === "note" || this.view === "write" ? this.selected : null, writing: this.view === "write" };
   }
 
   /** Shows the view the page's address names; another address shows All notes. */
   private followAddress(): void {
     const state = history.state as Partial<HistoryState> | null;
-    const route = parseRoute(new URL(location.href), state) ?? { scope: "all", query: "", noteId: null };
+    const route = parseRoute(new URL(location.href), state) ?? { scope: "all", query: "", noteId: null, writing: false };
     // Searching from the Inbox covers all notes; in a tag or Trash, only those (notes-spec §6).
     this.scope = route.query.trim() !== "" && route.scope === "inbox" ? "all" : route.scope;
     this.query = route.query;
     if (route.noteId !== null) this.selected = route.noteId;
-    this.view = route.noteId !== null ? "note" : "list";
+    this.view = route.noteId === null ? "list" : route.writing ? "write" : "note";
     this.limit = PAGE;
     this.searching = false;
   }
@@ -478,6 +485,41 @@ export class NotesAppElement extends HTMLElement {
     this.renderView();
   }
 
+  /** Whether a note is open, so that it can be written in writer mode. */
+  private canWrite(): boolean {
+    if (this.selected === null) return false;
+    const row = this.app.model.row(this.selected);
+    // A new note has no row until it has text.
+    return row ? !row.purged : this.querySelector<NotePaneElement>("a4-note-pane")?.noteId === this.selected;
+  }
+
+  /** Opens writer mode (notes-spec §9), on a new note when none is open, as a step Back undoes. */
+  private startWriting(): void {
+    if (!this.canWrite()) this.newNote();
+    this.view = "write";
+    // The editor takes the focus in this same tap, or a phone opens no keyboard.
+    this.navigate();
+  }
+
+  /** Leaves writer mode, for the view it was opened from. */
+  private leaveWriting(): void {
+    if (this.leaving) return;
+    if (((history.state as Partial<HistoryState> | null)?.depth ?? 0) > 0) {
+      this.leaving = true;
+      history.back();
+      return;
+    }
+    this.view = "note";
+    this.write("replace");
+    this.renderView();
+    this.leftWriting();
+  }
+
+  /** The control that left writer mode is gone: the focus goes to the one that opens it, unless the note has it. */
+  private leftWriting(): void {
+    if (!this.pane.editing) this.querySelector<HTMLButtonElement>(".write")?.focus();
+  }
+
   /** The note shown was removed from all devices here: its list shows, in place of it. */
   private noteRemoved(): void {
     this.selected = null;
@@ -523,10 +565,25 @@ export class NotesAppElement extends HTMLElement {
   }
 
   private shortcut(e: KeyboardEvent): void {
-    if (e.defaultPrevented || isInputMethodKey(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || isInputMethodKey(e)) return;
     const target = e.target as HTMLElement;
     // A dialog's keys are its own.
     if (target.closest("dialog")) return;
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      if (this.view === "write") this.leaveWriting();
+      else this.startWriting();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.view === "write") {
+      // The other keys act on the list and the Inbox, which do not show.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.leaveWriting();
+      }
+      return;
+    }
     const typing = target.closest("input, textarea, select, [contenteditable]") !== null;
     if (typing) {
       if (target === this.searchField) this.searchKey(e);
@@ -538,6 +595,9 @@ export class NotesAppElement extends HTMLElement {
     } else if (e.key === "n") {
       e.preventDefault();
       this.newNote();
+    } else if (e.key === "w") {
+      e.preventDefault();
+      this.startWriting();
     } else if (e.key === "?") {
       e.preventDefault();
       this.shortcutsDialog.toggle();
@@ -693,6 +753,10 @@ export class NotesAppElement extends HTMLElement {
           <section class="note-section" aria-label="Open note">
             <div class="note-head column-head">
               <button type="button" class="back" @click=${() => this.backToList()}>← Notes</button>
+              <button type="button" class="write" aria-keyshortcuts="w" title="Write (w)" ?hidden=${!this.canWrite()} @click=${() => this.startWriting()}>
+                <svg class="write-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M6.5 10h7" /></svg>
+                <span class="write-label">Write</span>
+              </button>
             </div>
             <a4-note-pane></a4-note-pane>
           </section>
@@ -717,6 +781,7 @@ export class NotesAppElement extends HTMLElement {
     );
     this.pane.triage = this.scope === "inbox";
     void this.pane.show(this.selected, q.terms);
+    this.pane.writing = this.view === "write";
   }
 
   private countAll(): number {

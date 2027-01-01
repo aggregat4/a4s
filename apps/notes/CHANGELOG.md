@@ -10,6 +10,15 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Writer mode: the open note alone, in larger text. While you type, only the
+  text shows, the paragraph you are writing stays bright and its line stays near
+  the middle of the screen. Moving the pointer, scrolling or touching brings back
+  one line of controls, with the word count and a choice of typeface and of what
+  stays bright. Open it with Write beside the note, `w`, or Ctrl+Shift+Enter
+  (⌘⇧Enter) while typing; leave it with Escape, Back or, on phones, Done.
+
 ## [v1.4.0] - 2026-12-30
 
 ### Added
