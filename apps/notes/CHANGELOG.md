@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.5.0] - 2027-01-01
+
 ### Added
 
 - Writer mode: the open note alone, in larger text. While you type, only the
