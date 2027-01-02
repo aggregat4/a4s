@@ -59,6 +59,10 @@ type Image struct {
 	SmallWidth  int
 	SmallHeight int
 	Created     time.Time
+	// DescribedBy is the model and prompt that drafted Alt while the image
+	// waited for review, and DescriptionError why none could.
+	DescribedBy      string
+	DescriptionError string
 }
 
 // Input is what a curator set on the image.
@@ -96,14 +100,16 @@ type NewImage struct {
 }
 
 const imageColumns = `i.id, i.entry_id, e.title, i.state, i.alt, i.credit, i.licence, i.licence_name, i.licence_url,
-	i.source_url, i.file_url, i.published, i.made_by, i.width, i.height, i.small_width, i.small_height, i.created`
+	i.source_url, i.file_url, i.published, i.made_by, i.width, i.height, i.small_width, i.small_height, i.created,
+	i.described_by, i.description_error`
 
 func scanImage(row interface{ Scan(...any) error }) (Image, error) {
 	var img Image
 	var created int64
 	err := row.Scan(&img.ID, &img.EntryID, &img.EntryTitle, &img.State, &img.Alt, &img.Credit, &img.Licence,
 		&img.LicenceName, &img.LicenceURL, &img.SourceURL, &img.FileURL, &img.Published, &img.MadeBy,
-		&img.Width, &img.Height, &img.SmallWidth, &img.SmallHeight, &created)
+		&img.Width, &img.Height, &img.SmallWidth, &img.SmallHeight, &created,
+		&img.DescribedBy, &img.DescriptionError)
 	img.Created = time.Unix(created, 0).UTC()
 	return img, err
 }
@@ -198,6 +204,39 @@ func (s *Store) EntryImages(ctx context.Context, entryID int64, publishedOnly bo
 func (s *Store) ProposedImages(ctx context.Context) ([]Image, error) {
 	return s.images(ctx, `SELECT `+imageColumns+` FROM images i JOIN entries e ON e.id = i.entry_id
 		WHERE i.state = 'proposed' ORDER BY i.created, i.id`)
+}
+
+// ImageDescription is what a model wrote about an image.
+type ImageDescription struct {
+	Text          string
+	Model         string
+	PromptVersion string
+}
+
+// UndescribedImage returns the oldest image waiting for review that no
+// model tried to describe yet, or false when there is none.
+func (s *Store) UndescribedImage(ctx context.Context) (Image, bool, error) {
+	images, err := s.images(ctx, `SELECT `+imageColumns+` FROM images i JOIN entries e ON e.id = i.entry_id
+		WHERE i.state = 'proposed' AND i.described_by = '' AND i.description_error = ''
+		ORDER BY i.created, i.id LIMIT 1`)
+	if err != nil || len(images) == 0 {
+		return Image{}, false, err
+	}
+	return images[0], true, nil
+}
+
+// DescribeImage gives a proposed image a drafted description. An image
+// reviewed meanwhile keeps what the curator wrote.
+func (s *Store) DescribeImage(ctx context.Context, id int64, d ImageDescription) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE images SET alt = ?, described_by = ? WHERE id = ? AND state = 'proposed'`,
+		d.Text, d.Model+" ("+d.PromptVersion+")", id)
+	return err
+}
+
+// FailImageDescription records why no description could be drafted.
+func (s *Store) FailImageDescription(ctx context.Context, id int64, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE images SET description_error = ? WHERE id = ?`, reason, id)
+	return err
 }
 
 // ProposedImageCount counts the images waiting for review.

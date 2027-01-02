@@ -142,6 +142,9 @@ type Model struct {
 	BaseURL string `json:"base_url"`
 	// Name is the model's ID, such as deepseek-v4-1-flash-1017.
 	Name string `json:"name"`
+	// ReadsImages tells that the model takes images too. It then drafts
+	// descriptions of the images that wait for review.
+	ReadsImages bool `json:"reads_images"`
 	// Prices per million tokens, in the budget's currency.
 	InputPrice  float64 `json:"input_price"`
 	OutputPrice float64 `json:"output_price"`

@@ -155,6 +155,7 @@ func run() error {
 		log.Printf("drafting with %s, at most %s a month", portal.Model.Name, draft.FormatMoney(cfg.MonthlyBudget, cfg.Currency))
 		worker.Researcher = research.New(db, worker.Fetcher, worker.Drafter, portal.Scope)
 		cfg.Researching = true
+		cfg.Describing = portal.Model.ReadsImages
 		cfg.ResearchCost = worker.Researcher.MaxCost()
 		cfg.PostCost = worker.Researcher.MaxPostCost()
 		cfg.AnnotationCost = worker.Researcher.MaxAnnotationCost()

@@ -72,9 +72,6 @@ func imageForm(r *http.Request) (store.ImageInput, error) {
 	if in.Alt, err = text(r, "alt", maxAlt, "The description"); err != nil {
 		return in, err
 	}
-	if in.Alt == "" {
-		return in, formError("Describe the image for those who cannot see it.")
-	}
 	if in.Credit, err = text(r, "credit", maxCredit, "The credit"); err != nil {
 		return in, err
 	}
@@ -261,6 +258,7 @@ func (s *server) renderImages(w http.ResponseWriter, r *http.Request, status int
 		s.internalError(w, err)
 		return
 	}
+	page.Describing = s.Describing
 	s.renderCurator(w, r, status, "images", page)
 }
 

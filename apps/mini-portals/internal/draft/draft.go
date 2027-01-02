@@ -6,6 +6,7 @@ package draft
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -266,12 +267,30 @@ type chatRequest struct {
 	MaxTokens      int             `json:"max_tokens"`
 	Temperature    float64         `json:"temperature"`
 	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	// imageBytes is how much of the request is an image, which is paid by
+	// its size in pixels rather than in bytes.
+	imageBytes int
 }
 
 type message struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"` // a string, or []part
 }
+
+// part is a part of a message that has an image.
+type part struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *imageURL `json:"image_url,omitempty"`
+}
+
+type imageURL struct {
+	URL string `json:"url"`
+}
+
+// maxImageTokens bounds what an image counts for. Models scale larger ones
+// down to about this many; a small copy of an image takes far fewer.
+const maxImageTokens = 4096
 
 type responseFormat struct {
 	Type string `json:"type"`
@@ -279,7 +298,9 @@ type responseFormat struct {
 
 type chatResponse struct {
 	Choices []struct {
-		Message message `json:"message"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
 	} `json:"choices"`
 	Usage *struct {
 		PromptTokens     int64 `json:"prompt_tokens"`
@@ -299,7 +320,11 @@ func (d *Drafter) complete(ctx context.Context, request chatRequest, purpose, ab
 	}
 	// A token is at least one byte, so the request's length in bytes
 	// bounds its tokens.
-	maxCost := cost(int64(len(body)), d.model.InputPrice) + cost(int64(request.MaxTokens), d.model.OutputPrice)
+	tokens := len(body) - request.imageBytes
+	if request.imageBytes > 0 {
+		tokens += maxImageTokens
+	}
+	maxCost := cost(int64(tokens), d.model.InputPrice) + cost(int64(request.MaxTokens), d.model.OutputPrice)
 	var last error
 	for attempt := 1; attempt <= d.model.Attempts; attempt++ {
 		if attempt > 1 {
@@ -322,7 +347,7 @@ func (d *Drafter) attempt(ctx context.Context, body []byte, maxCost int64, purpo
 	switch purpose {
 	case store.PurposeFoundDraft:
 		limits = append(limits, store.Limit{Purposes: store.MonitoringPurposes, Amount: d.monitoring})
-	case store.PurposeResearch, store.PurposePost, store.PurposeAnnotation:
+	case store.PurposeResearch, store.PurposePost, store.PurposeAnnotation, store.PurposeDescription:
 		limits = append(limits, store.Limit{Purposes: store.CurationPurposes, Amount: d.curation})
 	}
 	reservation, err := d.budget.Reserve(ctx, purpose, maxCost, limits, d.model.Name+" "+about)
@@ -401,6 +426,26 @@ func (d *Drafter) AskBrief(ctx context.Context, system, user, purpose, about str
 		MaxTokens:      d.model.MaxOutputTokens,
 		Temperature:    0.2,
 		ResponseFormat: &responseFormat{Type: "json_object"},
+	}
+	content, err := d.complete(ctx, request, purpose, about)
+	return stripFence(content), err
+}
+
+// ReadsImages tells whether the model takes images.
+func (d *Drafter) ReadsImages() bool { return d.model.ReadsImages }
+
+// AskAboutImage is AskBrief about an image instead of a page.
+func (d *Drafter) AskAboutImage(ctx context.Context, system, user, mediaType string, image []byte, purpose, about string) (string, error) {
+	address := "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(image)
+	request := chatRequest{
+		Model: d.model.Name,
+		Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: []part{
+			{Type: "text", Text: user}, {Type: "image_url", ImageURL: &imageURL{URL: address}},
+		}}},
+		MaxTokens:      d.model.MaxOutputTokens,
+		Temperature:    0.2,
+		ResponseFormat: &responseFormat{Type: "json_object"},
+		imageBytes:     len(address),
 	}
 	content, err := d.complete(ctx, request, purpose, about)
 	return stripFence(content), err

@@ -60,6 +60,8 @@ type curatorPage struct {
 	Unlocated         []store.Entry
 	// Map is set on a page that has a map.
 	Map *pageMap
+	// Describing tells whether a model describes the proposed images.
+	Describing bool
 	// Lookup is the web search to link to, nil for none.
 	Lookup *config.Lookup
 	// Picker tells whether the page's entry pickers have their script.

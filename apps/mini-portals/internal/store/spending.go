@@ -17,12 +17,13 @@ var ErrOverBudget = errors.New("the next paid call would go over this month's bu
 // searching and drafting what it found, are monitoring, which has a
 // limit of its own within the monthly budget.
 const (
-	PurposeDraft      = "draft"
-	PurposeSearch     = "search"
-	PurposeFoundDraft = "found-draft"
-	PurposeResearch   = "research"
-	PurposePost       = "post"
-	PurposeAnnotation = "annotation"
+	PurposeDraft       = "draft"
+	PurposeSearch      = "search"
+	PurposeFoundDraft  = "found-draft"
+	PurposeResearch    = "research"
+	PurposePost        = "post"
+	PurposeAnnotation  = "annotation"
+	PurposeDescription = "description"
 )
 
 // MonitoringPurposes are the purposes the monitoring limit covers.
@@ -30,7 +31,7 @@ var MonitoringPurposes = []string{PurposeSearch, PurposeFoundDraft}
 
 // CurationPurposes are the purposes the curation limit covers: work a
 // curator asks for on an entry.
-var CurationPurposes = []string{PurposeResearch, PurposePost, PurposeAnnotation}
+var CurationPurposes = []string{PurposeResearch, PurposePost, PurposeAnnotation, PurposeDescription}
 
 // Limit bounds what this month's calls of some purposes may cost; no
 // purposes means all of them.

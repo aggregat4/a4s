@@ -93,6 +93,9 @@ type Config struct {
 	PostCost       int64
 	AnnotationCost int64
 	CurationBudget int64
+	// Describing tells whether a model drafts the descriptions of images
+	// that wait for review.
+	Describing bool
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
 	Currency      string

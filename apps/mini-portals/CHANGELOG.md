@@ -12,7 +12,14 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Added
 
+- The model drafts the descriptions of images that wait for review, when
+  `reads_images` in the configuration says it takes images.
 - The entries list shows which entries are verified.
+
+### Changed
+
+- An image's description is optional. Without one, those who cannot see the
+  image get the entry's title.
 
 ## [v0.9.0] - 2027-01-02
 

@@ -61,8 +61,8 @@
 
 {{/* The fields describing an image, given imageFields. */}}
 {{define "image-fields"}}
-<label>Description <textarea name="alt" rows="2" required aria-describedby="{{.ID}}-alt-hint">{{.In.Alt}}</textarea></label>
-<p class="hint" id="{{.ID}}-alt-hint">What the picture shows, for those who cannot see it.</p>
+<label>Description <textarea name="alt" rows="2" aria-describedby="{{.ID}}-alt-hint">{{.In.Alt}}</textarea></label>
+<p class="hint" id="{{.ID}}-alt-hint">Optional: what the picture shows, for those who cannot see it. Without one, they get the entry's title.</p>
 <label>Credit <input type="text" name="credit" value="{{.In.Credit}}" aria-describedby="{{.ID}}-credit-hint"></label>
 <p class="hint" id="{{.ID}}-credit-hint">The author or owner, shown with the image.</p>
 <label>Licence status

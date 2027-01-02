@@ -8,10 +8,13 @@
     <li>
         <article class="card proposal image-proposal" aria-labelledby="image-{{.ID}}-heading">
             <h2 id="image-{{.ID}}-heading">For {{.EntryTitle}}</h2>
-            <a class="image-preview" href="/curate/media/{{.ID}}"><img src="/curate/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt="{{.Alt}}"></a>
+            <a class="image-preview" href="/curate/media/{{.ID}}"><img src="/curate/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt="{{or .Alt .EntryTitle}}"></a>
             <p class="proposal-meta">
                 {{.Width}} × {{.Height}} pixels{{with .SourceURL}}, from <a href="{{.}}">{{readable .}}</a>{{end}}.
                 Proposed on {{date .Created}}.
+                {{if .DescribedBy}}Description drafted by {{.DescribedBy}}.
+                {{else if .DescriptionError}}No description could be drafted: {{.DescriptionError}}
+                {{else if $.Describing}}Its description is still being drafted; reload the page to see it.{{end}}
             </p>
             <form class="stack" method="post" action="/curate/images/{{.ID}}/approve">
                 <label>Entry {{template "entry-select" entryChoice $ .EntryID}}</label>

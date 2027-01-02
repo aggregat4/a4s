@@ -129,6 +129,16 @@ func (w *Worker) Run(ctx context.Context) error {
 				break
 			}
 		}
+		for {
+			worked, err := w.DescribeImageNext(ctx)
+			if err != nil {
+				log.Printf("image descriptions: %v", err)
+				break
+			}
+			if !worked {
+				break
+			}
+		}
 		// Links come last: drafting what a curator waits for comes first,
 		// and work a curator asks for meanwhile stops the checks.
 		woken := false
@@ -301,6 +311,30 @@ func (w *Worker) RedraftAnnotationNext(ctx context.Context) (bool, error) {
 		return true, w.Store.FailAnnotationDraft(ctx, d.ID, reason)
 	}
 	return true, w.Store.FinishAnnotationDraft(ctx, d.ID, done)
+}
+
+// DescribeImageNext has the model describe the oldest image that waits for
+// review without a drafted description. It returns false when there is none.
+func (w *Worker) DescribeImageNext(ctx context.Context) (bool, error) {
+	if w.Researcher == nil || !w.Researcher.ReadsImages() {
+		return false, nil
+	}
+	img, ok, err := w.Store.UndescribedImage(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	description, err := w.Researcher.DescribeImage(ctx, img)
+	if err != nil {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		reason := failure(err)
+		if errors.Is(err, store.ErrOverBudget) {
+			reason = "Describing it would go over this month's budget for curation."
+		}
+		return true, w.Store.FailImageDescription(ctx, img.ID, reason)
+	}
+	return true, w.Store.DescribeImage(ctx, img.ID, description)
 }
 
 // SeedNext works the oldest queued seed run: it asks Wikidata for the

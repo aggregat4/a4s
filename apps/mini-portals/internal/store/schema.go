@@ -483,4 +483,10 @@ var schema = []migrations.Migration{
 		-- locations of the works known already that have none.
 		ALTER TABLE seed_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'works' CHECK (kind IN ('works', 'locations'));
 	`},
+	{SequenceId: 21, Sql: `
+		-- The model and prompt that drafted a proposed image's description,
+		-- or why none could be drafted. Both are empty until it was tried.
+		ALTER TABLE images ADD COLUMN described_by TEXT NOT NULL DEFAULT '';
+		ALTER TABLE images ADD COLUMN description_error TEXT NOT NULL DEFAULT '';
+	`},
 }

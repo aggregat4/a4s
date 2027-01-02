@@ -12,6 +12,7 @@
   "model": {
     "base_url": "https://api.eu.mistral.ai/v1",
     "name": "deepseek-v4-1-flash-1017",
+    "reads_images": true,
     "input_price": 0.33,
     "output_price": 1.32,
     "max_output_tokens": 800,

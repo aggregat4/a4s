@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"errors"
 	"html/template"
 	"net/http"
@@ -198,7 +199,7 @@ func renderFeedContent(c store.Change, entryURL string) string {
 
 func renderImageFeedContent(c store.Change, baseURL, entryURL string) string {
 	src := baseURL + "/media/" + strconv.FormatInt(c.ImageID, 10) + "/small"
-	html := `<p><img src="` + template.HTMLEscapeString(src) + `" alt="` + template.HTMLEscapeString(c.Title) + `"></p>`
+	html := `<p><img src="` + template.HTMLEscapeString(src) + `" alt="` + template.HTMLEscapeString(cmp.Or(c.Title, c.EntryTitle)) + `"></p>`
 	if c.Annotation != "" {
 		html += "<p>" + template.HTMLEscapeString(c.Annotation) + "</p>"
 	}

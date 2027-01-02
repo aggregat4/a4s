@@ -236,7 +236,7 @@
     <article class="card image-card" id="image-{{.ID}}" aria-labelledby="image-{{.ID}}-heading">
         <a class="image-preview" href="/curate/media/{{.ID}}"><img src="/curate/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt=""></a>
         <div class="stack">
-            <h3 id="image-{{.ID}}-heading">{{.Alt}}</h3>
+            <h3 id="image-{{.ID}}-heading">{{or .Alt "No description"}}</h3>
             <p class="image-status">{{if .Published}}Published{{else}}Private{{end}} · {{licenceLabel .Licence}}{{with .Credit}} · {{.}}{{end}}</p>
             <details>
                 <summary>Edit</summary>

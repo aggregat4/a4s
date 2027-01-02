@@ -126,8 +126,7 @@ func TestCuratorUploadsAnImageAndPublishesIt(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.status)
 	assert.Contains(t, res.body, "not a JPEG, PNG, GIF or WebP image")
 	res = p.upload(entryPage+"/images", photo(t, 900, 600, 20), url.Values{"licence": {"open"}})
-	assert.Equal(t, http.StatusBadRequest, res.status)
-	assert.Contains(t, res.body, "Describe the image")
+	assert.Equal(t, http.StatusSeeOther, res.status, "a description is optional")
 }
 
 func TestTheIndexShowsEachEntrysFirstPublishedImage(t *testing.T) {
