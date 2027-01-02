@@ -14,6 +14,27 @@
     {{with .Entry.Post}}
     <div class="entry-post">{{markdown .}}</div>
     {{end}}
+    {{if .Images}}
+    <section class="gallery" aria-labelledby="images-heading">
+        <h2 id="images-heading">Images</h2>
+        <ul class="gallery-list">
+            {{range .Images}}
+            <li>
+                <figure class="gallery-item">
+                    <a href="/media/{{.ID}}"><img src="/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt="{{or .Alt .EntryTitle}}" loading="lazy"></a>
+                    {{if or .Credit .LicenceName .SourceURL}}
+                    <figcaption class="image-credit">
+                        {{with .Credit}}<span class="image-author">{{.}}</span>{{end}}
+                        {{if .LicenceName}}<span class="image-licence">{{if .LicenceURL}}<a href="{{.LicenceURL}}">{{.LicenceName}}</a>{{else}}{{.LicenceName}}{{end}}</span>{{end}}
+                        {{with .SourceURL}}<a class="image-source" href="{{.}}">Source</a>{{end}}
+                    </figcaption>
+                    {{end}}
+                </figure>
+            </li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
     {{if .Entry.Locations}}
     <section class="location" aria-labelledby="location-heading">
         <h2 id="location-heading">{{if eq (len .Entry.Locations) 1}}Location{{else}}Locations{{end}}</h2>
@@ -35,27 +56,6 @@
                 <span class="resource-host">{{host .URL}}</span>
                 {{if .Dead}}<span class="resource-archived">{{if .ArchiveURL}}Archived copy; the page is gone.{{else}}The page seems to be gone.{{end}}</span>{{end}}
                 {{with .Annotation}}<p class="resource-annotation">{{.}}</p>{{end}}
-            </li>
-            {{end}}
-        </ul>
-    </section>
-    {{end}}
-    {{if .Images}}
-    <section class="gallery" aria-labelledby="images-heading">
-        <h2 id="images-heading">Images</h2>
-        <ul class="gallery-list">
-            {{range .Images}}
-            <li>
-                <figure class="gallery-item">
-                    <a href="/media/{{.ID}}"><img src="/media/{{.ID}}/small" width="{{.SmallWidth}}" height="{{.SmallHeight}}" alt="{{or .Alt .EntryTitle}}" loading="lazy"></a>
-                    {{if or .Credit .LicenceName .SourceURL}}
-                    <figcaption class="image-credit">
-                        {{with .Credit}}<span class="image-author">{{.}}</span>{{end}}
-                        {{if .LicenceName}}<span class="image-licence">{{if .LicenceURL}}<a href="{{.LicenceURL}}">{{.LicenceName}}</a>{{else}}{{.LicenceName}}{{end}}</span>{{end}}
-                        {{with .SourceURL}}<a class="image-source" href="{{.}}">Source</a>{{end}}
-                    </figcaption>
-                    {{end}}
-                </figure>
             </li>
             {{end}}
         </ul>

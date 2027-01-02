@@ -12,6 +12,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ### Changed
 
+- An entry's images are shown right after its post, before the map and the
+  links.
 - The footer's note on Openverse says that some of the pictures were found
   with it, and that the site is not endorsed or certified by it.
 

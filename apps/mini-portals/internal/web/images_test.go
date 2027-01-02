@@ -129,6 +129,28 @@ func TestCuratorUploadsAnImageAndPublishesIt(t *testing.T) {
 	assert.Equal(t, http.StatusSeeOther, res.status, "a description is optional")
 }
 
+func TestAnEntrysImagesComeAfterItsPost(t *testing.T) {
+	p := newDevPortal(t)
+	id := p.createEntry("Church of the Light", 1989)
+	entryPage := "/curate/entries/" + itoa(id)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage, url.Values{
+		"title": {"Church of the Light"}, "year": {"1989"}, "post": {"A chapel."}, "locations": {"34.8186, 135.5372"},
+	}).status)
+	require.Equal(t, http.StatusSeeOther, p.post(entryPage+"/links",
+		url.Values{"url": {"https://example.org/church"}, "title": {"Chapel"}}).status)
+	require.Equal(t, http.StatusSeeOther, p.upload(entryPage+"/images", photo(t, 900, 600, 10),
+		url.Values{"alt": {"The cross of light"}, "licence": {"permission"}, "published": {"on"}}).status)
+
+	page := p.follow("/works/" + itoa(id)).body
+	last := -1
+	for _, part := range []string{`class="entry-post"`, `id="images-heading"`, `id="location-heading"`, `id="resources-heading"`} {
+		at := strings.Index(page, part)
+		require.NotEqual(t, -1, at, part)
+		assert.Greater(t, at, last, part)
+		last = at
+	}
+}
+
 func TestTheIndexShowsEachEntrysFirstPublishedImage(t *testing.T) {
 	p := newDevPortal(t)
 	church := p.createEntry("Church of the Light", 1989)
