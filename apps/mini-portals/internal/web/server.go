@@ -315,6 +315,7 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/entry-proposals/{id}/approve", s.curator(s.approveEntryProposal))
 	mux.HandleFunc("POST /curate/entry-proposals/{id}/reject", s.curator(s.rejectEntryProposal))
 	mux.HandleFunc("POST /curate/entries/{id}/find-sources", s.curator(s.findSources))
+	mux.HandleFunc("GET /curate/sources", s.curator(s.showSources))
 	mux.HandleFunc("GET /curate/monitoring", s.curator(s.showMonitoring))
 	mux.HandleFunc("GET /curate/health", s.curator(s.showHealth))
 	mux.HandleFunc("POST /curate/monitoring", s.curator(s.monitorNow))

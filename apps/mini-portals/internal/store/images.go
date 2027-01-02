@@ -54,7 +54,7 @@ type Image struct {
 	SourceURL   string
 	FileURL     string
 	Published   bool
-	MadeBy      string
+	Source      string // ImageUploaded, or the source of its import
 	Width       int
 	Height      int
 	SmallWidth  int
@@ -96,19 +96,19 @@ type NewImage struct {
 	ImageInput
 	EntryID int64
 	FileURL string
-	MadeBy  string // "curator" for an upload, "import" for a download
+	Source  string // ImageUploaded, or the source of its import
 	Image   imaging.Processed
 }
 
 const imageColumns = `i.id, i.entry_id, e.title, i.state, i.alt, i.credit, i.licence, i.licence_name, i.licence_url,
-	i.source_url, i.file_url, i.published, i.made_by, i.width, i.height, i.small_width, i.small_height, i.created,
+	i.source_url, i.file_url, i.published, i.source, i.width, i.height, i.small_width, i.small_height, i.created,
 	i.described_by, i.description_error`
 
 func scanImage(row interface{ Scan(...any) error }) (Image, error) {
 	var img Image
 	var created int64
 	err := row.Scan(&img.ID, &img.EntryID, &img.EntryTitle, &img.State, &img.Alt, &img.Credit, &img.Licence,
-		&img.LicenceName, &img.LicenceURL, &img.SourceURL, &img.FileURL, &img.Published, &img.MadeBy,
+		&img.LicenceName, &img.LicenceURL, &img.SourceURL, &img.FileURL, &img.Published, &img.Source,
 		&img.Width, &img.Height, &img.SmallWidth, &img.SmallHeight, &created,
 		&img.DescribedBy, &img.DescriptionError)
 	img.Created = time.Unix(created, 0).UTC()
@@ -142,12 +142,12 @@ func (s *Store) insertImage(ctx context.Context, in NewImage, state string) (int
 	full, small, thumb := in.Image.Full, in.Image.Small, in.Image.Thumb
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO images (entry_id, state, position, alt, credit, licence, licence_name, licence_url, source_url,
-			file_url, published, made_by, sha256, media_type, width, height, small_media_type, small_width,
+			file_url, published, source, sha256, media_type, width, height, small_media_type, small_width,
 			small_height, thumb_media_type, thumb_width, thumb_height, created, updated, data, small_data, thumb_data)
 		VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM images WHERE entry_id = ?), ?, ?, ?, ?, ?, ?,
 			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.EntryID, state, in.EntryID, in.Alt, in.Credit, in.Licence, in.LicenceName, in.LicenceURL, in.SourceURL,
-		in.FileURL, in.Published, in.MadeBy, full.SHA256, full.MediaType, full.Width, full.Height, small.MediaType,
+		in.FileURL, in.Published, in.Source, full.SHA256, full.MediaType, full.Width, full.Height, small.MediaType,
 		small.Width, small.Height, thumb.MediaType, thumb.Width, thumb.Height, now, now, full.Data, small.Data,
 		thumb.Data)
 	if err != nil {
@@ -395,8 +395,8 @@ func (s *Store) removeImage(ctx context.Context, id int64, from string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var state, fileURL string
-	err = tx.QueryRowContext(ctx, `SELECT state, file_url FROM images WHERE id = ?`, id).Scan(&state, &fileURL)
+	var state, fileURL, source string
+	err = tx.QueryRowContext(ctx, `SELECT state, file_url, source FROM images WHERE id = ?`, id).Scan(&state, &fileURL, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -414,8 +414,8 @@ func (s *Store) removeImage(ctx context.Context, id int64, from string) error {
 	}
 	if fileURL != "" {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO rejected_image_files (url, rejected) VALUES (?, ?) ON CONFLICT (url) DO NOTHING`,
-			fileURL, s.timestamp()); err != nil {
+			`INSERT INTO rejected_image_files (url, source, rejected) VALUES (?, ?, ?) ON CONFLICT (url) DO NOTHING`,
+			fileURL, source, s.timestamp()); err != nil {
 			return err
 		}
 	}
@@ -472,8 +472,10 @@ func (s *Store) KnownImageFile(ctx context.Context, entryID int64, fileURL strin
 	return known, err
 }
 
-// Where an image import looks.
+// Where an image comes from: a curator's upload, or an import, by where it
+// looks.
 const (
+	ImageUploaded   = "upload"
 	ImportAddress   = "address"
 	ImportOpenverse = "openverse"
 )

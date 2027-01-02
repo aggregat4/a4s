@@ -26,7 +26,32 @@ Deployment settings, including signing in through the A4S OpenID Provider
 and the model's API key, come from the environment and are listed at the
 top of [`cmd/server/main.go`](cmd/server/main.go).
 
-## Seeding the catalog
+## Sources
+
+What the portal knows comes from these sources. Each proposes, and a curator
+decides. The curator's Sources page shows how the latest run of each went and
+how many of its proposals were kept.
+
+| Purpose | Source | Turned on by | Key | Cost and limits | Terms |
+| --- | --- | --- | --- | --- | --- |
+| [Entries](#finding-entries) | Wikidata | `seed.wikidata` | none | free; a query may take a minute | data in the public domain ([CC0](https://www.wikidata.org/wiki/Wikidata:Licensing)) |
+| [Locations](#filling-in-locations) | Wikidata | `seed.wikidata` | none | as above | as above |
+| [Locations](#filling-in-locations) | Nominatim | `map.places` | none | free; one request a second, none automatic | [usage policy](https://operations.osmfoundation.org/policies/nominatim/); credit OpenStreetMap |
+| [Links](#finding-links) | Brave Search | `search`, with `monitoring` or `finding` | `MINIPORTALS_SEARCH_API_KEY` | `price_per_query`, within `budget.monitoring` | [terms](https://api-dashboard.search.brave.com/terms-of-service); only the addresses are used |
+| [Links](#finding-links) | Feeds | `monitoring.feeds` | none | free; drafting what they give is paid | each site's own |
+| [Pictures](#finding-pictures) | Openverse | `images.openverse` | `MINIPORTALS_OPENVERSE_CLIENT_ID` and `_SECRET` | free; 100 searches a minute, 10,000 a day | [terms](https://docs.openverse.org/terms_of_service.html): a note in the footer |
+| [Pictures](#finding-pictures) | Pages and files, Wikimedia Commons' among them | always on | none | free; `images.per_source` from one address | each picture's licence |
+
+The services are asked one request at a time. One that asks for a pause, or
+says that a limit is reached, is left alone until it is over
+([`internal/webapi`](internal/webapi/webapi.go)). Sites are read by the rules
+in [Submitting a page](#submitting-a-page).
+
+A new source needs a client, a name for its proposals in
+[`internal/store/sources.go`](internal/store/sources.go), a card in
+[`internal/web/sources.go`](internal/web/sources.go) and a row above.
+
+### Finding entries
 
 The catalog starts from Wikidata. The portal's file names a property and
 an item, and every item that names it there is one of the portal's works:
@@ -51,13 +76,7 @@ the page waits as a link for it, which links to the new entry's proposal,
 and approving the new entry gives the link its entry. A proposed entry that shares a name with an entry says so on the
 New entries page.
 
-## Locations and maps
-
-An entry has any number of locations, each with an optional label; most have
-one. Coordinates are WGS 84 latitude and longitude in decimal degrees, as
-OpenStreetMap and Wikidata have them. Seeding reads them from Wikidata, where
-coordinates less than 250 metres apart count as one place noted twice, and
-curators edit them on the entry's page.
+### Filling in locations
 
 "Look up locations in Wikidata" on the curator's Locations page fills gaps: it
 asks for the locations of the entries that came from Wikidata and have none.
@@ -69,6 +88,104 @@ source may have used another reference system, which puts works in Japan
 it is added. Proposed entries get
 their missing location on their form. The page also lists the entries without
 a location.
+
+With the address of a [Nominatim](https://nominatim.org/) search in `places`,
+the edit page also finds places by name:
+
+```json
+"map": { "tiles": "…", "places": "https://nominatim.openstreetmap.org/search" }
+```
+
+Only name OpenStreetMap's own server, as above, after reading its
+[usage policy](https://operations.osmfoundation.org/policies/nominatim/). It
+runs on donated machines: at most one request a second from the whole portal,
+no bulk or automatic lookups, no search while typing, and repeated questions
+must be answered from a cache. The portal keeps to that. It searches only when
+a curator asks, one name at a time with 1.5 seconds between two, remembers
+answers for a day, drops what is left when the curator leaves the page, and
+asks nothing for as long as the server tells it to stay away. Remove `places`
+to stop using it.
+
+### Finding links
+
+With search settings in its file, the portal finds pages itself:
+
+- **Monitoring** runs the file's search queries and reads its trusted feeds
+  every `every_hours` (24 unless set). A feed with `match` terms gives only
+  the items that name one of them, so that a general architecture feed can
+  be read. The "Monitoring" page lists what the portal looks at and its
+  latest runs, and "Look now" starts a run at once.
+- **Find sources**, on an entry's page, searches for the entry's title and
+  first other names (`finding.names`, 3 unless set), each with the words
+  `finding.context` gives for its language: for Ando, "Tadao Ando" after an
+  English name and "安藤忠雄" after a Japanese one, which is searched for in
+  Japanese, in Japan.
+
+Found pages are cleaned of tracking parameters and fragments, and those
+already linked, waiting or reviewed are left out. The rest, up to `max_new`
+a run, are read and drafted like submitted pages, taken in turns from each
+search and feed so that one cannot fill the run; the inbox says how each
+was found. A found page that drafting judges to be about no work is not
+proposed, and searches leave it out from then on. A found page that cannot
+be read stays out of the inbox too: the run counts it, and the Monitoring
+page lists the latest ones with the reason. When reading it again would not
+help, because the site refuses it, robots.txt keeps robots out or the page
+has no text, as video pages do, searches leave it out from then on; a page
+that timed out or met a server error is read again when a search finds it
+again. A found page that waits in the inbox for another reason, such as the
+budget, and that a curator dismisses is left out as well. A curator may
+still submit any of them.
+
+Searches and the drafting of found pages are paid within
+`budget.monitoring`, half the monthly budget unless set, so that monitoring
+cannot spend what submitted pages need. A search over that limit is not
+made, and the run says it paused. Search results are used only for their
+addresses; the portal reads each page itself. Results from the sites in
+`search.skip_sites`, such as video sites whose pages have no text to read,
+are left out before they are read; a site there covers its subdomains, and
+the Monitoring page names them.
+
+The portal searches with the [Brave Search API](https://brave.com/search/api/).
+Set `MINIPORTALS_SEARCH_API_KEY` to a key from
+<https://api-dashboard.search.brave.com>, check `price_per_query` against
+Brave's current prices, and set a monthly limit on the key there as well.
+The Ando portal's `portal.json` has search, monitoring and finding
+settings.
+
+### Finding pictures
+
+An entry's curator page looks for images at an address:
+a web page, an image file, or a file on Wikimedia Commons. Looking happens
+in the background and follows robots.txt; what is found waits on the
+Images page for review. Approving a link, or a new entry with a first link,
+can look for that page's images too, and a work from Wikidata offers its
+picture on Commons. Pictures on Commons, also those a Wikipedia page shows,
+come with their author and licence from Commons' API.
+
+With `images.openverse` in the portal's file, curators can also search
+[Openverse](https://openverse.org) for openly licensed pictures on Flickr,
+Wikimedia Commons and other sites: for one entry on its page, or for every
+entry without an image on the Images page. Up to three of an entry's names
+are searched for, and only pictures whose title or tags have one of its names
+are proposed: at most four at a time, two by one photographer. Pictures that
+name the portal's `subject` come first. CC BY, CC BY-SA, CC0 and Public
+Domain Mark are taken unless `licences` says otherwise. Openverse does not
+vouch for licences, so look at a picture's page before publishing it.
+
+Openverse needs a free registration, with the address confirmed by the link
+it sends ([how to register](https://api.openverse.org/v1/#tag/auth)). Set
+`MINIPORTALS_OPENVERSE_CLIENT_ID` and `MINIPORTALS_OPENVERSE_CLIENT_SECRET`
+to what it gives. Its [terms](https://docs.openverse.org/terms_of_service.html)
+ask for a note that the site uses it, which the public pages then have in
+their footer.
+
+## Locations and maps
+
+An entry has any number of locations, each with an optional label; most have
+one. Coordinates are WGS 84 latitude and longitude in decimal degrees, as
+OpenStreetMap and Wikidata have them. Seeding reads them from Wikidata, where
+coordinates less than 250 metres apart count as one place noted twice, and
+curators edit them on the entry's page.
 
 With a `map` in the portal's file, `/map` shows all located entries and each
 entry's page its own locations:
@@ -87,23 +204,6 @@ and moved on a map, use OpenStreetMap's
 [standard map](https://operations.osmfoundation.org/policies/tiles/) instead,
 which names far more buildings, in the local language; `curator_tiles` in `map`
 names another server of image tiles up to zoom 19.
-
-With the address of a [Nominatim](https://nominatim.org/) search in `places`,
-the edit page also finds places by name:
-
-```json
-"map": { "tiles": "…", "places": "https://nominatim.openstreetmap.org/search" }
-```
-
-Only name OpenStreetMap's own server, as above, after reading its
-[usage policy](https://operations.osmfoundation.org/policies/nominatim/). It
-runs on donated machines: at most one request a second from the whole portal,
-no bulk or automatic lookups, no search while typing, and repeated questions
-must be answered from a cache. The portal keeps to that. It searches only when
-a curator asks, one name at a time with 1.5 seconds between two, remembers
-answers for a day, drops what is left when the curator leaves the page, and
-asks nothing for as long as the server tells it to stay away. Remove `places`
-to stop using it.
 
 Without a `map`, entries list their locations with links to OpenStreetMap.
 
@@ -160,78 +260,10 @@ model name and prices against Mistral's current price list, and set
 Set a spending limit on the key there as well: the portal's budget relies on
 the prices in its file.
 
-## Monitoring and finding sources
-
-With search settings in its file, the portal finds pages itself:
-
-- **Monitoring** runs the file's search queries and reads its trusted feeds
-  every `every_hours` (24 unless set). A feed with `match` terms gives only
-  the items that name one of them, so that a general architecture feed can
-  be read. The "Monitoring" page lists what the portal looks at and its
-  latest runs, and "Look now" starts a run at once.
-- **Find sources**, on an entry's page, searches for the entry's title and
-  first other names (`finding.names`, 3 unless set), each with the words
-  `finding.context` gives for its language: for Ando, "Tadao Ando" after an
-  English name and "安藤忠雄" after a Japanese one, which is searched for in
-  Japanese, in Japan.
-
-Found pages are cleaned of tracking parameters and fragments, and those
-already linked, waiting or reviewed are left out. The rest, up to `max_new`
-a run, are read and drafted like submitted pages, taken in turns from each
-search and feed so that one cannot fill the run; the inbox says how each
-was found. A found page that drafting judges to be about no work is not
-proposed, and searches leave it out from then on. A found page that cannot
-be read stays out of the inbox too: the run counts it, and the Monitoring
-page lists the latest ones with the reason. When reading it again would not
-help, because the site refuses it, robots.txt keeps robots out or the page
-has no text, as video pages do, searches leave it out from then on; a page
-that timed out or met a server error is read again when a search finds it
-again. A found page that waits in the inbox for another reason, such as the
-budget, and that a curator dismisses is left out as well. A curator may
-still submit any of them.
-
-Searches and the drafting of found pages are paid within
-`budget.monitoring`, half the monthly budget unless set, so that monitoring
-cannot spend what submitted pages need. A search over that limit is not
-made, and the run says it paused. Search results are used only for their
-addresses; the portal reads each page itself. Results from the sites in
-`search.skip_sites`, such as video sites whose pages have no text to read,
-are left out before they are read; a site there covers its subdomains, and
-the Monitoring page names them.
-
-The portal searches with the [Brave Search API](https://brave.com/search/api/).
-Set `MINIPORTALS_SEARCH_API_KEY` to a key from
-<https://api-dashboard.search.brave.com>, check `price_per_query` against
-Brave's current prices, and set a monthly limit on the key there as well.
-The Ando portal's `portal.json` has search, monitoring and finding
-settings.
-
 ## Images
 
-An entry's curator page takes uploads, and looks for images at an address:
-a web page, an image file, or a file on Wikimedia Commons. Looking happens
-in the background and follows robots.txt; what is found waits on the
-Images page for review. Approving a link, or a new entry with a first link,
-can look for that page's images too, and a work from Wikidata offers its
-picture on Commons. Pictures on Commons, also those a Wikipedia page shows,
-come with their author and licence from Commons' API.
-
-With `images.openverse` in the portal's file, curators can also search
-[Openverse](https://openverse.org) for openly licensed pictures on Flickr,
-Wikimedia Commons and other sites: for one entry on its page, or for every
-entry without an image on the Images page. Up to three of an entry's names
-are searched for, and only pictures whose title or tags have one of its names
-are proposed: at most four at a time, two by one photographer. Pictures that
-name the portal's `subject` come first. CC BY, CC BY-SA, CC0 and Public
-Domain Mark are taken unless `licences` says otherwise. Openverse does not
-vouch for licences, so look at a picture's page before publishing it.
-
-Openverse needs a free registration, with the address confirmed by the link
-it sends ([how to register](https://api.openverse.org/v1/#tag/auth)). Set
-`MINIPORTALS_OPENVERSE_CLIENT_ID` and `MINIPORTALS_OPENVERSE_CLIENT_SECRET`
-to what it gives. Its [terms](https://docs.openverse.org/terms_of_service.html)
-ask for a note that the site uses it, which the public pages then have in
-their footer.
+An entry's curator page takes uploads, and pictures the portal
+[finds](#finding-pictures) wait on the Images page for review.
 
 An image can have a description for those who cannot see it, who get the
 entry's title otherwise. With a model that takes images (`"reads_images": true`

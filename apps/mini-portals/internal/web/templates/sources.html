@@ -1,0 +1,44 @@
+{{define "title"}}Sources{{end}}
+{{define "main"}}
+<h1>Sources</h1>
+<p>Where proposals come from, how each source's latest run went, and how many of its proposals were kept. Everything a source finds waits for review. The portal's file says which are used.</p>
+
+{{range .Sources}}
+<section aria-labelledby="{{.ID}}-heading">
+    <h2 id="{{.ID}}-heading">{{.Title}}</h2>
+    <ul class="source-list">
+        {{range .Sources}}
+        <li class="card">
+            <h3>{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3>
+            <p>{{.Does}}</p>
+            <dl>
+                {{range .Runs}}
+                <div{{if eq .State "failed"}} class="source-failed"{{end}}>
+                    <dt>{{or .Label "Latest run"}}</dt>
+                    <dd>{{if not .State}}None yet.
+                        {{- else if eq .State "queued"}}Waiting to start.
+                        {{- else if eq .State "working"}}Under way.
+                        {{- else}}{{date .Updated}}: {{if eq .State "failed"}}<strong>Failed.</strong> {{.Did}} {{.Error}}{{else}}{{.Did}}{{with .Error}} {{.}}{{end}}{{end}}
+                        {{- end}}</dd>
+                </div>
+                {{end}}
+                {{range .Reviews}}
+                <div>
+                    <dt>{{if eq .What "entries"}}New entries{{else if eq .What "locations"}}Locations{{else if eq .What "links"}}Links{{else}}Images{{end}}</dt>
+                    <dd>{{if or .Waiting .Approved .Rejected}}{{.Approved}} approved, {{.Rejected}} rejected{{with .Waiting}}, {{.}} waiting{{end}}.{{else}}None proposed yet.{{end}}</dd>
+                </div>
+                {{end}}
+                {{with .Spent}}
+                <div>
+                    <dt>Spent this month</dt>
+                    <dd>{{.}}, including drafting what it found.</dd>
+                </div>
+                {{end}}
+            </dl>
+            {{if .Page}}<p><a href="{{.Page}}" aria-label="{{.PageLabel}} ({{.Name}})">{{.PageLabel}}</a></p>{{end}}
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{end}}
+{{end}}

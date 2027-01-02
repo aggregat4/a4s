@@ -495,4 +495,11 @@ var schema = []migrations.Migration{
 		ALTER TABLE image_imports ADD COLUMN source TEXT NOT NULL DEFAULT 'address'
 			CHECK (source IN ('address', 'openverse'));
 	`},
+	{SequenceId: 23, Sql: `
+		-- Where an image came from: a curator's upload, or an image_imports
+		-- source. Until now, pictures were taken from addresses only.
+		ALTER TABLE images RENAME COLUMN made_by TO source;
+		UPDATE images SET source = CASE source WHEN 'curator' THEN 'upload' ELSE 'address' END;
+		ALTER TABLE rejected_image_files ADD COLUMN source TEXT NOT NULL DEFAULT 'address';
+	`},
 }

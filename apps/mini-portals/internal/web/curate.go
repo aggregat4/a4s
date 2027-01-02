@@ -81,6 +81,9 @@ type curatorPage struct {
 	ImportURL    string
 	Licences     []string
 
+	// Sources are where proposals come from, by what they are for.
+	Sources []sourceGroup
+
 	// Monitoring and Finding are what the portal searches; SearchRuns
 	// the latest monitoring runs, or the entry's searches.
 	Monitoring *config.Monitoring

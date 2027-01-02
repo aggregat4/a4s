@@ -120,7 +120,7 @@ func (s *server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
-		_, err = s.Store.AddImage(r.Context(), store.NewImage{ImageInput: in, EntryID: id, MadeBy: "curator", Image: processed})
+		_, err = s.Store.AddImage(r.Context(), store.NewImage{ImageInput: in, EntryID: id, Source: store.ImageUploaded, Image: processed})
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):

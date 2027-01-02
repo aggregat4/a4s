@@ -51,6 +51,7 @@ func Limits(settings config.Images) imaging.Limits {
 
 // Result says what an import did.
 type Result struct {
+	source   string // of the images, such as store.ImportAddress
 	Proposed int
 	// Skipped lists why pictures were left out, one reason each.
 	Skipped []string
@@ -102,7 +103,7 @@ const (
 
 // Import proposes the images at rawURL for an entry.
 func (im *Importer) Import(ctx context.Context, entryID int64, rawURL string) (Result, error) {
-	var result Result
+	result := Result{source: store.ImportAddress}
 	budget := im.settings.MaxBytesPerSource
 	if name, ok := commonsFile(rawURL); ok {
 		err := im.importCommons(ctx, entryID, name, &budget, &result)
@@ -241,7 +242,7 @@ func (im *Importer) importCommons(ctx context.Context, entryID int64, name strin
 
 func (im *Importer) propose(ctx context.Context, entryID int64, fileURL string, in store.ImageInput, processed imaging.Processed, result *Result) error {
 	_, err := im.store.ProposeImage(ctx, store.NewImage{
-		ImageInput: in, EntryID: entryID, FileURL: fileURL, MadeBy: "import", Image: processed,
+		ImageInput: in, EntryID: entryID, FileURL: fileURL, Source: result.source, Image: processed,
 	})
 	if errors.Is(err, store.ErrAlreadyKnown) {
 		result.Skipped = append(result.Skipped, skipKnown)

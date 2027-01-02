@@ -17,11 +17,15 @@ Release notes for a tag are taken from the matching version section, so the
   after the entry wait for review with their photographer and licence.
   `images.openverse` in the configuration turns it on, and it needs a free
   registration with Openverse.
+- A Sources page for curators shows where proposals come from, how each
+  source's latest run went, and how many of its proposals were approved or
+  rejected.
 
 ### Changed
 
 - When Wikidata, Brave or Openverse ask for a pause, the portal leaves them
   alone until it is over, and says until when.
+- The Monitoring page is now reached from the Sources page.
 
 ## [v0.11.0] - 2027-01-02
 

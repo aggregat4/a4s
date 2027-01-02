@@ -33,7 +33,7 @@ var (
 	publicPages = []string{"index", "map", "entry", "recent", "notfound", "forbidden"}
 	// pickerPages are the curator pages on which an entry is chosen.
 	pickerPages  = []string{"inbox", "images", "edit-entry"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "locations", "images", "monitoring", "health", "research", "selection"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "locations", "images", "sources", "monitoring", "health", "research", "selection"}
 )
 
 func parsePages() (*pages, error) {

@@ -332,7 +332,7 @@ func TestMonitoringSearchesAndReadsFeedsOnSchedule(t *testing.T) {
 
 	page := p.get("/curate/monitoring")
 	assert.Equal(t, http.StatusOK, page.status)
-	assert.Contains(t, page.body, `<a href="/curate/monitoring">Monitoring</a>`)
+	assert.Contains(t, page.body, `<a href="/curate/sources">Sources</a>`)
 	assert.Contains(t, page.body, "Every 24 hours")
 	assert.Contains(t, page.body, "only items naming ando")
 	assert.Contains(t, page.body, "The portal has not looked yet.")

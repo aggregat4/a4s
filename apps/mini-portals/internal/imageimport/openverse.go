@@ -34,7 +34,7 @@ const (
 // ImportOpen searches for openly licensed pictures of an entry by its names,
 // and proposes those whose title or tags have one of the names.
 func (im *Importer) ImportOpen(ctx context.Context, entryID int64) (Result, error) {
-	var result Result
+	result := Result{source: store.ImportOpenverse}
 	settings := im.settings.Openverse
 	if im.pictures == nil || settings == nil {
 		return result, errors.New("the portal does not search Openverse")

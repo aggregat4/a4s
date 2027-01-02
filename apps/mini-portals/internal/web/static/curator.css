@@ -733,3 +733,45 @@ button:is(.map-show, .map-move, .map-add)[aria-pressed="true"] {
 .post-preview {
     padding-inline: var(--space-md);
 }
+
+.source-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    h3 {
+        margin: 0;
+    }
+
+    p {
+        margin-block: var(--space-sm);
+    }
+
+    dl {
+        margin: 0;
+        display: grid;
+        gap: var(--space-xs);
+    }
+
+    dl > div {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: var(--space-md);
+        font-size: var(--font-size-sm);
+    }
+
+    dt {
+        flex: 0 0 9rem;
+        color: var(--color-muted);
+    }
+
+    dd {
+        flex: 1 1 16rem;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .source-failed strong {
+        color: var(--color-danger);
+    }
+}
