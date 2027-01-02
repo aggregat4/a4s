@@ -22,7 +22,7 @@ func EmbeddedClient() fs.FS {
 	return client
 }
 
-// pageMap is a map on a public page, as its template needs it.
+// pageMap is a map on a page, as its template needs it.
 type pageMap struct {
 	Tiles   string
 	MaxZoom int
@@ -33,6 +33,8 @@ type pageMap struct {
 const (
 	// entryZoom shows a building among its streets.
 	entryZoom = 16
+	// reviewZoom shows which building a point is on.
+	reviewZoom = 17
 	// overviewZoom shows a town, when a portal's works are all in one.
 	overviewZoom = 12
 )
@@ -69,15 +71,17 @@ func (s *server) loadClient() (assets, error) {
 	return client, nil
 }
 
-// renderMapPage renders a public page that has a map when page.Map is set,
-// with the policy such a page needs.
+// renderMapPage renders a public page that has a map when page.Map is set.
 func (s *server) renderMapPage(w http.ResponseWriter, r *http.Request, name string, page publicPage) {
-	render := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		s.renderPublic(w, http.StatusOK, name, page)
-	}))
-	if page.Map != nil {
+	s.withMap(w, r, page.Map, func(w http.ResponseWriter) { s.renderPublic(w, http.StatusOK, name, page) })
+}
+
+// withMap renders a page with the policy it needs when it has a map.
+func (s *server) withMap(w http.ResponseWriter, r *http.Request, m *pageMap, render func(http.ResponseWriter)) {
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { render(w) }))
+	if m != nil {
 		// Set again, over the headers Protect set.
-		render = httpserver.SecurityHeaders(s.mapPolicy, render)
+		handler = httpserver.SecurityHeaders(s.mapPolicy, handler)
 	}
-	render.ServeHTTP(w, r)
+	handler.ServeHTTP(w, r)
 }

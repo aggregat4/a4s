@@ -42,7 +42,8 @@
 
 .curator-nav ul {
     display: flex;
-    gap: var(--space-lg);
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space-lg);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -448,6 +449,66 @@ details[open] > summary {
 
     del {
         color: var(--color-muted);
+    }
+}
+
+/* The map that shows the location a curator chose stays in sight above the
+   list. Its background is light, whatever the page's colours. */
+.curator .map-frame {
+    --portal-map-height: min(20rem, 40vh);
+    --portal-map-marker: #c92a2a;
+    --portal-color-background: var(--color-surface);
+    --portal-color-text: var(--color-text);
+    --portal-color-rule: var(--color-border);
+    --portal-color-focus: var(--color-border-strong);
+    --portal-font-heading: inherit;
+    --portal-space-xs: var(--space-xs);
+
+    color-scheme: light;
+    color: var(--color-text);
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    border: 1px solid var(--color-border);
+}
+
+.location-review {
+    tr:has([aria-pressed="true"]) {
+        background: var(--color-surface-muted);
+    }
+
+    .map-show[aria-pressed="true"] {
+        background: var(--color-text);
+        color: var(--color-surface);
+    }
+
+    /* Side by side where there is room; on a phone they wrap. */
+    @media (width >= 40rem) {
+        .actions {
+            flex-wrap: nowrap;
+        }
+    }
+
+    /* The table fits a phone. */
+    @media (width < 40rem) {
+        padding: var(--space-sm);
+
+        th,
+        td {
+            padding-inline: var(--space-xs);
+            font-size: var(--font-size-sm);
+        }
+    }
+
+    /* Nothing that gets the focus hides behind the map. */
+    tbody :is(a, button, input) {
+        scroll-margin-block: calc(min(20rem, 40vh) + var(--space-lg)) var(--space-lg);
+    }
+
+    .map-show {
+        @media (scripting: none) {
+            display: none;
+        }
     }
 }
 

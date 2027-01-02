@@ -1,0 +1,57 @@
+/* The maps of the public and the curator pages. Loaded before the page's own
+   stylesheet and a portal's theme, which set the properties below. */
+:root {
+    /* The map. Its script reads these, and knows no color-mix(). */
+    --portal-map-height: 20rem;
+    --portal-map-land: #f6f5f2;
+    --portal-map-water: #cfdde6;
+    --portal-map-green: #e6ecdf;
+    --portal-map-building: #e3e0da;
+    --portal-map-road: #d5d1c9;
+    --portal-map-border: #a9a49a;
+    --portal-map-label: #55524c;
+    --portal-map-marker: var(--portal-color-link);
+    --portal-map-marker-text: #fff;
+}
+
+@layer portal-base {
+    .map-frame {
+        position: relative;
+        block-size: var(--portal-map-height);
+
+        /* Without scripts there is no map, only the list below it. */
+        @media (scripting: none) {
+            display: none;
+        }
+    }
+
+    .map {
+        --ol-background-color: var(--portal-color-background);
+        --ol-foreground-color: var(--portal-color-text);
+        --ol-subtle-foreground-color: var(--portal-color-text);
+        --ol-subtle-background-color: var(--portal-color-rule);
+
+        block-size: 100%;
+        background: var(--portal-map-land);
+        font-family: var(--portal-font-heading);
+
+        &:focus-visible {
+            outline: 2px solid var(--portal-color-focus);
+            outline-offset: 2px;
+        }
+    }
+
+    .map-on-marker {
+        cursor: pointer;
+    }
+
+    .map-credit {
+        position: absolute;
+        inset: auto 0 0 auto;
+        margin: 0;
+        padding-inline: var(--portal-space-xs);
+        background: var(--portal-map-land);
+        font-family: var(--portal-font-heading);
+        font-size: 0.75rem;
+    }
+}

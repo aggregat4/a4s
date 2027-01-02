@@ -35,7 +35,10 @@ func (s *server) renderLocations(w http.ResponseWriter, r *http.Request, status 
 			page.SeedRun = &run
 		}
 	}
-	s.renderCurator(w, r, status, "locations", page)
+	if len(page.LocationProposals) > 0 {
+		page.Map = s.pageMap(reviewZoom)
+	}
+	s.withMap(w, r, page.Map, func(w http.ResponseWriter) { s.renderCurator(w, r, status, "locations", page) })
 }
 
 // findLocations queues a run that looks up the missing locations.

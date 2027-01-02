@@ -198,3 +198,23 @@ func TestAPortalWithAMapNeedsItsClient(t *testing.T) {
 		Map: &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14}})
 	require.ErrorContains(t, err, "MINIPORTALS_CLIENT_DIR")
 }
+
+// Curators see the suggested locations on a map too, when there are any.
+func TestSuggestedLocationsAreOnAMap(t *testing.T) {
+	p := newMapPortal(t)
+	ctx := context.Background()
+	assert.Contains(t, p.get("/curate/locations").header.Get("Content-Security-Policy"), "script-src 'none'")
+	_, err := p.store.CreateEntry(ctx, store.EntryInput{Title: "Church", Slug: "church", Wikidata: "Q1"})
+	require.NoError(t, err)
+	_, err = p.store.ProposeLocations(ctx, map[string][]store.Location{"Q1": {{Latitude: 34.8186, Longitude: 135.5372}}})
+	require.NoError(t, err)
+
+	page := p.get("/curate/locations")
+	assert.Contains(t, page.header.Get("Content-Security-Policy"), "connect-src 'self' https://tiles.example;")
+	assert.Contains(t, page.body, `data-latitude="34.8186" data-longitude="135.5372"`)
+	assert.Contains(t, page.body, `data-tiles="https://tiles.example/{z}/{x}/{y}.mvt"`)
+	// A refused form is shown with its map.
+	refused := p.post("/curate/location-proposals/approve", nil)
+	assert.Equal(t, http.StatusBadRequest, refused.status)
+	assert.Contains(t, refused.header.Get("Content-Security-Policy"), "connect-src 'self' https://tiles.example;")
+}

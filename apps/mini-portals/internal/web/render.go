@@ -59,14 +59,14 @@ func parsePages() (*pages, error) {
 	}
 	p := &pages{public: map[string]*template.Template{}, curator: map[string]*template.Template{}}
 	for _, name := range publicPages {
-		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/public-layout.html", "templates/"+name+".html")
+		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/public-layout.html", "templates/map-frame.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
 		}
 		p.public[name] = t
 	}
 	for _, name := range curatorPages {
-		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/curator-layout.html", "templates/"+name+".html")
+		t, err := template.New("").Funcs(funcs).ParseFS(templateFS, "templates/curator-layout.html", "templates/map-frame.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, err
 		}

@@ -58,6 +58,8 @@ type curatorPage struct {
 	LocationProposals []store.LocationProposal
 	LocationCount     int
 	Unlocated         []store.Entry
+	// Map is set on a page that has a map.
+	Map *pageMap
 
 	// Images are the proposed images, EntryImages those of the entry
 	// shown.

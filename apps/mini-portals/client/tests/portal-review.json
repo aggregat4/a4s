@@ -1,0 +1,6 @@
+{
+  "title": "Review portal",
+  "map": { "tiles": "https://tiles.example/{z}/{x}/{y}.mvt" },
+  // Played by wikidata.mjs.
+  "seed": { "wikidata": { "property": "P84", "item": "Q1", "endpoint": "http://localhost:8095/sparql" } }
+}

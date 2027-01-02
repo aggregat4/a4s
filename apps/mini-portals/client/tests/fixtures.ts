@@ -4,15 +4,17 @@ import { tile } from "./tile";
 export interface TileServer {
   /** The Referer header of each tile asked for. */
   referrers: (string | undefined)[];
+  urls: string[];
 }
 
 export const test = base.extend<{ tiles: TileServer; errors: string[] }>({
   // The tile server the test portal names.
   tiles: [
     async ({ page }, use) => {
-      const tiles: TileServer = { referrers: [] };
+      const tiles: TileServer = { referrers: [], urls: [] };
       await page.route("https://tiles.example/**", async (route) => {
         tiles.referrers.push(await route.request().headerValue("referer") ?? undefined);
+        tiles.urls.push(route.request().url());
         await route.fulfill({
           body: tile,
           contentType: "application/vnd.mapbox-vector-tile",

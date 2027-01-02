@@ -3,14 +3,14 @@ import { resolve } from "node:path";
 
 // The portal's server with the client just built, and an empty database in
 // memory. Tests add the entries they need.
-const portal = (port: number) => ({
+const portal = (port: number, settings = "portal.json") => ({
   command: "go run ./apps/mini-portals/cmd/server",
   cwd: resolve(__dirname, "..", "..", ".."),
   env: {
     PORT: String(port),
     MINIPORTALS_AUTH_MODE: "dev",
     MINIPORTALS_DB_PATH: ":memory:",
-    MINIPORTALS_CONFIG: resolve(__dirname, "tests", "portal.json"),
+    MINIPORTALS_CONFIG: resolve(__dirname, "tests", settings),
     MINIPORTALS_CLIENT_DIR: resolve(__dirname, "dist"),
   },
   url: `http://localhost:${port}/healthz`,
@@ -30,9 +30,15 @@ const config: PlaywrightTestConfig = {
     actionTimeout: 5_000,
     trace: process.env.CI ? "retain-on-failure" : "off",
   },
-  // The overview map shows every entry, so its test has a portal of its own.
-  webServer: [portal(8092), portal(8093)],
-  projects: [project("entry-map", 8092), project("overview-map", 8093)],
+  // The overview map shows every entry, and the review every suggestion, so
+  // their tests have portals of their own.
+  webServer: [
+    portal(8092),
+    portal(8093),
+    portal(8094, "portal-review.json"),
+    { command: "node tests/wikidata.mjs", url: "http://localhost:8095/", reuseExistingServer: false },
+  ],
+  projects: [project("entry-map", 8092), project("overview-map", 8093), project("location-review", 8094)],
 };
 
 export default config;

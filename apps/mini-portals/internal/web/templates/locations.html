@@ -23,20 +23,23 @@
 <section aria-labelledby="review-heading">
     <h2 id="review-heading">To review{{with .LocationProposals}} ({{len .}}){{end}}</h2>
     {{if .LocationProposals}}
-    <p class="submit-help">Check on the map that each point is on the work. Some sources place works in Japan and China a few hundred metres off; reject such a point and enter the right one on the entry's page.</p>
+    <p class="submit-help">Check that each point is on the work{{if .Map}}: “Show” puts it on the map, and its coordinates open OpenStreetMap{{else}} on OpenStreetMap, which its coordinates open{{end}}. Some sources place works in Japan and China a few hundred metres off; reject such a point and enter the right one on the entry's page.</p>
+    {{with .Map}}{{template "map" .}}{{end}}
     <form class="card stack location-review" method="post" action="/curate/location-proposals/approve">
         {{/* First in the form, so that the Enter key never rejects. */}}
         <div class="actions"><button class="primary" type="submit">Add the checked locations</button></div>
         <table>
-            <thead><tr><th scope="col">Add</th><th scope="col">Entry</th><th scope="col">Location</th><th scope="col">Source</th><th scope="col"><span class="visually-hidden">Reject</span></th></tr></thead>
+            <thead><tr><th scope="col">Add</th><th scope="col">Entry</th><th scope="col">Location</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
                 {{range .LocationProposals}}
-                <tr>
+                <tr data-latitude="{{.Location.Latitude}}" data-longitude="{{.Location.Longitude}}">
                     <td><input type="checkbox" name="location" value="{{.ID}}" aria-label="Add {{coordinates .Location}} to {{.EntryTitle}}"{{if not .Located}} checked{{end}}></td>
                     <th scope="row"><a href="/curate/entries/{{.EntryID}}">{{.EntryTitle}}</a>{{with .EntryYear}} <span class="muted">{{.}}</span>{{end}}{{if .Located}} <span class="muted">has a location by now</span>{{end}}</th>
-                    <td><a href="{{mapURL .Location}}">{{coordinates .Location}}</a></td>
-                    <td>{{with .Wikidata}}<a href="https://www.wikidata.org/wiki/{{.}}">{{.}}</a>{{end}}</td>
-                    <td><button type="submit" formaction="/curate/location-proposals/{{.ID}}/reject" aria-label="Reject {{coordinates .Location}} for {{.EntryTitle}}">Reject</button></td>
+                    <td><a href="{{mapURL .Location}}">{{coordinates .Location}}</a>{{with .Wikidata}} <span class="muted">from <a href="https://www.wikidata.org/wiki/{{.}}">{{.}}</a></span>{{end}}</td>
+                    <td><div class="actions">
+                        {{if $.Map}}<button class="map-show" type="button" aria-pressed="false" aria-label="Show {{coordinates .Location}} for {{.EntryTitle}} on the map">Show</button>{{end}}
+                        <button type="submit" formaction="/curate/location-proposals/{{.ID}}/reject" aria-label="Reject {{coordinates .Location}} for {{.EntryTitle}}">Reject</button>
+                    </div></td>
                 </tr>
                 {{end}}
             </tbody>

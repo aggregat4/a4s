@@ -60,16 +60,10 @@ function styleMarkers(theme: Theme): (marker: FeatureLike) => Style {
   };
 }
 
-/** drawMap draws the locations listed in the element's section onto it. */
-export function drawMap(element: HTMLElement): void {
-  const section = element.closest("section");
+// Draws a map of the source's locations onto an element.
+function createMap(element: HTMLElement, source: VectorSource<Feature<Point>>) {
   const { tiles, maxZoom, closest } = element.dataset;
-  if (!section || !tiles) return;
-  const locations = readLocations(section);
-  if (locations.length === 0) return;
-
   const theme = readTheme(element);
-  const source = new VectorSource({ features: locations });
   const markers = new VectorLayer({
     source: new Cluster({ source, distance: 30, minDistance: 20 }),
     style: styleMarkers(theme),
@@ -85,16 +79,9 @@ export function drawMap(element: HTMLElement): void {
     smoothExtentConstraint: false,
     smoothResolutionConstraint: false,
   });
-  const list = document.createElement("ul");
-  const box = document.createElement("div");
-  box.className = "map-popup";
-  box.append(list);
-  const popup = new Overlay({ element: box, positioning: "bottom-center", offset: [0, -14], autoPan: { margin: 10 } });
-
   const map = new OpenLayersMap({
     target: element,
-    layers: [basemap(tiles, Number(maxZoom), theme), markers],
-    overlays: [popup],
+    layers: [basemap(tiles!, Number(maxZoom), theme), markers],
     // The page names its sources itself: OpenLayers' attribution writes
     // HTML strings, which the page's Trusted Types do not allow.
     controls: [new Zoom()],
@@ -103,7 +90,46 @@ export function drawMap(element: HTMLElement): void {
     interactions: defaultInteractions({ onFocusOnly: true, altShiftDragRotate: false, pinchRotate: false }),
     view,
   });
-  view.fit(source.getExtent()!, { padding, maxZoom: Number(closest) });
+  const showAll = () => view.fit(source.getExtent()!, { padding, maxZoom: Number(closest) });
+  return { map, view, markers, showAll };
+}
+
+/** drawMap draws the locations listed in the element's section onto it: all
+ *  of them or, where the list has buttons to show one, the one chosen. */
+export function drawMap(element: HTMLElement): void {
+  const section = element.closest("section");
+  if (!section) return;
+  const locations = readLocations(section);
+  if (locations.length === 0) return;
+  if (section.querySelector(showButton)) drawChosen(element, locations);
+  else drawAll(element, locations);
+}
+
+const showButton = "button.map-show";
+
+function drawChosen(element: HTMLElement, locations: Feature<Point>[]): void {
+  const source = new VectorSource<Feature<Point>>();
+  const { showAll } = createMap(element, source);
+  const buttons = locations.map((location) => (location.get("item") as HTMLElement).querySelector(showButton)!);
+  const show = (chosen: number) => {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === chosen)));
+    source.clear();
+    source.addFeature(locations[chosen]!);
+    showAll();
+  };
+  buttons.forEach((button, i) => button.addEventListener("click", () => show(i)));
+  show(0);
+}
+
+function drawAll(element: HTMLElement, locations: Feature<Point>[]): void {
+  const { map, view, markers, showAll } = createMap(element, new VectorSource({ features: locations }));
+  showAll();
+  const list = document.createElement("ul");
+  const box = document.createElement("div");
+  box.className = "map-popup";
+  box.append(list);
+  const popup = new Overlay({ element: box, positioning: "bottom-center", offset: [0, -14], autoPan: { margin: 10 } });
+  map.addOverlay(popup);
 
   const markerAt = (pixel: number[]) =>
     map.forEachFeatureAtPixel(pixel, (marker) => marker, { layerFilter: (layer) => layer === markers, hitTolerance: 5 });

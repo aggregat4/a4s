@@ -113,7 +113,7 @@ following.
   many were known already.
 - **Locations**: seeding also gives a work's coordinates. For entries without a
   location, the curator can have them looked up in Wikidata; what is found
-  waits for review, and is suggested once only.
+  waits for review, each point on a map, and is suggested once only.
 - **Monitoring**: a scheduled job runs the configured search queries (for
   Ando: `Tadao Ando`, `安藤忠雄`) and reads trusted feeds. New sources become
   proposals.

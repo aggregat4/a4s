@@ -21,6 +21,8 @@ Release notes for a tag are taken from the matching version section, so the
   their file's `map`; without it, the page lists the locations.
 - A Map page shows all entries with a location. Nearby ones are drawn as one
   marker with their number, which zooms in on them when chosen.
+- The Locations page shows a suggested location on a map, among its streets
+  and buildings, to check it without leaving the list.
 
 ## [v0.5.1] - 2026-12-30
 

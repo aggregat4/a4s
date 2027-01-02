@@ -61,8 +61,9 @@ curators edit them on the entry's page.
 
 "Look up locations in Wikidata" on the curator's Locations page fills gaps: it
 asks for the locations of the entries that came from Wikidata and have none.
-What it finds waits there for review, next to a link that shows the point on
-OpenStreetMap, and is not suggested again once reviewed. Check the points: a
+What it finds waits there for review, and is not suggested again once
+reviewed. Each point links to OpenStreetMap and, for a portal with a `map`, is
+shown on a map above the list. Check the points: a
 source may have used another reference system, which puts works in Japan
 (Tokyo Datum) or China (GCJ-02) a few hundred metres off. Proposed entries get
 their missing location on their form. The page also lists the entries without

@@ -10,6 +10,11 @@
     <link rel="stylesheet" href="/shared/tokens.css">
     <link rel="stylesheet" href="/shared/base.css">
     <link rel="stylesheet" href="/shared/wordmark.css">
+    {{if .Map}}
+    <link rel="stylesheet" href="/client/map-base.css">
+    <link rel="stylesheet" href="/static/map.css">
+    <script type="module" src="/client/map.js"></script>
+    {{end}}
     <link rel="stylesheet" href="/static/curator.css">
 </head>
 <body class="curator">
