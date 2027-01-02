@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.12.0] - 2027-01-02
+
 ### Added
 
 - Curators can search Openverse for openly licensed pictures: of one entry, on
