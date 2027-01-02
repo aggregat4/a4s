@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // fakeNominatim answers in the place of the network, so that the tests run in
@@ -50,16 +52,14 @@ func (n *fakeNominatim) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Status: http.StatusText(status), Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
 
-func newFinder(t *testing.T) (*Finder, *fakeNominatim) {
+func testFinder(t *testing.T) (*Finder, *fakeNominatim) {
 	n := &fakeNominatim{t: t, answers: map[string]string{}}
-	f := New("https://nominatim.example/search", "portal/1.0")
-	f.client.Transport = n
-	return f, n
+	return newFinder("https://nominatim.example/search", webapi.Options{UserAgent: "portal/1.0", Transport: n}), n
 }
 
 func TestFindAsksForEachNameInTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f, n := newFinder(t)
+		f, n := testFinder(t)
 		n.takes = 200 * time.Millisecond
 		n.answers["Church of the Light"] = `[{"osm_type":"way","osm_id":1,"lat":"40.9","lon":"-124.1","name":"Church of the Light","display_name":"Church of the Light, California"}]`
 		n.answers["光の教会"] = `[{"osm_type":"way","osm_id":2,"lat":"34.8185226","lon":"135.5371091","name":"Kasugaoka","display_name":"Kasugaoka, Ibaraki, Japan"}]`
@@ -98,11 +98,11 @@ func TestFindAsksForEachNameInTurn(t *testing.T) {
 
 func TestFindStaysAwayWhenTold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f, n := newFinder(t)
+		f, n := testFinder(t)
 		paused := func(name string) time.Duration {
 			t.Helper()
 			_, err := f.Find(t.Context(), []string{name, "never asked"})
-			var p *PausedError
+			var p *webapi.PausedError
 			require.ErrorAs(t, err, &p)
 			return time.Until(p.Until)
 		}
@@ -134,7 +134,7 @@ func TestFindStaysAwayWhenTold(t *testing.T) {
 
 func TestACancelledSearchAsksNothingMore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f, n := newFinder(t)
+		f, n := testFinder(t)
 		n.takes = time.Second
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()

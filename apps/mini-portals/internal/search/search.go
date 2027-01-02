@@ -8,15 +8,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // Query is one search.
@@ -50,7 +51,7 @@ type Brave struct {
 	price    int64 // per query, in millionths
 	limits   []store.Limit
 	budget   Budget
-	client   *http.Client
+	api      *webapi.Client
 }
 
 // NewBrave returns a Brave searcher for a portal's settings and budget.
@@ -71,7 +72,9 @@ func NewBrave(portal config.Portal, apiKey string, budget Budget) (*Brave, error
 			{Purposes: store.MonitoringPurposes, Amount: int64(math.Round(portal.Budget.Monitoring * 1e6))},
 		},
 		budget: budget,
-		client: &http.Client{Timeout: 30 * time.Second},
+		api: webapi.New(webapi.Options{
+			Service: "Brave", UserAgent: portal.Fetch.UserAgent, Timeout: 30 * time.Second, Detail: problem,
+		}),
 	}, nil
 }
 
@@ -108,31 +111,9 @@ func (b *Brave) Search(ctx context.Context, q Query) ([]string, error) {
 	// Brave, or that it refused, costs nothing.
 	var spent int64
 	defer func() { _ = b.budget.Settle(context.WithoutCancel(ctx), reservation, spent) }()
-	res, err := b.client.Do(req)
+	body, err := b.api.Do(req, 2<<20)
 	if err != nil {
-		// Leave out the request's address, which repeats the query.
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
-			err = uerr.Err
-		}
-		return nil, fmt.Errorf("asking Brave: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
-	if err != nil {
-		return nil, fmt.Errorf("reading Brave's answer: %w", err)
-	}
-	if res.StatusCode != http.StatusOK {
-		var failure struct {
-			Error struct {
-				Code   string `json:"code"`
-				Detail string `json:"detail"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(body, &failure) == nil && failure.Error.Code != "" {
-			return nil, fmt.Errorf("Brave answered %s: %s %s", res.Status, failure.Error.Code, failure.Error.Detail)
-		}
-		return nil, fmt.Errorf("Brave answered %s", res.Status)
+		return nil, err
 	}
 	spent = b.price
 	var answer struct {
@@ -152,4 +133,16 @@ func (b *Brave) Search(ctx context.Context, q Query) ([]string, error) {
 		}
 	}
 	return found, nil
+}
+
+// problem is what Brave says went wrong.
+func problem(body []byte) string {
+	var failure struct {
+		Error struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &failure)
+	return strings.TrimSpace(failure.Error.Code + " " + failure.Error.Detail)
 }

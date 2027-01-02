@@ -19,6 +19,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // maxFeedBytes bounds a feed.
@@ -169,6 +170,10 @@ func (m *Monitor) search(ctx context.Context, queries []search.Query, result *Re
 				break
 			}
 			result.Problems = append(result.Problems, fmt.Sprintf("The search %q: %v.", q.Text, err))
+			var paused *webapi.PausedError
+			if errors.As(err, &paused) {
+				break
+			}
 			continue
 		}
 		result.Searches++

@@ -27,6 +27,7 @@ type openverseSite struct {
 	searches []string
 	results  []map[string]any
 	refuse   bool
+	refused  int
 }
 
 func newOpenverseSite(t *testing.T) *openverseSite {
@@ -42,6 +43,8 @@ func newOpenverseSite(t *testing.T) *openverseSite {
 			assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
 			assert.Equal(t, "by,by-sa,cc0,pdm", r.URL.Query().Get("license"))
 			if site.refuse {
+				site.refused++
+				w.Header().Set("Retry-After", "60")
 				w.WriteHeader(http.StatusTooManyRequests)
 				_, _ = w.Write([]byte(`{"detail": "Request was throttled. Expected available in 60 seconds."}`))
 				return
@@ -182,10 +185,14 @@ func TestOpenversesRefusalIsShown(t *testing.T) {
 	site := newOpenverseSite(t)
 	site.refuse = true
 	p, worker := openImaging(t, site, site.URL)
-	id := p.createEntry("Koshino House", 1984)
-	require.Equal(t, http.StatusSeeOther, p.post("/curate/entries/"+itoa(id)+"/open-images", nil).status)
-	importOnce(t, worker)
-	assert.Contains(t, p.get("/curate/entries/"+itoa(id)).body, "Expected available in 60 seconds.")
+	ids := []int64{p.createEntry("Koshino House", 1984), p.createEntry("Manabe House", 1977)}
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/images/open", nil).status)
+	for _, id := range ids {
+		importOnce(t, worker)
+		assert.Contains(t, p.get("/curate/entries/"+itoa(id)).body,
+			"Openverse answered 429 Too Many Requests: Request was throttled. Expected available in 60 seconds. (it is not asked again before ")
+	}
+	assert.Equal(t, 1, site.refused, "Openverse is left alone for the other entries")
 }
 
 func TestOpenverseIsNamedOnlyWhereItIsUsed(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/places"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 type fakePlaces map[string][]places.Place
@@ -19,7 +20,7 @@ func (f fakePlaces) Find(_ context.Context, names []string) ([]places.Place, err
 		return nil, errors.New("down")
 	}
 	if names[0] == "paused" {
-		return nil, &places.PausedError{Until: time.Now().Add(90 * time.Second)}
+		return nil, &webapi.PausedError{Until: time.Now().Add(90 * time.Second)}
 	}
 	return f[names[0]], nil
 }

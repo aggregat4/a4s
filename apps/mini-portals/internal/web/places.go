@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/places"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // PlaceFinder finds places by name; places.Finder is one.
@@ -43,7 +44,7 @@ func (s *server) findPlaces(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	found, err := s.Places.Find(ctx, names)
-	var paused *places.PausedError
+	var paused *webapi.PausedError
 	if errors.As(err, &paused) {
 		log.Printf("finding places: %v", err)
 		minutes := max(1, int(math.Ceil(time.Until(paused.Until).Minutes())))

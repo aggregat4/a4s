@@ -18,6 +18,11 @@ Release notes for a tag are taken from the matching version section, so the
   `images.openverse` in the configuration turns it on, and it needs a free
   registration with Openverse.
 
+### Changed
+
+- When Wikidata, Brave or Openverse ask for a pause, the portal leaves them
+  alone until it is over, and says until when.
+
 ## [v0.11.0] - 2027-01-02
 
 ### Added

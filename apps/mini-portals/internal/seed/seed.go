@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,18 +17,21 @@ import (
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // Seeder reads a portal's works from Wikidata.
 type Seeder struct {
-	settings  config.Wikidata
-	userAgent string
-	client    *http.Client
+	settings config.Wikidata
+	api      *webapi.Client
 }
 
 // New returns a Seeder for a portal's Wikidata settings.
 func New(settings config.Wikidata, userAgent string) *Seeder {
-	return &Seeder{settings: settings, userAgent: userAgent, client: &http.Client{Timeout: 90 * time.Second}}
+	return &Seeder{settings: settings, api: webapi.New(webapi.Options{
+		Service: "Wikidata", UserAgent: userAgent, Timeout: 90 * time.Second, Interval: time.Second,
+		Detail: func(body []byte) string { return fmt.Sprintf("%.300s", strings.TrimSpace(string(body))) },
+	})}
 }
 
 var (
@@ -92,18 +94,9 @@ func (s *Seeder) ask(ctx context.Context, query string) (results, error) {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/sparql-results+json")
-	req.Header.Set("User-Agent", s.userAgent)
-	res, err := s.client.Do(req)
+	body, err := s.api.Do(req, 32<<20)
 	if err != nil {
-		return answer, fmt.Errorf("asking Wikidata: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-	if err != nil {
-		return answer, fmt.Errorf("reading Wikidata's answer: %w", err)
-	}
-	if res.StatusCode != http.StatusOK {
-		return answer, fmt.Errorf("Wikidata answered %s: %.300s", res.Status, strings.TrimSpace(string(body)))
+		return answer, err
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return answer, fmt.Errorf("Wikidata's answer is not the JSON asked for: %w", err)

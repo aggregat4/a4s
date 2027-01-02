@@ -10,12 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/webapi"
 )
 
 // Picture is a picture Openverse knows of. Openverse does not vouch for the
@@ -62,8 +63,7 @@ type Options struct {
 // Client asks Openverse's API. It is for one goroutine at a time.
 type Client struct {
 	options Options
-	client  *http.Client
-	next    time.Time // when the next request may go
+	api     *webapi.Client
 	token   string
 	expires time.Time
 }
@@ -73,33 +73,20 @@ func New(options Options) (*Client, error) {
 	if options.ClientID == "" || options.ClientSecret == "" {
 		return nil, errors.New("openverse: a registered client ID and secret are needed")
 	}
-	return &Client{options: options, client: &http.Client{Timeout: 30 * time.Second}}, nil
+	return &Client{options: options, api: webapi.New(webapi.Options{
+		Service: "Openverse", UserAgent: options.UserAgent, Timeout: 30 * time.Second, Interval: options.Interval, Detail: detail,
+	})}, nil
 }
 
 // pageSize is the most results a search returns.
 const pageSize = 20
 
-// statusError is an answer other than 200 OK.
-type statusError struct {
-	code   int
-	status string
-	detail string
-}
-
-func (e *statusError) Error() string {
-	message := "Openverse answered " + e.status
-	if e.detail != "" {
-		message += ": " + e.detail
-	}
-	return message
-}
-
 // Search returns the best matches for text among the pictures with one of
 // the licences.
 func (c *Client) Search(ctx context.Context, text string, licences []string) ([]Picture, error) {
 	pictures, err := c.search(ctx, text, licences)
-	var status *statusError
-	if errors.As(err, &status) && status.code == http.StatusUnauthorized {
+	var status *webapi.StatusError
+	if errors.As(err, &status) && status.Code == http.StatusUnauthorized {
 		// The token was withdrawn before its time: ask for another, once.
 		c.token = ""
 		return c.search(ctx, text, licences)
@@ -186,34 +173,12 @@ func (c *Client) authenticate(ctx context.Context) error {
 	return nil
 }
 
-// do sends a request once its turn has come and reads the JSON answer.
+// do sends a request and reads the JSON answer.
 func (c *Client) do(req *http.Request, answer any) error {
-	if err := c.wait(req.Context()); err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", c.options.UserAgent)
 	req.Header.Set("Accept", "application/json")
-	res, err := c.client.Do(req)
+	body, err := c.api.Do(req, 4<<20)
 	if err != nil {
-		// Leave out the request's address, which repeats the query.
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
-			err = uerr.Err
-		}
-		return fmt.Errorf("asking Openverse: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	if err != nil {
-		return fmt.Errorf("reading Openverse's answer: %w", err)
-	}
-	if res.StatusCode != http.StatusOK {
-		// Openverse says in detail when a limit ends.
-		var problem struct {
-			Detail string `json:"detail"`
-		}
-		_ = json.Unmarshal(body, &problem)
-		return &statusError{code: res.StatusCode, status: res.Status, detail: problem.Detail}
+		return err
 	}
 	if err := json.Unmarshal(body, answer); err != nil {
 		return fmt.Errorf("reading Openverse's answer: %w", err)
@@ -221,14 +186,11 @@ func (c *Client) do(req *http.Request, answer any) error {
 	return nil
 }
 
-func (c *Client) wait(ctx context.Context) error {
-	timer := time.NewTimer(time.Until(c.next))
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
+// detail is what Openverse says went wrong.
+func detail(body []byte) string {
+	var problem struct {
+		Detail string `json:"detail"`
 	}
-	c.next = time.Now().Add(c.options.Interval)
-	return nil
+	_ = json.Unmarshal(body, &problem)
+	return problem.Detail
 }
