@@ -119,7 +119,8 @@ func TestMapNeedsATileAddress(t *testing.T) {
 	portal, err := parse("https://tiles.example/{z}/{x}/{y}.mvt")
 	require.NoError(t, err)
 	assert.Equal(t, 14, portal.Map.MaxZoom)
-	origin, err := portal.Map.Origin()
+	assert.Equal(t, "https://tile.openstreetmap.org/{z}/{x}/{y}.png", portal.Map.CuratorTiles)
+	origin, err := TileOrigin(portal.Map.Tiles)
 	require.NoError(t, err)
 	assert.Equal(t, "https://tiles.example", origin)
 
@@ -128,5 +129,9 @@ func TestMapNeedsATileAddress(t *testing.T) {
 	for _, tiles := range []string{"", "/{z}/{x}/{y}.mvt", "https://tiles.example/{z}/{x}.mvt", "https://a;script-src/{z}/{x}/{y}", "https://{z}.example/{x}/{y}"} {
 		_, err := parse(tiles)
 		assert.Error(t, err, tiles)
+		if tiles != "" {
+			_, err = parse(`https://tiles.example/{z}/{x}/{y}.mvt", "curator_tiles": "` + tiles)
+			assert.Error(t, err, "review "+tiles)
+		}
 	}
 }

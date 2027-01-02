@@ -81,6 +81,10 @@ The address is of vector tiles in the
 browsers ask that server for them directly, once a map comes near the screen;
 the request names the portal's origin, as OpenStreetMap's
 [usage policy](https://operations.osmfoundation.org/policies/vector/) asks.
+The Locations page shows suggestions on OpenStreetMap's
+[standard map](https://operations.osmfoundation.org/policies/tiles/) instead,
+which names far more buildings, in the local language; `curator_tiles` in `map`
+names another server of image tiles up to zoom 19.
 Without a `map`, entries list their locations with links to OpenStreetMap.
 
 The pages with a map are the only ones that run a script. It is built from

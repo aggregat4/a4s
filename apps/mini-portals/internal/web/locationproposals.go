@@ -36,7 +36,7 @@ func (s *server) renderLocations(w http.ResponseWriter, r *http.Request, status 
 		}
 	}
 	if len(page.LocationProposals) > 0 {
-		page.Map = s.pageMap(reviewZoom)
+		page.Map = s.curatorMap()
 	}
 	s.withMap(w, r, page.Map, func(w http.ResponseWriter) { s.renderCurator(w, r, status, "locations", page) })
 }

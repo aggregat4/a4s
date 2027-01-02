@@ -139,7 +139,7 @@ func TestPortalsWithoutSeedSettingsDoNotLookUpLocations(t *testing.T) {
 func newMapPortal(t *testing.T) *testPortal {
 	return newPortal(t, openStore(t), Config{
 		DevUser: "curator",
-		Map:     &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14},
+		Map:     &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14, CuratorTiles: "https://images.example/{z}/{x}/{y}.png"},
 		Client:  fstest.MapFS{"map.js": {Data: []byte("export {}")}, "map-base.css": {Data: []byte("")}},
 	})
 }
@@ -195,7 +195,7 @@ func TestPortalsWithoutAMapListLocations(t *testing.T) {
 
 func TestAPortalWithAMapNeedsItsClient(t *testing.T) {
 	_, err := NewHandler(Config{Store: openStore(t), Client: EmbeddedClient(),
-		Map: &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14}})
+		Map: &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14, CuratorTiles: "https://images.example/{z}/{x}/{y}.png"}})
 	require.ErrorContains(t, err, "MINIPORTALS_CLIENT_DIR")
 }
 
@@ -210,11 +210,11 @@ func TestSuggestedLocationsAreOnAMap(t *testing.T) {
 	require.NoError(t, err)
 
 	page := p.get("/curate/locations")
-	assert.Contains(t, page.header.Get("Content-Security-Policy"), "connect-src 'self' https://tiles.example;")
+	assert.Contains(t, page.header.Get("Content-Security-Policy"), "connect-src 'self' https://images.example;")
 	assert.Contains(t, page.body, `data-latitude="34.8186" data-longitude="135.5372"`)
-	assert.Contains(t, page.body, `data-tiles="https://tiles.example/{z}/{x}/{y}.mvt"`)
+	assert.Contains(t, page.body, `data-tiles="https://images.example/{z}/{x}/{y}.png" data-images`)
 	// A refused form is shown with its map.
 	refused := p.post("/curate/location-proposals/approve", nil)
 	assert.Equal(t, http.StatusBadRequest, refused.status)
-	assert.Contains(t, refused.header.Get("Content-Security-Policy"), "connect-src 'self' https://tiles.example;")
+	assert.Contains(t, refused.header.Get("Content-Security-Policy"), "connect-src 'self' https://images.example;")
 }

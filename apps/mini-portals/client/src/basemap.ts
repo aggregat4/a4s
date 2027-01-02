@@ -1,10 +1,13 @@
-// The background: OpenStreetMap's data as vector tiles in the Shortbread
-// schema (https://shortbread-tiles.org/schema/1.0/), drawn quietly in the
-// portal's colours.
+// The backgrounds. Readers see OpenStreetMap's data as vector tiles in the
+// Shortbread schema (https://shortbread-tiles.org/schema/1.0/), drawn quietly
+// in the portal's colours. Curators check locations on ready-made images,
+// which name far more: the vector tiles lack the names of many buildings.
 import type { FeatureLike } from "ol/Feature";
 import MVT from "ol/format/MVT";
+import TileLayer from "ol/layer/Tile";
 import VectorTileLayer from "ol/layer/VectorTile";
 import type RenderFeature from "ol/render/Feature";
+import ImageTile from "ol/source/ImageTile";
 import VectorTileSource from "ol/source/VectorTile";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
@@ -178,16 +181,17 @@ function styleTiles(theme: Theme): (feature: FeatureLike, resolution: number) =>
 
 // The pages send no referrer to other sites; the tile server's policy asks
 // for one, so a tile's request names the portal, without the page.
-async function fetchTile(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url, { referrerPolicy: "origin", credentials: "omit" });
+async function fetchTile(url: string, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(url, { referrerPolicy: "origin", credentials: "omit", signal });
   if (!response.ok) throw new Error(`The tile server answered ${response.status}.`);
-  return response.arrayBuffer();
+  return response;
 }
 
 function loadTile(tile: Tile, url: string): void {
   const vectorTile = tile as VectorTile<RenderFeature>;
   vectorTile.setLoader((extent, _resolution, projection) => {
     fetchTile(url)
+      .then((response) => response.arrayBuffer())
       .then((data) => {
         vectorTile.setFeatures(vectorTile.getFormat().readFeatures(data, { extent, featureProjection: projection }) as RenderFeature[]);
       })
@@ -208,5 +212,18 @@ export function basemap(url: string, maxZoom: number, theme: Theme): VectorTileL
       tileLoadFunction: loadTile,
     }),
     style: styleTiles(theme),
+  });
+}
+
+/** imageBasemap returns the background layer for tiles that are images. */
+export function imageBasemap(url: string, maxZoom: number): TileLayer<ImageTile> {
+  return new TileLayer({
+    source: new ImageTile({
+      maxZoom,
+      loader: async (z, x, y, { signal }) => {
+        const address = url.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+        return createImageBitmap(await (await fetchTile(address, signal)).blob());
+      },
+    }),
   });
 }

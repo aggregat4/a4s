@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import { tile } from "./tile";
+import { imageTile, tile } from "./tile";
 
 export interface TileServer {
   /** The Referer header of each tile asked for. */
@@ -8,7 +8,7 @@ export interface TileServer {
 }
 
 export const test = base.extend<{ tiles: TileServer; errors: string[] }>({
-  // The tile server the test portal names.
+  // The tile servers the test portals name.
   tiles: [
     async ({ page }, use) => {
       const tiles: TileServer = { referrers: [], urls: [] };
@@ -18,6 +18,15 @@ export const test = base.extend<{ tiles: TileServer; errors: string[] }>({
         await route.fulfill({
           body: tile,
           contentType: "application/vnd.mapbox-vector-tile",
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      });
+      await page.route("https://images.example/**", async (route) => {
+        tiles.referrers.push(await route.request().headerValue("referer") ?? undefined);
+        tiles.urls.push(route.request().url());
+        await route.fulfill({
+          body: imageTile(imageColor),
+          contentType: "image/png",
           headers: { "Access-Control-Allow-Origin": "*" },
         });
       });
@@ -75,6 +84,8 @@ export function countColor(page: Page, color: number[]): Promise<number> {
 export const markerColor = [0x1d, 0x4f, 0x91];
 export const waterColor = [0xcf, 0xdd, 0xe6];
 export const labelColor = [0x55, 0x52, 0x4c];
+// The colour of the tiles that are images.
+export const imageColor = [0xaa, 0xd3, 0xdf];
 
 /** markers finds the markers on the map, left to right, by the middle of
  *  their pixels in the marker colour. They must not overlap sideways. */

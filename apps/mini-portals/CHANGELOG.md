@@ -10,6 +10,13 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The map on the Locations page is OpenStreetMap's standard one, which names
+  buildings, shops and paths, so that suggested locations can be checked on
+  it. A portal can name another with `curator_tiles` in its file's `map`. The
+  public maps stay as they are.
+
 ## [v0.6.0] - 2027-01-02
 
 ### Added

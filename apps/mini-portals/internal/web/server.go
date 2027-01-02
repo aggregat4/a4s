@@ -98,8 +98,9 @@ type server struct {
 	Config
 	curators map[string]bool
 	pages    *pages
-	// mapPolicy is the Content-Security-Policy of the pages with a map.
-	mapPolicy string
+	// mapPolicy is the Content-Security-Policy of the public pages with a
+	// map, and curatorPolicy that of the locations' review.
+	mapPolicy, curatorPolicy string
 }
 
 // NewHandler returns the portal's HTTP handler.

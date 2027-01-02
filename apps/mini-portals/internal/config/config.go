@@ -61,14 +61,18 @@ type Map struct {
 	Tiles string `json:"tiles"`
 	// MaxZoom is the deepest zoom that has tiles; 14 unless set.
 	MaxZoom int `json:"max_zoom"`
+	// CuratorTiles is the address of the map that curators check suggested
+	// locations on: images, up to zoom 19, that name as much as possible.
+	// OpenStreetMap's standard map unless set.
+	CuratorTiles string `json:"curator_tiles"`
 }
 
-// Origin is the tile server's origin, such as
+// TileOrigin is the origin of a tile address, such as
 // https://vector.openstreetmap.org.
-func (m *Map) Origin() (string, error) {
-	u, err := url.Parse(m.Tiles)
+func TileOrigin(tiles string) (string, error) {
+	u, err := url.Parse(tiles)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.ContainsAny(u.Host, "{}; ,'\"") {
-		return "", fmt.Errorf("map.tiles %q is not a web address", m.Tiles)
+		return "", fmt.Errorf("map tiles %q are not at a web address", tiles)
 	}
 	return u.Scheme + "://" + u.Host, nil
 }
@@ -324,12 +328,17 @@ func Parse(data []byte) (Portal, error) {
 		links.Archive = "https://archive.org/wayback/available"
 	}
 	if m := p.Map; m != nil {
-		if _, err := m.Origin(); err != nil {
-			return Portal{}, err
+		if m.CuratorTiles == "" {
+			m.CuratorTiles = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 		}
-		for _, part := range []string{"{z}", "{x}", "{y}"} {
-			if !strings.Contains(m.Tiles, part) {
-				return Portal{}, fmt.Errorf("map.tiles needs %s in it", part)
+		for _, tiles := range []string{m.Tiles, m.CuratorTiles} {
+			if _, err := TileOrigin(tiles); err != nil {
+				return Portal{}, err
+			}
+			for _, part := range []string{"{z}", "{x}", "{y}"} {
+				if !strings.Contains(tiles, part) {
+					return Portal{}, fmt.Errorf("map tiles %q need %s in their address", tiles, part)
+				}
 			}
 		}
 		if m.MaxZoom == 0 {

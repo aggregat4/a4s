@@ -16,7 +16,7 @@ import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import Style from "ol/style/Style";
 import Text from "ol/style/Text";
-import { basemap, readTheme, type Theme } from "./basemap";
+import { basemap, imageBasemap, readTheme, type Theme } from "./basemap";
 
 const padding = [40, 40, 40, 40];
 
@@ -62,7 +62,7 @@ function styleMarkers(theme: Theme): (marker: FeatureLike) => Style {
 
 // Draws a map of the source's locations onto an element.
 function createMap(element: HTMLElement, source: VectorSource<Feature<Point>>) {
-  const { tiles, maxZoom, closest } = element.dataset;
+  const { tiles, images, maxZoom, closest } = element.dataset;
   const theme = readTheme(element);
   const markers = new VectorLayer({
     source: new Cluster({ source, distance: 30, minDistance: 20 }),
@@ -81,7 +81,10 @@ function createMap(element: HTMLElement, source: VectorSource<Feature<Point>>) {
   });
   const map = new OpenLayersMap({
     target: element,
-    layers: [basemap(tiles!, Number(maxZoom), theme), markers],
+    layers: [
+      images === undefined ? basemap(tiles!, Number(maxZoom), theme) : imageBasemap(tiles!, Number(maxZoom)),
+      markers,
+    ],
     // The page names its sources itself: OpenLayers' attribution writes
     // HTML strings, which the page's Trusted Types do not allow.
     controls: [new Zoom()],

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/pkg/httpserver"
 )
 
@@ -24,17 +25,24 @@ func EmbeddedClient() fs.FS {
 
 // pageMap is a map on a page, as its template needs it.
 type pageMap struct {
+	// Tiles is the address of vector tiles or, when Images is set, of
+	// images.
 	Tiles   string
+	Images  bool
 	MaxZoom int
 	// Closest is the zoom a map of one place opens at.
 	Closest int
+	// policy is the Content-Security-Policy of the page.
+	policy string
 }
 
 const (
 	// entryZoom shows a building among its streets.
 	entryZoom = 16
-	// reviewZoom shows which building a point is on.
-	reviewZoom = 17
+	// curatorZoom shows which building a point is on, and its name.
+	curatorZoom = 17
+	// curatorMaxZoom is the deepest zoom of the review's tiles.
+	curatorMaxZoom = 19
 	// overviewZoom shows a town, when a portal's works are all in one.
 	overviewZoom = 12
 )
@@ -43,19 +51,40 @@ func (s *server) pageMap(closest int) *pageMap {
 	if s.Map == nil {
 		return nil
 	}
-	return &pageMap{Tiles: s.Map.Tiles, MaxZoom: s.Map.MaxZoom, Closest: closest}
+	return &pageMap{Tiles: s.Map.Tiles, MaxZoom: s.Map.MaxZoom, Closest: closest, policy: s.mapPolicy}
 }
 
-// loadClient reads the map client, and sets the policy of the pages with a
-// map: unlike the others, they run the portal's own script, which reads
-// tiles from the tile server.
-func (s *server) loadClient() (assets, error) {
-	origin, err := s.Map.Origin()
+// curatorMap is the map that suggested locations are checked on. The public
+// maps are quiet, and their tiles lack the names of many buildings; this one
+// names all it can.
+func (s *server) curatorMap() *pageMap {
+	if s.Map == nil {
+		return nil
+	}
+	return &pageMap{Tiles: s.Map.CuratorTiles, Images: true, MaxZoom: curatorMaxZoom, Closest: curatorZoom, policy: s.curatorPolicy}
+}
+
+// mapPolicy is the policy of a page with a map: unlike the others, it runs
+// the portal's own script, which reads tiles from their server.
+func mapPolicy(tiles string) (string, error) {
+	origin, err := config.TileOrigin(tiles)
 	if err != nil {
+		return "", err
+	}
+	return "default-src 'self'; connect-src 'self' " + origin + "; object-src 'none'; " +
+		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'", nil
+}
+
+// loadClient reads the map client, and sets the policies of the pages with a
+// map.
+func (s *server) loadClient() (assets, error) {
+	var err error
+	if s.mapPolicy, err = mapPolicy(s.Map.Tiles); err != nil {
 		return nil, err
 	}
-	s.mapPolicy = "default-src 'self'; connect-src 'self' " + origin + "; object-src 'none'; " +
-		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	if s.curatorPolicy, err = mapPolicy(s.Map.CuratorTiles); err != nil {
+		return nil, err
+	}
 	if s.Client == nil {
 		return nil, errors.New("web: a portal with a map needs the map client")
 	}
@@ -81,7 +110,7 @@ func (s *server) withMap(w http.ResponseWriter, r *http.Request, m *pageMap, ren
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { render(w) }))
 	if m != nil {
 		// Set again, over the headers Protect set.
-		handler = httpserver.SecurityHeaders(s.mapPolicy, handler)
+		handler = httpserver.SecurityHeaders(m.policy, handler)
 	}
 	handler.ServeHTTP(w, r)
 }
