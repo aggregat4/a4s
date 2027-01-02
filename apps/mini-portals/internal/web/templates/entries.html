@@ -5,7 +5,7 @@
 {{if .Researching}}<form class="stack" method="post" action="/curate/post-drafts">{{end}}
 <table class="entry-table">
     <thead>
-        <tr>{{if .Researching}}<th scope="col"><span class="visually-hidden">Choose</span></th>{{end}}<th scope="col">Title</th><th scope="col">Type</th><th scope="col">Year</th></tr>
+        <tr>{{if .Researching}}<th scope="col"><span class="visually-hidden">Choose</span></th>{{end}}<th scope="col">Title</th><th scope="col">Type</th><th scope="col">Year</th><th scope="col">Status</th></tr>
     </thead>
     <tbody>
         {{range .Entries}}
@@ -14,6 +14,7 @@
             <td><a href="/curate/entries/{{.ID}}">{{.Title}}</a></td>
             <td>{{.Type}}</td>
             <td>{{with .Year}}{{.}}{{end}}</td>
+            <td>{{if .Verified.IsZero}}Unverified{{else}}Verified{{end}}</td>
         </tr>
         {{end}}
     </tbody>

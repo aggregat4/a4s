@@ -10,6 +10,10 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- The entries list shows which entries are verified.
+
 ## [v0.9.0] - 2027-01-02
 
 ### Added
