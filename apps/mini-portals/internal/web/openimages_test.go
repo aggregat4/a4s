@@ -198,7 +198,7 @@ func TestOpenversesRefusalIsShown(t *testing.T) {
 func TestOpenverseIsNamedOnlyWhereItIsUsed(t *testing.T) {
 	site := newOpenverseSite(t)
 	p, _ := openImaging(t, site, site.URL)
-	assert.Contains(t, p.get("/").body, "not endorsed or certified by Openverse")
+	assert.Contains(t, p.get("/").body, "This site is not endorsed or certified by Openverse.")
 	assert.Equal(t, http.StatusForbidden, p.postFrom("/curate/images/open", nil, "cross-site").status)
 
 	plain := newDevPortal(t)

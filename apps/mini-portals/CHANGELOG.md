@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- The footer's note on Openverse says that some of the pictures were found
+  with it, and that the site is not endorsed or certified by it.
+
 ## [v0.12.0] - 2027-01-02
 
 ### Added
