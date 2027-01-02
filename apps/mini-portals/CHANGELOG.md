@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.6.0] - 2027-01-02
+
 ### Added
 
 - Entries have locations: any number of coordinates, each with an optional
