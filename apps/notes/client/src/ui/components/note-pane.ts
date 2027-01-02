@@ -47,10 +47,11 @@ function saveStatus(status: SaveStatus | null) {
 }
 
 /**
- * The open note: the editor first, then a footer with the note's actions,
- * its save status and a control to open the link the cursor is in, then its
- * tags and capture metadata. Edits go to the session's OpenNote, which saves
- * them; the status says "Saved" only once a save has committed.
+ * The open note, under a bar with the way back and the note's controls
+ * (notes-spec §9). Details shows its tags, its capture metadata and Move to
+ * Trash; where there is room beside the text, they always show. Edits go to
+ * the session's OpenNote, which saves them; the status says "Saved" only once
+ * a save has committed.
  */
 export class NotePaneElement extends HTMLElement {
   private session!: Session;
@@ -78,6 +79,9 @@ export class NotePaneElement extends HTMLElement {
   private editingDate = false;
   /** Which of Move to Trash and Remove from all devices is asking for confirmation. */
   private confirming: "trash" | "purge" | null = null;
+
+  /** While Details is open: ends the listeners that close it. */
+  private details: AbortController | null = null;
 
   /** Writer mode (notes-spec §9): what undoes its listeners, and the note's words when it started. */
   private writer: { stop: () => void; words: number } | null = null;
@@ -110,6 +114,7 @@ export class NotePaneElement extends HTMLElement {
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.details?.abort();
     this.writer?.stop();
   }
 
@@ -219,12 +224,17 @@ export class NotePaneElement extends HTMLElement {
         open: (hash, name) => this.files.download(hash, name),
       },
       onFiles: (files, at) => void this.attachFiles(files, at),
+      covered: () => ({ top: this.heightOf(".note-head"), bottom: this.heightOf(".link-bar") }),
     });
     if (this.writer) {
       this.writer.words = this.words();
       this.startWriting();
     }
     if (this.focusWanted) this.focusEditor(this.focusWanted === "end");
+  }
+
+  private heightOf(selector: string): number {
+    return this.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
   }
 
   /** Focuses the editor, now or as soon as the note being opened is shown. */
@@ -254,6 +264,7 @@ export class NotePaneElement extends HTMLElement {
       this.editor?.setWriting(false);
       return;
     }
+    this.showDetails(false);
     const look = () => this.setTyping(false);
     const move = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
@@ -405,6 +416,7 @@ export class NotePaneElement extends HTMLElement {
     this.confirming = null;
     this.editingDate = false;
     this.newPreview = null;
+    this.showDetails(false);
     this.setTyping(false);
     if (note) await note.flush().catch(() => undefined);
   }
@@ -570,6 +582,8 @@ export class NotePaneElement extends HTMLElement {
     this.confirming = null;
     await this.flush();
     await this.session.changeRegistry([{ type: "setTrashed", noteId: note.noteId, trashed }]);
+    // The note says that it is in Trash, which Details would cover.
+    this.showDetails(false);
     this.renderView();
   }
 
@@ -658,8 +672,143 @@ export class NotePaneElement extends HTMLElement {
       : html`<button type="button" class="trash-ask" @click=${() => this.ask("trash")}>Move to Trash…</button>`;
   }
 
+  /**
+   * Opens or closes Details. It closes at Escape, and once the user goes on
+   * elsewhere. Where Details always shows, this changes nothing to see.
+   */
+  private showDetails(open: boolean): void {
+    if (open === (this.details !== null)) return;
+    this.details?.abort();
+    this.details = null;
+    this.confirming = null;
+    this.editingDate = false;
+    if (open) {
+      this.details = new AbortController();
+      const { signal } = this.details;
+      const leave = (e: Event) => {
+        if ((e.target as Element).closest?.(".note-details, .details-button")) return;
+        this.showDetails(false);
+        this.renderView();
+      };
+      document.addEventListener("pointerdown", leave, { signal });
+      document.addEventListener("focusin", leave, { signal });
+    }
+  }
+
+  private toggleDetails(): void {
+    this.showDetails(this.details === null);
+    this.renderView();
+  }
+
+  private detailsKey(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || this.details === null) return;
+    event.preventDefault();
+    this.toggleDetails();
+    this.querySelector<HTMLElement>(".details-button")?.focus();
+  }
+
   private openTag(tag: string): void {
+    this.showDetails(false);
+    this.renderView();
     this.dispatchEvent(new CustomEvent("open-tag", { detail: tag, bubbles: true }));
+  }
+
+  /**
+   * The note's date and save status, and the tag a new note was started in.
+   * It goes above the text or, where there is room, in the bar; the styles
+   * show one of the two.
+   */
+  private noteLine(row: NoteRow | undefined, offered: string | null, status: SaveStatus | null) {
+    const date = row?.metadata ? noteDate(row) : null;
+    return html`<div class="note-line">
+      ${date !== null
+        ? html`<time class="note-day" datetime=${dayOf(date)}>${dateLabel(date)}</time>`
+        : html`<span class="note-day">${offered !== null ? "New note" : "New note, for the Inbox"}</span>`}
+      ${saveStatus(status)}
+      ${offered !== null
+        ? html`<button type="button" class="tag-offer" aria-label=${`Add tag ${offered}`} title=${`#${offered}`} @click=${() => this.applyTag(offered)}>+ #${offered}</button>`
+        : nothing}
+    </div>`;
+  }
+
+  /** The bar over the note: the way back where the note has the window, then the note's controls. */
+  private noteHead(row: NoteRow | undefined, offered: string | null, status: SaveStatus | null) {
+    const open = this.details !== null;
+    return html`<div class="note-head column-head" ?data-empty=${this.note === null}>
+      <button type="button" class="back" @click=${() => this.dispatchEvent(new CustomEvent("show-list", { bubbles: true }))}>← Notes</button>
+      ${this.note !== null
+        ? html`${this.noteLine(row, offered, status)}
+            <div class="note-controls">
+              <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
+              <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
+              <button
+                type="button"
+                class="details-button"
+                aria-expanded=${open ? "true" : "false"}
+                aria-controls="note-details"
+                @click=${() => this.toggleDetails()}
+                @keydown=${(e: KeyboardEvent) => this.detailsKey(e)}
+              >
+                Details
+              </button>
+              <button type="button" class="write" aria-keyshortcuts="w" title="Write (w)" @click=${() => this.dispatchEvent(new CustomEvent("start-writing", { bubbles: true }))}>Write</button>
+            </div>`
+        : nothing}
+    </div>`;
+  }
+
+  /** The note's tags, its capture metadata and the way to Trash. */
+  private noteDetails(row: NoteRow | undefined, preview: Metadata | null) {
+    const meta = row?.metadata;
+    return html`<section class="note-details" id="note-details" aria-label="Details" ?data-open=${this.details !== null} @keydown=${(e: KeyboardEvent) => this.detailsKey(e)}>
+      <div class="details-panel">
+        <ul class="note-tags" aria-label="Tags">
+          ${(row?.tags ?? []).map(
+            (t) => html`<li class="tag-chip">
+              <button type="button" class="tag-link" title=${`#${t}`} @click=${() => this.openTag(t)}>#${t}</button
+              ><button type="button" class="tag-remove" aria-label=${`Remove tag ${t}`} @click=${() => this.removeTag(t)}>×</button>
+            </li>`,
+          )}
+          <li>
+            <form class="tag-add" @submit=${(e: SubmitEvent) => this.addTag(e)}>
+              <input
+                name="tag"
+                placeholder="Add tag"
+                aria-label="Add tag"
+                autocomplete="off"
+                autocapitalize="none"
+                @input=${(e: Event) => (e.target as HTMLInputElement).setCustomValidity("")}
+              />
+            </form>
+          </li>
+        </ul>
+        ${meta
+          ? html`<dl class="note-meta">
+              <div><dt>Date</dt><dd>${this.dateItem(row!)}</dd></div>
+              <div><dt>Created</dt><dd>${dateTimeLabel(meta.createdAt)}</dd></div>
+              ${edited(row!)
+                ? html`<div><dt>Edited</dt><dd>${dateTimeLabel(row!.modifiedAt)}</dd></div>`
+                : nothing}
+              <div><dt>Time zone</dt><dd>${meta.timeZone}</dd></div>
+              <div><dt>Device</dt><dd>${meta.device}</dd></div>
+              ${meta.importedFrom
+                ? html`<div><dt>Imported from</dt><dd>${meta.importedFrom.path}</dd></div>`
+                : meta.source === "share"
+                  ? html`<div><dt>From</dt><dd>Shared from another app</dd></div>`
+                  : meta.context
+                  ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>`
+                  : nothing}
+              <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>
+            </dl>`
+          : preview
+            ? html`<p class="note-meta">
+                New note, saved once you write. ${preview.timeZone} · ${preview.device} · Without tags it goes to the
+                Inbox.
+              </p>`
+            : nothing}
+        ${meta ? this.trashAction(row!.trashed) : nothing}
+      </div>
+    </section>`;
   }
 
   private renderView(): void {
@@ -679,6 +828,8 @@ export class NotePaneElement extends HTMLElement {
     render(
       html`
         ${this.writer ? html`<div class="writer-head"><button type="button" class="writer-done" @click=${() => this.leaveWriting()}>Done</button></div>` : nothing}
+        ${this.noteHead(row, offered, status)}
+        ${this.note !== null ? this.noteDetails(row, preview) : nothing}
         <div class="empty-note" ?hidden=${this.note !== null}>
           ${this.missing !== null
             ? this.model.row(this.missing)?.purged
@@ -686,7 +837,8 @@ export class NotePaneElement extends HTMLElement {
               : html`<p>This note is not on this device. It opens here once it arrives with a sync.</p>`
             : html`<p>Press <kbd>/</kbd> to search, <kbd>n</kbd> for a new note.</p>`}
         </div>
-        <article class="note" ?hidden=${this.note === null} aria-label="Note">
+        <article class="note" ?hidden=${this.note === null} aria-label="Note" ?data-sorting=${triage !== undefined}>
+          ${this.note !== null ? this.noteLine(row, offered, status) : nothing}
           ${triage ? this.triageControls(triage) : nothing}
           ${row?.trashed
             ? html`<p class="trash-notice">
@@ -697,69 +849,10 @@ export class NotePaneElement extends HTMLElement {
           ${large ? html`<p class="large-note">This note is larger than 256 KB, so editing it may be slow.</p>` : nothing}
           ${this.attachError ? html`<p class="attach-error" role="alert">${this.attachError}</p>` : nothing}
           <div class="note-editor"></div>
-          <footer class="note-foot">
-            <div class="note-actions">
-              <button type="button" class="attach" @click=${() => this.querySelector<HTMLInputElement>(".attach-input")?.click()}>Attach</button>
-              <input type="file" class="attach-input" multiple hidden @change=${(e: Event) => this.chooseFiles(e)} />
-              <div class="note-state">
-                ${this.link !== null && "url" in this.link
-                  ? html`<a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a>`
-                  : nothing}
-                ${saveStatus(status)}
-              </div>
-              ${meta ? this.trashAction(row!.trashed) : nothing}
-            </div>
-            <ul class="note-tags" aria-label="Tags">
-              ${(row?.tags ?? []).map(
-                (t) => html`<li class="tag-chip">
-                  <button type="button" class="tag-link" title=${`#${t}`} @click=${() => this.openTag(t)}>#${t}</button
-                  ><button type="button" class="tag-remove" aria-label=${`Remove tag ${t}`} @click=${() => this.removeTag(t)}>×</button>
-                </li>`,
-              )}
-              ${offered !== null
-                ? html`<li>
-                    <button type="button" class="tag-offer" aria-label=${`Add tag ${offered}`} title=${`#${offered}`} @click=${() => this.applyTag(offered)}>+ #${offered}</button>
-                  </li>`
-                : nothing}
-              <li>
-                <form class="tag-add" @submit=${(e: SubmitEvent) => this.addTag(e)}>
-                  <input
-                    name="tag"
-                    placeholder="Add tag"
-                    aria-label="Add tag"
-                    autocomplete="off"
-                    autocapitalize="none"
-                    @input=${(e: Event) => (e.target as HTMLInputElement).setCustomValidity("")}
-                  />
-                </form>
-              </li>
-            </ul>
-            ${meta
-              ? html`<dl class="note-meta">
-                  <div><dt>Date</dt><dd>${this.dateItem(row!)}</dd></div>
-                  <div><dt>Created</dt><dd>${dateTimeLabel(meta.createdAt)}</dd></div>
-                  ${edited(row!)
-                    ? html`<div><dt>Edited</dt><dd>${dateTimeLabel(row!.modifiedAt)}</dd></div>`
-                    : nothing}
-                  <div><dt>Time zone</dt><dd>${meta.timeZone}</dd></div>
-                  <div><dt>Device</dt><dd>${meta.device}</dd></div>
-                  ${meta.importedFrom
-                    ? html`<div><dt>Imported from</dt><dd>${meta.importedFrom.path}</dd></div>`
-                    : meta.source === "share"
-                      ? html`<div><dt>From</dt><dd>Shared from another app</dd></div>`
-                      : meta.context
-                      ? html`<div><dt>From</dt><dd>${contextLabel(meta.context)}</dd></div>`
-                      : nothing}
-                  <div><dt>Words</dt><dd>${row!.wordCount}</dd></div>
-                </dl>`
-              : preview
-                ? html`<p class="note-meta">
-                    New note, saved once you write. ${preview.timeZone} · ${preview.device} · Without tags it goes to the
-                    Inbox.
-                  </p>`
-                : nothing}
-          </footer>
         </article>
+        ${this.link !== null && "url" in this.link
+          ? html`<p class="link-bar"><a class="open-link" href=${this.link.url} target="_blank" rel="noopener noreferrer">Open link ↗</a></p>`
+          : nothing}
         ${this.writer ? this.writerControls(status) : nothing}
       `,
       this,

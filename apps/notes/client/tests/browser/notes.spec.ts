@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { card, editor, newNote, openApp, typeAtEnd } from "./helpers";
+import { card, editor, newNote, openApp, openDetails, typeAtEnd } from "./helpers";
 
 test("a new note opens in the note pane, and one without tags goes to the Inbox", async ({ page }) => {
   await openApp(page);
@@ -42,6 +42,7 @@ test("a new note records when it was started, and where", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-25T09:14:00+01:00"));
   await openApp(page);
   await newNote(page, "Idea #Work/Planning and `#code`");
+  await openDetails(page);
   const tags = page.getByRole("list", { name: "Tags" });
   await expect(tags.locator(".tag-link")).toHaveText(["#work/planning"]);
   const meta = page.locator(".note-meta");
@@ -137,6 +138,7 @@ test("inline tags are found in the text and can be added and removed", async ({ 
   await card(page, "Shopping").click();
 
   await typeAtEnd(page, " #errands");
+  await openDetails(page);
   const tags = page.getByRole("list", { name: "Tags" });
   await expect(tags.locator(".tag-link")).toHaveText(["#errands"]);
 
@@ -191,6 +193,7 @@ test("buttons drawn without a background stay readable under the pointer", async
   await openApp(page);
   await newNote(page, "Errands #shop");
   const text = await page.evaluate(() => getComputedStyle(document.body).color);
+  await openDetails(page);
   const colorOf = (button: ReturnType<typeof page.getByRole>) => button.evaluate((el) => getComputedStyle(el).color);
   const tags = page.getByRole("list", { name: "Tags" });
   for (const button of [tags.getByRole("button", { name: "#shop" }), tags.getByRole("button", { name: "Remove tag shop" })]) {
@@ -208,7 +211,7 @@ test("buttons drawn without a background stay readable under the pointer", async
 test("the save status is a check mark, faint while an edit waits, with its words for screen readers", async ({ page }) => {
   await openApp(page);
   await newNote(page, "Calm");
-  const status = page.locator(".note-state .save-status");
+  const status = page.locator(".save-status:visible");
   const mark = () => status.evaluate((el) => {
     const before = getComputedStyle(el, "::before");
     return { content: before.content, opacity: Number(before.opacity) };
@@ -225,41 +228,14 @@ test("the save status is a check mark, faint while an edit waits, with its words
   await expect.poll(async () => (await mark()).opacity).toBe(1);
 });
 
-test("beside the list, a note starts with its text, as far below the top of its column as its footer is below the text", async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 800 });
-  await openApp(page);
-  const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
-  await newNote(page, `Long note\n${lines}`);
-  const gaps = () =>
-    page.evaluate(() => {
-      const column = document.querySelector(".note-section")!.getBoundingClientRect();
-      const lines = document.querySelectorAll(".note-editor .cm-line");
-      const first = lines[0].getBoundingClientRect();
-      const last = lines[lines.length - 1].getBoundingClientRect();
-      const foot = document.querySelector(".note-foot")!.getBoundingClientRect();
-      return { above: Math.round(first.top - column.top), below: Math.round(foot.top - last.bottom) };
-    });
-  await page.locator(".note-section").evaluate((el) => (el.scrollTop = 0));
-  const { above, below } = await gaps();
-  expect(below).toBe(above);
-});
-
-test("a short note's footer sits at the bottom of its pane, and a click above it writes at the end", async ({ page }) => {
+test("the note fills its pane: a click below a short note writes at its end", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await openApp(page);
   await newNote(page, "Short\nnote");
-  const section = await page.locator(".note-section").boundingBox();
-  const foot = await page.locator(".note-foot").boundingBox();
-  const note = await page.locator(".note").evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
-  expect(Math.round(foot!.y + foot!.height)).toBe(Math.round(section!.y + section!.height - note));
-  // The note fits its pane: nothing to scroll sideways.
-  expect(await page.locator(".note-section").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-  // Where there is room, the text column is the note width, padding aside.
-  await page.setViewportSize({ width: 1900, height: 800 });
-  expect((await page.locator(".note-foot").boundingBox())!.width).toBe(760);
-  await page.setViewportSize({ width: 1400, height: 800 });
-
-  await page.mouse.click(section!.x + section!.width / 2, foot!.y - 40);
+  // The note fits its pane: nothing to scroll.
+  expect(await page.locator(".note-section").evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+  const section = (await page.locator(".note-section").boundingBox())!;
+  await page.mouse.click(section.x + section.width / 2, section.y + section.height - 40);
   await page.keyboard.type("!");
   await expect(editor(page)).toHaveText("Shortnote!");
 });

@@ -5,7 +5,7 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { expect, test, type Page } from "./fixtures";
-import { attach, card, editor, imageOpens, newNote, openApp, PNG, pushed } from "./helpers";
+import { PNG, attach, card, editor, imageOpens, newNote, openApp, openDetails, pushed } from "./helpers";
 
 const VAULT = resolve(__dirname, "fixtures", "vault");
 
@@ -58,6 +58,7 @@ test("a vault is imported after its report is checked, and importing again skips
   await expect(meta).toContainText(/Created\s*Mon,? 10 May 2021,? 17:32/);
   await expect(meta).toContainText("Sysadmin/Hetzner Servers/Backups.md");
   await card(page, "Tomato Soup").click();
+  await openDetails(page);
   await expect(page.getByRole("list", { name: "Tags" }).locator(".tag-link")).toHaveText(["#vegan", "#recipes", "#cooking"]);
 
   // The inbox folder's note and the one at the top are untagged.

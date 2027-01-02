@@ -1,11 +1,11 @@
 /**
  * Note date correction (notes-spec §4.4, §9): a note is listed under the day
- * set in its footer, on every device, until it is set back to its creation
+ * set in its details, on every device, until it is set back to its creation
  * day.
  */
 
 import { expect, test } from "./fixtures";
-import { card, newNote, openApp, pushed } from "./helpers";
+import { card, newNote, openApp, openDetails, pushed } from "./helpers";
 import type { Page } from "@playwright/test";
 
 const titles = (page: Page) => page.locator(".note-card .card-title");
@@ -18,7 +18,8 @@ test("a note's date lists it under another day, on every device, until it is set
   await card(page, "Trip journal").click();
   const meta = page.locator(".note-meta");
 
-  // Escape leaves the date as it was.
+  // Escape leaves the date as it was, and the details open.
+  await openDetails(page);
   await page.getByRole("button", { name: "Change date" }).click();
   await expect(dateField(page)).toBeFocused();
   await page.keyboard.press("Escape");
@@ -29,6 +30,7 @@ test("a note's date lists it under another day, on every device, until it is set
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: "Change date" })).toBeFocused();
   await expect(meta).toContainText("15 Jan 2020 (corrected)");
+  await expect(page.locator(".note-day:visible")).toHaveText("15 Jan 2020");
   await expect(titles(page)).toHaveText(["Errand", "Trip journal"]);
   await expect(page.getByRole("region", { name: "January 2020" })).toContainText("Trip journal");
   await page.getByRole("searchbox").fill("before:2021");
@@ -40,6 +42,7 @@ test("a note's date lists it under another day, on every device, until it is set
   await openApp(other);
   await expect(other.getByRole("region", { name: "January 2020" })).toContainText("Trip journal");
 
+  await openDetails(page);
   await page.getByRole("button", { name: "Change date" }).click();
   await page.getByRole("button", { name: "Use created date" }).click();
   await expect(meta).not.toContainText("corrected");

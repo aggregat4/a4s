@@ -12,6 +12,8 @@
     --note-width: 760px;
     --note-padding-inline: var(--space-xl);
     --column-head-height: 56px;
+    --details-width: 280px;
+    --details-card-width: 340px;
 
     /* Room left above the columns' heads; see the display-mode rule below. */
     --top-inset: 0px;
@@ -144,7 +146,7 @@
 /* ---------- Column heads ---------- */
 
 /* Each column starts with its own controls (notes-spec §9): the wordmark
-   and New note, search, the open note's status. The heads are as tall, so
+   and New note, search, the open note's controls. The heads are as tall, so
    their controls line up across the window. */
 .column-head {
     display: flex;
@@ -202,67 +204,168 @@
     }
 }
 
-/* The open note's controls, which stay while it scrolls. Beside the list,
-   that is only Write, an icon in the note's right margin: the head takes no
-   room, and the note starts with its text. Where the note has the window,
-   the head is a bar with the way back and Write. */
+/* The open note's controls, which stay while it scrolls: the way back where
+   the note has the window, the note's date where there is room for it, then
+   Attach, Details and Write. */
 .note-head {
     position: sticky;
     top: 0;
     z-index: 2;
     flex: none;
+    padding: 0 var(--note-edge-end) 0 var(--note-edge-start);
+    background-color: var(--color-surface);
 
-    .write {
-        display: grid;
-        place-items: center;
+    .back {
+        flex: none;
+    }
+
+    .note-controls {
+        display: flex;
+        flex: none;
+        gap: var(--space-sm);
         margin-left: auto;
     }
 
-    .write-icon {
-        width: var(--icon-size-lg);
-        height: var(--icon-size-lg);
-        fill: none;
-        stroke: currentcolor;
-        stroke-width: 1.5;
-        stroke-linecap: round;
-        stroke-linejoin: round;
+    .details-button[aria-expanded="true"] {
+        background-color: var(--color-text);
+        color: var(--color-surface);
     }
 }
 
-@media (width > 1100px) {
-    .note-head {
-        width: 100%;
-        max-width: calc(var(--note-width) + 2 * var(--note-padding-inline));
-        height: 0;
-        min-height: 0;
-        margin: 0 auto;
-        border: 0;
+/* The note's date and save status, and the tag a new note was started in.
+   It is above the text, or in the bar where it fits beside the controls. */
+.note-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
 
-        .back {
+    /* As tall without the check mark, so the text stays where it is when a
+       new note is first saved. */
+    min-height: calc(var(--font-size-base) * var(--line-height));
+    color: var(--color-muted);
+    font-size: var(--font-size-md);
+
+    .note-day,
+    .tag-offer {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .save-status {
+        flex: none;
+        font-size: var(--font-size-sm);
+    }
+
+    /* The tag of the collection a new note was started in (notes-spec §8). */
+    .tag-offer {
+        min-width: 0;
+        border: var(--tag-border);
+        border-radius: var(--radius-pill);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        padding: 1px var(--space-sm);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-bold);
+    }
+
+    .note-head & {
+        display: none;
+    }
+
+    /* The triage controls are above the note then; a failed save still shows. */
+    :where(.note[data-sorting]) &:where(:not(:has([data-status="failed"]))) {
+        display: none;
+    }
+}
+
+@container note (width > 520px) {
+    .note-line {
+        .note-head & {
+            display: flex;
+        }
+
+        .note > & {
             display: none;
         }
+    }
+}
 
-        .write {
-            position: absolute;
-            top: calc(var(--space-md) + var(--top-inset));
-            right: calc((var(--note-padding-inline) - var(--control-height)) / 2);
-            width: var(--control-height);
-            height: var(--control-height);
-            padding: 0;
+/* The smallest phones, and pages zoomed in: the bar's buttons move closer. */
+@container note (width <= 360px) {
+    .note-head {
+        gap: var(--space-xs);
 
-            &:not(:hover) {
-                border-color: transparent;
-                background: none;
-            }
+        .note-controls {
+            gap: var(--space-xs);
         }
 
-        .write-label {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
+        button {
+            padding-inline: var(--space-xs);
         }
+    }
+}
+
+/* The note's tags, its capture metadata and Move to Trash: a card under the
+   Details button, over the text. It takes no room, and stays under the bar
+   while the note scrolls. */
+.note-details {
+    position: sticky;
+    top: calc(var(--column-head-height) + var(--top-inset));
+    z-index: 3;
+    flex: none;
+    height: 0;
+    font-size: var(--font-size-md);
+
+    &:not([data-open]) {
+        display: none;
+    }
+}
+
+.details-panel {
+    position: absolute;
+    top: 0;
+    right: var(--note-edge-end);
+    display: grid;
+    gap: var(--space-md);
+    box-sizing: border-box;
+    width: min(var(--details-card-width), 100% - 2 * var(--space-md));
+    max-height: calc(100dvh - 10rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-lg);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+
+    > button {
+        justify-self: start;
+    }
+
+    .confirm-remove {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+    }
+}
+
+/* Opens the link the cursor is in. It is at the bottom, so nothing above
+   the text comes and goes. */
+.link-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: var(--space-sm) var(--note-edge-end) var(--space-sm) var(--note-edge-start);
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    font-size: var(--font-size-md);
+
+    .open-link {
+        color: inherit;
+        text-underline-offset: 2px;
     }
 }
 
@@ -270,7 +373,7 @@
    something has scrolled under them, and lie flat before. The shadow is
    cut off above, where nothing is under it. */
 .list-pane[data-scrolled] > :has(+ .list-scroll),
-.note-section[data-scrolled] > .note-head {
+.note-section[data-scrolled] .note-head {
     box-shadow: var(--shadow-scroll-edge);
     clip-path: inset(0 0 -8px);
 }
@@ -279,32 +382,6 @@
 .list-pane > :has(+ .list-scroll) {
     position: relative;
     z-index: 2;
-}
-
-/* The open note's save status and link control, in its footer. */
-.note-state {
-    display: flex;
-    align-items: center;
-    gap: var(--space-md);
-    font-size: var(--font-size-sm);
-
-    .open-link {
-        color: inherit;
-        text-underline-offset: 2px;
-    }
-
-    /* Opening an attachment reads as a link, as opening a web link does. */
-    .open-file {
-        padding: 0;
-        border: 0;
-        background: none;
-        text-decoration: underline;
-
-        &:hover {
-            background: none;
-            color: inherit;
-        }
-    }
 }
 
 /* Saving and saved are a check mark, faint while edits wait (note pane). */
@@ -321,6 +398,7 @@
            alternative text read none for the mark. */
         content: "✓" / "";
         font-size: var(--font-size-base);
+        line-height: 1;
         transition: opacity var(--transition-fast);
     }
 
@@ -809,8 +887,9 @@
 
 /* ---------- Note ---------- */
 
-/* The note's head, then the note, which fills the rest of the column. */
+/* What shows beside the note, and where, depends on this column's width. */
 .note-section {
+    container: note / inline-size;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -825,9 +904,12 @@
     padding: var(--space-xl);
 }
 
-/* The note fills its pane, so a short note's footer sits at the bottom and
-   the space above it is the editor's, to click into. */
+/* The note fills its pane, so the space below a short note is the editor's,
+   to click into. */
 .note-pane {
+    /* The bar's controls line up with the text's edges. */
+    --note-edge-start: max(var(--note-padding-inline), (100% - var(--note-width)) / 2);
+    --note-edge-end: var(--note-edge-start);
     flex: 1 0 auto;
     display: flex;
     flex-direction: column;
@@ -1073,34 +1155,6 @@
     }
 }
 
-.note-foot {
-    display: grid;
-    gap: var(--space-sm);
-    margin-top: var(--space-md);
-    padding-top: var(--space-md);
-    border-top: 1px solid var(--color-border);
-}
-
-.note-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-
-    /* Removing the note is apart from adding to it. */
-    .note-state {
-        margin-left: auto;
-    }
-
-    .confirm-remove {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-sm);
-        font-size: var(--font-size-md);
-    }
-}
-
 /* Inbox triage (notes-spec §9): the controls stay on the first row; suggestions wrap below. */
 .triage {
     display: grid;
@@ -1171,17 +1225,8 @@
     gap: var(--space-xs);
     font-size: var(--font-size-sm);
 
-    /* The tag of the collection a new note was started in (notes-spec §8). */
-    .tag-offer {
-        border: var(--tag-border);
-        border-radius: var(--radius-pill);
-        background-color: var(--color-surface);
-        color: var(--color-text);
-        padding: 1px var(--space-sm);
-        font-weight: var(--font-weight-bold);
-    }
-
     .tag-add input {
+        max-width: 100%;
         width: 12em;
         border-style: dashed;
         border-radius: var(--radius-pill);
@@ -1225,24 +1270,29 @@
 }
 
 .note-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-md);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-sm) var(--space-md);
     margin: 0;
-    color: var(--color-muted);
-    font-size: var(--font-size-sm);
 
     div {
-        display: flex;
-        gap: var(--space-xs);
+        display: grid;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
     }
 
-    dt::after {
-        content: ":";
+    dt {
+        color: var(--color-muted);
     }
 
     dd {
         margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    &:is(p) {
+        display: block;
+        color: var(--color-muted);
     }
 
     /* The note's date changes in place (notes-spec §4.4). */
@@ -1647,11 +1697,24 @@
         display: none;
     }
 
-    .note-head {
-        padding: 0 var(--space-md);
-        background-color: var(--color-surface);
+    /* The bar has the window's width, for the way back. */
+    .note-pane {
+        --note-edge-end: var(--space-md);
+    }
 
-        .write-icon {
+    .note-head {
+        padding-left: var(--space-md);
+    }
+}
+
+@media (width > 1100px) {
+    .note-head {
+        .back {
+            display: none;
+        }
+
+        /* No note is open, so there is nothing to control. */
+        &[data-empty] {
             display: none;
         }
     }
@@ -1685,9 +1748,58 @@
         }
     }
 
+    .note-pane {
+        --note-edge-start: var(--space-md);
+    }
+
     .note {
         --note-padding-inline: var(--space-md);
         padding-top: var(--space-xs);
+    }
+}
+
+/* ---------- Details beside the note ---------- */
+
+/* Where there is room beside the text, the details always show there. */
+@container note (width >= 1150px) {
+    .note-pane:where(:not([data-writing]):has(> .note-details)) {
+        --note-edge-start: calc((100% - var(--note-width) - 2 * var(--note-padding-inline) - var(--details-width)) / 2 + var(--note-padding-inline));
+        --note-edge-end: calc(var(--note-edge-start) + var(--details-width));
+        display: grid;
+        grid-template: auto minmax(0, 1fr) auto / minmax(0, calc(var(--note-width) + 2 * var(--note-padding-inline))) var(--details-width);
+        justify-content: center;
+
+        .note-head {
+            grid-column: 1 / -1;
+
+            .details-button {
+                display: none;
+            }
+        }
+
+        .note,
+        .link-bar {
+            grid-column: 1;
+        }
+
+        .note-details {
+            display: block;
+            grid-area: 2 / 2;
+            align-self: start;
+            height: auto;
+            padding-top: var(--space-md);
+        }
+
+        .details-panel {
+            position: static;
+            width: auto;
+            max-height: calc(100dvh - 6rem);
+            padding: 0 0 0 var(--space-xl);
+            border: 0;
+            border-left: 1px solid var(--color-border);
+            border-radius: 0;
+            box-shadow: none;
+        }
     }
 }
 
@@ -1732,7 +1844,9 @@
     .triage,
     .trash-notice,
     .large-note,
-    .note-foot {
+    .note-line,
+    .note-details,
+    .link-bar {
         display: none;
     }
 }

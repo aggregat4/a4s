@@ -689,11 +689,11 @@ after the backup comes back on devices that still have it, as in §4.5.
   `createdAt` is the time of its first edit. A new note left empty leaves
   nothing behind, so there is nothing to delete or purge, and no draft is
   needed: what is typed is saved as the note.
-- Until the note exists, its footer shows the metadata it will get and that
-  a note without tags goes to the Inbox. Once saved, it is in the list like
-  any other note.
-- If a new note is started while a tag is selected, that tag is offered in
-  the footer as a one-click suggestion, not applied automatically.
+- Until the note exists, "New note, for the Inbox" is where its date goes,
+  and its details (§9) show the metadata it will get. Once saved, it is in
+  the list like any other note.
+- If a new note is started while a tag is selected, that tag is offered
+  beside the date as a one-click suggestion, not applied automatically.
 
 ### Sharing into Notes
 
@@ -717,8 +717,8 @@ worker handles the POST, so sharing works offline:
   own and left out when the text has it already, then a reference to each
   file: images are embedded, other files show as boxes. Files are stored as
   attachments (§11); one over 16 MiB is left out, with a line in the note
-  saying so. The note opens with its footer, so tags can be added right
-  away, and says it was shared from another app.
+  saying so. The note opens in the note pane, so tags can be added right
+  away, and its details say it was shared from another app.
 - A share with nothing in it opens the app. Only the installed app is a
   share target, and it always has its service worker; the server does not
   accept the POST.
@@ -775,14 +775,12 @@ prototype and its screenshots are last in the repository at the tag
   tall as each other, so they line up. Search heads the list because it
   filters the list; it is the main way to find notes. The scope chip (§6)
   goes on a line of its own under the search box, so the box keeps the
-  column's width. The open note starts with its text: the note is the most
-  important thing on the page, and its actions are seldom used, so they are
-  in its footer. Only Write (writer mode, below) is beside the text, as an
-  icon in the note's right margin, which is always free. Notices (sync status, §5.6, and the Home Screen hint,
+  column's width. The open note is headed by its own controls (Note
+  controls, below). Notices (sync status, §5.6, and the Home Screen hint,
   §5.7) run across the top of the window, above the columns. The only
   lines are the columns' edges.
 - **Kept in place:** the list's search, heading and order stay while the
-  list scrolls, as do the note's Write, and its "← Notes" in narrow layouts. They lie
+  list scrolls, as do the note's controls. They lie
   flat while the column is at its top, and show a shadow at their lower
   edge once something has scrolled under them.
 - **Under the status bar:** in an app opened from the Home Screen, iOS
@@ -792,8 +790,7 @@ prototype and its screenshots are last in the repository at the tag
 - **Save status:** a check mark, faint while edits wait and full once they
   are saved, so typing does not make words flicker; its words are there for
   screen readers and as its tooltip. A failed save is said in words. It is
-  in the note's footer with the note's actions, with Open link when the
-  cursor is in a link, so nothing above the text comes and goes.
+  beside the note's date.
 - **Sidebar:** under its head: Inbox (with count), All notes, tag tree with
   counts, Trash, and Settings at the bottom. The Obsidian import and the
   export (§10) are rarely used, so they are in Settings.
@@ -801,17 +798,32 @@ prototype and its screenshots are last in the repository at the tag
   note date, newest or oldest first, or by "Recently edited"; with a search,
   ranked by relevance (the order can be switched). Days are grouped in the
   time zone the note was captured in.
-- **Note pane:** the editor fills the top of the pane; its first line is the
-  title. There is no Edit button. Below the text, a footer holds a row with
-  Attach (§11), the save status and **Move to Trash…**, then the tags as
-  removable chips with an add field, the capture metadata and the note date
-  (editable, §4.4). Move to Trash asks for confirmation inline
-  before acting. The note stays open; a note in Trash says so above its text,
-  with a Restore button, and can still be edited. For a note in Trash the
-  footer offers **Remove from all devices…** in place of Move to Trash,
-  which asks the same way (§4.5) and then shows the list the note was
-  opened from.
-- **Note date:** the footer's Date is the day the note is listed under, marked
+- **Note pane:** the editor fills the pane; its first line is the title.
+  There is no Edit button.
+- **Note controls.** The text is the most important thing in the pane, so
+  only what is often of use is beside it: the note's date with the save
+  status, and a bar with **Attach** (§11), **Details** and **Write** (writer
+  mode, below), after "← Notes" in narrow layouts. Controls are buttons with
+  words. What is not shown is behind a button that says so, never behind a
+  gesture or a hover. A quieter design, with icons in the margin, is kept in
+  [`designs/margin-icons.md`](designs/margin-icons.md).
+  - *Details* holds the tags as removable chips with an add field, the note
+    date (editable, §4.4), the capture metadata, the word count and **Move to
+    Trash…**. It is a card under its button that covers part of the text and
+    moves none of it. Escape, a second press, or going on elsewhere closes it.
+  - *By the room there is.* The date is in the bar where it fits beside the
+    buttons (a pane wider than 520 px), and on a line above the text where it
+    does not, as on a phone. Where the pane has room for the details beside
+    the text at its full width (from 1150 px, so a window of about 1830 px),
+    they always show there, and there is no Details button.
+  - *Open link* shows at the bottom of the pane while the cursor is in a
+    link, so nothing above the text comes and goes.
+  - Move to Trash asks for confirmation inline before acting. The note stays
+    open and Details closes; a note in Trash says so above its text, with a
+    Restore button, and can still be edited. For a note in Trash the details
+    offer **Remove from all devices…** in place of Move to Trash, which asks
+    the same way (§4.5) and then shows the list the note was opened from.
+- **Note date:** the details' Date is the day the note is listed under, marked
   "(corrected)" once it differs from the creation day. Change opens a date
   field in place; the note keeps its time of day, in the time zone it was
   captured in, on the new day. Use created date, or picking the creation
@@ -834,7 +846,7 @@ prototype and its screenshots are last in the repository at the tag
   quarter of the best are left out, as common words alone bring them in. At
   most five are shown, best first.
 - **Narrow layouts** (phone, and desktop windows too narrow for three panes)
-  show one pane at a time; an open note is headed by a "← Notes" control and Write. Search heads the list, so it is not shown with the note; `/` goes
+  show one pane at a time; an open note's controls start with "← Notes". Search heads the list, so it is not shown with the note; `/` goes
   back to the list and focuses it, as a step Back undoes.
   Opening the Inbox goes straight into sorting its
   oldest note, as on wide screens; the note's "← Notes" control goes back
@@ -843,8 +855,10 @@ prototype and its screenshots are last in the repository at the tag
   a solid button like the one on wider screens, which opens a new note in
   the note view; the sidebar's head is hidden. Tags shows the sidebar on its
   own: the collections, the tag tree and Settings. Keyboard hints are hidden.
+  While the Inbox is sorted, the date is only in Details, as the triage
+  controls are above the note; a failed save still shows.
 - **Writer mode** shows the open note alone, for writing: no columns, notices,
-  triage, footer or search marks, and larger text in a narrower column. It is
+  note controls, triage or search marks, and larger text in a narrower column. It is
   the same editor, so the cursor, undo history and saving carry over.
   - *Typing and looking.* While the user types or moves the cursor with the
     keyboard, only the text shows; the pointer hides too. Moving the pointer,
@@ -1132,7 +1146,7 @@ For each front-matter key the user picks what happens:
   a PDF in a frame, and drawing them ourselves would need a large library.
   Office documents and archives stay boxes too.
 - **Adding attachments.** Pasting or dropping a file into a note, or the
-  Attach control in the note's footer (which opens the photo picker on a
+  Attach control over the note (which opens the photo picker on a
   phone), stores the file and inserts its reference on a line of its own at
   the cursor. A file over 16 MiB is refused with a message in the note
   pane. Images are kept as they are, not resized. Sharing files into Notes
@@ -1275,7 +1289,7 @@ For each front-matter key the user picks what happens:
 ## 16. Open questions
 
 - **Actions at the cursor.** Attach inserts at the cursor, and Open link acts
-  on the link the cursor is in, but both are in the note's footer, away from
+  on the link the cursor is in, but both are at the pane's edges, away from
   where they act. A control near the cursor, shown for what is there (a
   context toolbar, for example), may suit them better. This needs a design
   that keeps the page calm and works with touch.

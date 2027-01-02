@@ -59,10 +59,10 @@ export type AppSetup = {
 /**
  * The Notes app (notes-spec §9): three columns. The sidebar, under the
  * wordmark and New note, has Inbox, All notes and the tag tree; the list of
- * notes is headed by search; the open note starts with its text. Narrow
- * windows show the list or the note, one at a time, the note headed by the
- * way back; phones show the sidebar as Tags. Writer mode shows the open note
- * alone.
+ * notes is headed by search, the open note by its controls. Narrow windows
+ * show the list or the note, one at a time, the note's controls starting
+ * with the way back; phones show the sidebar as Tags. Writer mode shows the
+ * open note alone.
  */
 export class NotesAppElement extends HTMLElement {
   private app!: AppSetup;
@@ -123,6 +123,8 @@ export class NotesAppElement extends HTMLElement {
     if (startNew) this.newNote("replace");
     this.app.model.subscribe(() => this.queueRender());
     this.addEventListener("open-tag", (e) => this.setScope(`tag:${(e as CustomEvent<string>).detail}`));
+    this.addEventListener("show-list", () => this.backToList());
+    this.addEventListener("start-writing", () => this.startWriting());
     this.addEventListener("leave-writing", () => this.leaveWriting());
     this.addEventListener("note-removed", () => this.noteRemoved());
     this.addEventListener("triaged", (e) => this.triaged((e as CustomEvent<{ skipped: boolean }>).detail.skipped));
@@ -751,13 +753,6 @@ export class NotesAppElement extends HTMLElement {
             <div class="list-scroll">${this.list(listed, order, q.terms)}</div>
           </section>
           <section class="note-section" aria-label="Open note">
-            <div class="note-head column-head">
-              <button type="button" class="back" @click=${() => this.backToList()}>← Notes</button>
-              <button type="button" class="write" aria-keyshortcuts="w" title="Write (w)" ?hidden=${!this.canWrite()} @click=${() => this.startWriting()}>
-                <svg class="write-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M6.5 10h7" /></svg>
-                <span class="write-label">Write</span>
-              </button>
-            </div>
             <a4-note-pane></a4-note-pane>
           </section>
         </main>

@@ -18,7 +18,7 @@ function format(timestamp: string, options: Intl.DateTimeFormatOptions, locale?:
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(wallClock(timestamp));
 }
 
-/** Where a note was captured (notes-spec §4.3), as the note's footer says it. */
+/** Where a note was captured (notes-spec §4.3), as the note's details say it. */
 export function contextLabel(context: string): string {
   if (context.startsWith("tag:")) return `#${context.slice(4)}`;
   const labels: Record<string, string> = { all: "All notes", inbox: "Inbox", search: "a search", share: "sharing" };

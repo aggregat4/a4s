@@ -43,14 +43,14 @@ test("Write leaves only the note on the screen, and Escape brings the app back w
   await write(page).click();
   await expect(editor(page)).toBeFocused();
   expect(path(page)).toBe(`${note}/write`);
-  for (const gone of [".sidebar", ".list-pane", ".note-foot", ".note-head"]) await expect(page.locator(gone)).toBeHidden();
+  for (const gone of [".sidebar", ".list-pane", ".note-line", ".note-details", ".note-head"]) await expect(page.locator(gone).filter({ visible: true })).toHaveCount(0);
   await expectControls(page, false);
 
   await page.keyboard.type(" and patience");
   await expect(editor(page)).toContainText("Small moves and patience.");
   await page.keyboard.press("Escape");
   await expect(page.locator(".list-pane")).toBeVisible();
-  await expect(page.locator(".note-foot")).toBeVisible();
+  await expect(page.locator(".note-head")).toBeVisible();
   await expect.poll(() => path(page)).toBe(note);
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type("!");
@@ -59,18 +59,15 @@ test("Write leaves only the note on the screen, and Escape brings the app back w
   await expect(editor(page)).not.toContainText("!");
 });
 
-test("Write takes no room from the note and stays while the note scrolls", async ({ page }) => {
-  for (const size of [{ width: 1120, height: 500 }, { width: 1400, height: 500 }, { width: 1900, height: 500 }]) {
+test("Write stays while the note scrolls", async ({ page }) => {
+  await openApp(page);
+  await newNote(page, `Long note\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n")}`);
+  for (const size of [WIDE, { width: 1120, height: 800 }, PHONE]) {
     await page.setViewportSize(size);
-    await openApp(page);
-    await newNote(page, `Long note\n\n${"word ".repeat(80)}\n\n${LINES}`);
     await page.locator(".note-section").evaluate((el) => el.scrollTo(0, 0));
-    const text = (await editor(page).boundingBox())!;
-    const button = (await write(page).boundingBox())!;
-    expect(button.x, `${size.width}px`).toBeGreaterThanOrEqual(text.x + text.width);
-    expect(text.y).toBeLessThan(30);
+    const { y } = (await write(page).boundingBox())!;
     await page.locator(".note-section").evaluate((el) => el.scrollTo(0, 400));
-    expect((await write(page).boundingBox())!.y).toBe(button.y);
+    expect((await write(page).boundingBox())!.y, `${size.width}px`).toBe(y);
   }
 });
 

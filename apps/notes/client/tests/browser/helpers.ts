@@ -19,6 +19,24 @@ export function editor(page: Page) {
   return page.locator(".note-editor .cm-content");
 }
 
+/** The open note's details: the card, as the region around it takes no room. */
+export function details(page: Page) {
+  return page.getByRole("region", { name: "Details" }).locator(".details-panel");
+}
+
+/** Opens the open note's details: its tags, metadata and Move to Trash. */
+export async function openDetails(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Details" }).click();
+  await expect(details(page)).toBeVisible();
+}
+
+/** Moves the open note to Trash from its details. */
+export async function moveToTrash(page: Page): Promise<void> {
+  await openDetails(page);
+  await page.getByRole("button", { name: "Move to Trash…" }).click();
+  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+}
+
 /** The note card in the list with this title. */
 export function card(page: Page, title: string) {
   return page.locator(".note-card").filter({ has: page.locator(".card-title", { hasText: title }) });

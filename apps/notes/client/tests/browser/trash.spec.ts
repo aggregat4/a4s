@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "./fixtures";
-import { card, editor, newNote, openApp, pushed, syncNow, typeAtEnd } from "./helpers";
+import { card, editor, moveToTrash, newNote, openApp, openDetails, pushed, syncNow, typeAtEnd } from "./helpers";
 import type { Page } from "@playwright/test";
 
 const collection = (page: Page, name: string) => page.getByRole("navigation", { name: "Notes" }).getByRole("button", { name: new RegExp(`^${name}\\s*\\d+$`) });
@@ -21,6 +21,7 @@ test("a note moved to Trash leaves every other list, is found in Trash, and can 
   await expect(count(page, "Inbox")).toHaveText("1");
 
   // Moving to Trash asks first, in place.
+  await openDetails(page);
   await page.getByRole("button", { name: "Move to Trash…" }).click();
   await expect(page.getByText("Move this note to Trash?")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -65,16 +66,14 @@ test("a tag whose notes are all in Trash leaves the tag tree", async ({ page }) 
   await newNote(page, "Errand\n#errands");
   const tree = page.getByRole("region", { name: "Tags" });
   await expect(tree).toBeVisible();
-  await page.getByRole("button", { name: "Move to Trash…" }).click();
-  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await moveToTrash(page);
   await expect(tree).toHaveCount(0);
 });
 
 test("moving to Trash and restoring reach another device", async ({ page, newDevice }) => {
   await openApp(page);
   await newNote(page, "Shared errand");
-  await page.getByRole("button", { name: "Move to Trash…" }).click();
-  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await moveToTrash(page);
   await expect(page.getByText("This note is in Trash.")).toBeVisible();
   await pushed(page);
 
@@ -94,8 +93,8 @@ test("moving to Trash and restoring reach another device", async ({ page, newDev
 
 /** Moves the open note to Trash and removes it from all devices. */
 async function removeEverywhere(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Move to Trash…" }).click();
-  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await moveToTrash(page);
+  await openDetails(page);
   await page.getByRole("button", { name: "Remove from all devices…" }).click();
   await page.getByRole("button", { name: "Remove from all devices", exact: true }).click();
 }
@@ -104,14 +103,14 @@ test("Remove from all devices asks first, then the note leaves this device and t
   await openApp(page);
   await newNote(page, "Old receipts");
   const noteAddress = address(page);
-  await page.getByRole("button", { name: "Move to Trash…" }).click();
-  await page.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await moveToTrash(page);
   await pushed(page);
   const other = await newDevice();
   await openApp(other);
   await other.goto(noteAddress);
   await expect(other.getByText("This note is in Trash.")).toBeVisible();
 
+  await openDetails(page);
   await page.getByRole("button", { name: "Remove from all devices…" }).click();
   await expect(page.getByText("Remove this note from all devices? A device with unsynced edits to it can bring it back into Trash.")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();

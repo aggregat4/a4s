@@ -10,6 +10,19 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- An open note shows its text with little around it. Its date is always in
+  view, and Attach, Details and Write are in a bar at the top that stays while
+  you scroll. Tags, time zone, device, word count and Move to Trash are behind
+  Details; on wide screens they always show beside the note.
+- Open link shows at the bottom of the note while the cursor is in a link.
+
+### Fixed
+
+- Moving the cursor up in a long note no longer hides it under the controls at
+  the top.
+
 ## [v1.5.0] - 2027-01-01
 
 ### Added

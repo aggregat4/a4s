@@ -1,8 +1,7 @@
 /**
  * The page's frame (notes-spec §9): three columns. The sidebar is headed by
- * the wordmark and New note, the list by search; the note starts with its
- * text, and, where it has the window, under the way back. Its actions and
- * status are in its footer.
+ * the wordmark and New note, the list by search, the note by its controls,
+ * which start with the way back where it has the window.
  */
 
 import { expect, test, type Page } from "./fixtures";
@@ -25,7 +24,7 @@ async function paintedColors(page: Page, clip: { x: number; y: number; width: nu
   }, png);
 }
 
-test("the sidebar and the list are headed by their controls, the note starts with its text and ends with its actions", async ({ page }) => {
+test("each column is headed by its controls, and the heads line up", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await openApp(page);
   const sidebar = page.locator(".sidebar");
@@ -35,19 +34,11 @@ test("the sidebar and the list are headed by their controls, the note starts wit
   await expect(list.getByRole("search").getByRole("searchbox", { name: "Search notes" })).toBeVisible();
 
   await newNote(page, "Heads");
-  const noteColumn = page.getByRole("region", { name: "Open note" });
-  await expect(noteColumn.locator(".note-head")).toBeHidden();
-  const foot = noteColumn.locator(".note-foot");
-  await expect(foot.getByRole("status")).toHaveAttribute("data-status", "saved");
-  await expect(foot.getByRole("button", { name: "Attach" })).toBeVisible();
-  await expect(foot.getByRole("button", { name: "Move to Trash…" })).toBeVisible();
-  // The text starts where the search box does.
-  const search = (await page.getByRole("search").boundingBox())!;
-  const text = (await noteColumn.locator(".cm-line").first().boundingBox())!;
-  expect(text.y).toBeLessThan(search.y + search.height);
-  // The heads line up across the window.
+  const head = page.locator(".note-head");
+  await expect(head.getByRole("status")).toHaveAttribute("data-status", "saved");
+  for (const name of ["Attach", "Details", "Write"]) await expect(head.getByRole("button", { name })).toBeVisible();
   const tops = await page.locator(".column-head:visible").evaluateAll((heads) => heads.map((h) => Math.round(h.getBoundingClientRect().top)));
-  expect(new Set(tops)).toEqual(new Set([0]));
+  expect(tops).toEqual([0, 0, 0]);
 });
 
 /** Whether the controls kept over a column show an edge. */

@@ -36,6 +36,8 @@ export type NoteEditorOptions = {
   onWriting: () => void;
   /** Files pasted or dropped at a position, in UTF-16 offsets. */
   onFiles: (files: File[], at: number) => void;
+  /** How much of the scrolling column's top and bottom is covered, in pixels, so the cursor is not scrolled under it. */
+  covered: () => { top: number; bottom: number };
   /** How attachments are shown and opened (notes-spec §11). */
   attachments: AttachmentAccess;
 };
@@ -348,6 +350,7 @@ export class NoteEditor {
           keymap.of([...defaultKeymap, ...historyKeymap]),
           syntaxHighlighting(classHighlighter),
           EditorView.lineWrapping,
+          EditorView.scrollMargins.of(() => options.covered()),
           EditorView.contentAttributes.of({ "aria-label": "Note text", spellcheck: "true", autocapitalize: "sentences" }),
           decorations,
           attachments,
