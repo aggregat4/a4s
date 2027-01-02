@@ -219,6 +219,22 @@ func TestSuggestedLocationsAreOnAMap(t *testing.T) {
 	assert.Contains(t, refused.header.Get("Content-Security-Policy"), "connect-src 'self' https://images.example;")
 }
 
+// The entry's form has the same map, for an entry without a location too.
+func TestAnEntrysFormHasAMap(t *testing.T) {
+	p := newMapPortal(t)
+	path := "/curate/entries/" + itoa(p.createEntry("Benesse House", 1992))
+	for _, page := range []response{p.get(path), p.post(path, url.Values{"title": {"Benesse House"}, "locations": {"nowhere"}})} {
+		assert.Contains(t, page.header.Get("Content-Security-Policy"), "connect-src 'self' https://images.example;")
+		assert.Contains(t, page.body, `data-tiles="https://images.example/{z}/{x}/{y}.png" data-images`)
+		assert.Contains(t, page.body, "Add a point")
+	}
+
+	p = newDevPortal(t)
+	page := p.get("/curate/entries/" + itoa(p.createEntry("Benesse House", 1992)))
+	assert.Contains(t, page.header.Get("Content-Security-Policy"), "script-src 'none'")
+	assert.NotContains(t, page.body, "Add a point")
+}
+
 // A curator can move a suggested location before adding it.
 func TestSuggestedLocationsAreCorrected(t *testing.T) {
 	p := newMapPortal(t)

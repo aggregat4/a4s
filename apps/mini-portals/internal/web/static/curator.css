@@ -507,14 +507,25 @@ details[open] > summary {
     }
 }
 
+.location-edit {
+    /* The form is longer than the map's list: it scrolls away. */
+    .map-frame {
+        position: relative;
+    }
+
+    @media (scripting: none) {
+        display: none;
+    }
+}
+
+button:is(.map-show, .map-move, .map-add)[aria-pressed="true"] {
+    background: var(--color-text);
+    color: var(--color-surface);
+}
+
 .location-review {
     tr:has([aria-pressed="true"]) {
         background: var(--color-surface-muted);
-    }
-
-    :is(.map-show, .map-move)[aria-pressed="true"] {
-        background: var(--color-text);
-        color: var(--color-surface);
     }
 
     /* Side by side where there is room; on a phone they wrap. */

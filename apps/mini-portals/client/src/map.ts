@@ -4,7 +4,7 @@ import type { Coordinate } from "ol/coordinate";
 import Overlay from "ol/Overlay";
 import View from "ol/View";
 import Zoom from "ol/control/Zoom";
-import { boundingExtent, getHeight, getWidth } from "ol/extent";
+import { boundingExtent, containsCoordinate, getHeight, getWidth } from "ol/extent";
 import type { FeatureLike } from "ol/Feature";
 import Point from "ol/geom/Point";
 import { defaults as defaultInteractions } from "ol/interaction/defaults";
@@ -100,14 +100,123 @@ function createMap(element: HTMLElement, source: VectorSource<Feature<Point>>) {
 }
 
 /** drawMap draws the locations listed in the element's section onto it: all
- *  of them or, where the list has buttons to show one, the one chosen. */
+ *  of them or, where the list has buttons to show one, the one chosen. In a
+ *  form, it draws those its field lists. */
 export function drawMap(element: HTMLElement): void {
+  const field = element.closest("form")?.querySelector<HTMLTextAreaElement>("textarea[name=locations]");
+  if (field) {
+    drawField(element, field);
+    return;
+  }
   const section = element.closest("section");
   if (!section) return;
   const locations = readLocations(section);
   if (locations.length === 0) return;
   if (section.querySelector(showButton)) drawChosen(element, locations);
   else drawAll(element, locations);
+}
+
+/** choosePlaces lets a curator choose a spot on the map, for the button
+ *  pressed before; other clicks only give the map the focus. */
+function choosePlaces(element: HTMLElement, map: OpenLayersMap) {
+  const hint = element.parentElement!.querySelector(".map-hint")!;
+  let current: { button: HTMLButtonElement; place: (coordinates: string) => void } | undefined;
+
+  const cancel = () => {
+    current?.button.setAttribute("aria-pressed", "false");
+    current = undefined;
+    element.classList.remove("map-placing");
+    hint.textContent = "";
+  };
+  /** Waits for a spot, and passes its latitude and longitude on. Pressing
+   *  the button again cancels. */
+  const choose = (button: HTMLButtonElement, place: (coordinates: string) => void) => {
+    const again = current?.button === button;
+    cancel();
+    if (again) return;
+    current = { button, place };
+    button.setAttribute("aria-pressed", "true");
+    element.classList.add("map-placing");
+    hint.textContent = "Choose the right spot. Enter takes the middle, Escape cancels.";
+    element.focus();
+  };
+  const chosen = (coordinate: Coordinate) => {
+    if (!current) return;
+    const { place } = current;
+    cancel();
+    // To some ten centimetres, as the server keeps them.
+    const [longitude, latitude] = toLonLat(coordinate).map((degrees) => Number(degrees.toFixed(6)));
+    place(`${latitude}, ${longitude}`);
+  };
+  // Not "click": a double click zooms in.
+  map.on("singleclick", (event) => chosen(event.coordinate));
+  element.addEventListener("keydown", (event) => {
+    if (event.target !== element || !current) return;
+    if (event.key === "Enter") chosen(map.getView().getCenter()!);
+    if (event.key === "Escape") cancel();
+  });
+  return { choose, cancel };
+}
+
+// A line of the locations' field, as the server reads it: latitude,
+// longitude, and perhaps a label.
+const linePattern = /^\s*([+-]?\d+(?:\.\d+)?)°?\s*,\s*([+-]?\d+(?:\.\d+)?)°?(?:[\s,]+(\S.*))?$/;
+
+// Draws the locations that a form's field lists, one per line, and writes
+// into it those that the curator adds or moves on the map.
+function drawField(element: HTMLElement, field: HTMLTextAreaElement): void {
+  const source = new VectorSource<Feature<Point>>();
+  const { map, view, showAll } = createMap(element, source);
+  const { choose, cancel } = choosePlaces(element, map);
+  const add = element.closest("form")!.querySelector<HTMLButtonElement>("button.map-add")!;
+
+  const readField = () => {
+    cancel();
+    source.clear();
+    const moves: HTMLButtonElement[] = [];
+    field.value.split("\n").forEach((line, i) => {
+      const [, latitude, longitude, label] = linePattern.exec(line.trimEnd()) ?? [];
+      // The server tells the curator about a line that is wrong.
+      if (Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180) {
+        const point = fromLonLat([Number(longitude), Number(latitude)]);
+        source.addFeature(new Feature(new Point(point)));
+        const move = document.createElement("button");
+        move.type = "button";
+        move.className = "map-move";
+        move.setAttribute("aria-pressed", "false");
+        move.textContent = `Move ${label ?? `${latitude}, ${longitude}`}`;
+        move.addEventListener("click", () => {
+          if (!containsCoordinate(view.calculateExtent(), point)) view.setCenter(point);
+          choose(move, (coordinates) => {
+            const lines = field.value.split("\n");
+            lines[i] = label ? `${coordinates} ${label}` : coordinates;
+            write(lines.join("\n"));
+          });
+        });
+        moves.push(move);
+      }
+    });
+    add.parentElement!.replaceChildren(add, ...moves);
+  };
+  const write = (value: string) => {
+    field.value = value;
+    readField();
+  };
+  const show = () => {
+    if (source.isEmpty()) view.fit(getProjection("EPSG:3857")!.getExtent());
+    else showAll();
+  };
+
+  add.addEventListener("click", () => choose(add, (coordinates) => {
+    const before = field.value.trimEnd();
+    write(before ? `${before}\n${coordinates}` : coordinates);
+  }));
+  // While the curator types, the map follows; it goes there once they are
+  // done.
+  field.addEventListener("input", readField);
+  field.addEventListener("change", show);
+  readField();
+  show();
 }
 
 const showButton = "button.map-show";
@@ -144,19 +253,12 @@ function readSuggestion(feature: Feature<Point>): Suggestion {
 // clicks after choosing to move it.
 function drawChosen(element: HTMLElement, locations: Feature<Point>[]): void {
   const source = new VectorSource<Feature<Point>>();
-  const { map, view, showAll } = createMap(element, source);
+  const { map, showAll } = createMap(element, source);
+  const { choose, cancel } = choosePlaces(element, map);
   const suggestions = locations.map(readSuggestion);
-  const hint = element.parentElement!.querySelector(".map-hint")!;
-  let placing: Suggestion | undefined;
 
-  const setPlacing = (suggestion?: Suggestion) => {
-    placing = suggestion;
-    for (const s of suggestions) s.move.setAttribute("aria-pressed", String(s === suggestion));
-    element.classList.toggle("map-placing", suggestion !== undefined);
-    hint.textContent = suggestion ? "Choose the right spot. Enter takes the middle, Escape cancels." : "";
-  };
   const show = (suggestion: Suggestion) => {
-    setPlacing();
+    cancel();
     for (const s of suggestions) s.show.setAttribute("aria-pressed", String(s === suggestion));
     source.clear();
     source.addFeature(suggestion.feature);
@@ -172,29 +274,18 @@ function drawChosen(element: HTMLElement, locations: Feature<Point>[]): void {
     moved.textContent = isMoved ? `Moved ${distance} m, to ${corrected.value}` : "";
     undo.hidden = !isMoved;
   };
-  const place = (coordinate: Coordinate) => {
-    if (!placing) return;
-    const suggestion = placing;
-    // To some ten centimetres, as the server keeps them.
-    const [longitude, latitude] = toLonLat(coordinate).map((degrees) => Number(degrees.toFixed(6)));
-    suggestion.corrected.value = `${latitude}, ${longitude}`;
-    suggestion.check.checked = true;
-    setPlacing();
-    readCorrected(suggestion);
-  };
 
   for (const suggestion of suggestions) {
     readCorrected(suggestion);
     suggestion.show.addEventListener("click", () => show(suggestion));
     suggestion.move.addEventListener("click", () => {
-      if (placing === suggestion) {
-        setPlacing();
-        return;
-      }
       // Stay where the curator has moved the map to, if it is the one shown.
       if (suggestion.show.getAttribute("aria-pressed") !== "true") show(suggestion);
-      setPlacing(suggestion);
-      element.focus();
+      choose(suggestion.move, (coordinates) => {
+        suggestion.corrected.value = coordinates;
+        suggestion.check.checked = true;
+        readCorrected(suggestion);
+      });
     });
     suggestion.undo.addEventListener("click", () => {
       suggestion.corrected.value = "";
@@ -204,13 +295,6 @@ function drawChosen(element: HTMLElement, locations: Feature<Point>[]): void {
       suggestion.move.focus();
     });
   }
-  // Not "click": a double click zooms in.
-  map.on("singleclick", (event) => place(event.coordinate));
-  element.addEventListener("keydown", (event) => {
-    if (event.target !== element || !placing) return;
-    if (event.key === "Enter") place(view.getCenter()!);
-    if (event.key === "Escape") setPlacing();
-  });
   show(suggestions[0]!);
 }
 

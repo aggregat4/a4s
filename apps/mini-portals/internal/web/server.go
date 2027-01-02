@@ -99,7 +99,7 @@ type server struct {
 	curators map[string]bool
 	pages    *pages
 	// mapPolicy is the Content-Security-Policy of the public pages with a
-	// map, and curatorPolicy that of the locations' review.
+	// map, and curatorPolicy that of the curator pages with one.
 	mapPolicy, curatorPolicy string
 }
 

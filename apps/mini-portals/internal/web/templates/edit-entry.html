@@ -37,6 +37,14 @@
     <datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>
     <label>Locations <textarea name="locations" rows="2" aria-describedby="locations-hint">{{.Locations}}</textarea></label>
     <p class="hint" id="locations-hint">One per line: latitude, longitude, and a label where there are several, such as "34.8186, 135.5372 Chapel". Use WGS 84 coordinates, as OpenStreetMap shows them.{{range .Entry.Locations}} <a href="{{mapURL .}}">{{if .Label}}{{.Label}}{{else}}{{coordinates .}}{{end}} on OpenStreetMap</a>{{end}}</p>
+    {{with .Map}}
+    {{/* Its script places the points the field above lists, and adds a button
+         to move each. */}}
+    <div class="location-edit stack">
+        {{template "map" .}}
+        <div class="actions"><button class="map-add" type="button" aria-pressed="false">Add a point</button></div>
+    </div>
+    {{end}}
     <label>Post <textarea name="post" rows="14" aria-describedby="post-hint">{{.EntryForm.Post}}</textarea></label>
     <p class="hint" id="post-hint">Markdown. Shown above the links.</p>
     <div class="actions">

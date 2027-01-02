@@ -14,6 +14,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - A suggested location that is off can be corrected on the Locations page:
   "Move" and then the right spot on the map, before adding it.
+- An entry's edit page has a map to add and move its locations on, instead of
+  typing coordinates.
 
 ### Changed
 

@@ -561,7 +561,8 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		s.internalError(w, err)
 		return
 	}
-	s.renderCurator(w, r, status, "edit-entry", page)
+	page.Map = s.curatorMap()
+	s.withMap(w, r, page.Map, func(w http.ResponseWriter) { s.renderCurator(w, r, status, "edit-entry", page) })
 }
 
 func (s *server) updateEntry(w http.ResponseWriter, r *http.Request) {
