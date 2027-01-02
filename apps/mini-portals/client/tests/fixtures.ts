@@ -56,5 +56,43 @@ export function colorAt(page: Page, x: number, y: number): Promise<number[] | un
   }, [x, y]);
 }
 
-// The base stylesheet's --portal-map-marker.
+/** countColor counts the map's pixels of a colour. */
+export function countColor(page: Page, color: number[]): Promise<number> {
+  return page.locator(".map canvas").first().evaluate((element, [red, green, blue]) => {
+    const canvas = element as HTMLCanvasElement;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === red && data[i + 1] === green && data[i + 2] === blue) count++;
+    }
+    return count;
+  }, color);
+}
+
+// The base stylesheet's --portal-map-marker, -water and -label.
 export const markerColor = [0x1d, 0x4f, 0x91];
+export const waterColor = [0xcf, 0xdd, 0xe6];
+export const labelColor = [0x55, 0x52, 0x4c];
+
+/** markers finds the markers on the map, left to right, by the middle of
+ *  their pixels in the marker colour. They must not overlap sideways. */
+export function markers(page: Page): Promise<{ x: number; y: number }[]> {
+  return page.locator(".map canvas").first().evaluate((element, [red, green, blue]) => {
+    const canvas = element as HTMLCanvasElement;
+    const scale = canvas.width / canvas.getBoundingClientRect().width;
+    const { data, width, height } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    const found: { from: number; to: number; top: number; bottom: number }[] = [];
+    for (let x = 0; x < width; x++) {
+      for (let y = 0; y < height; y++) {
+        const i = (y * width + x) * 4;
+        if (data[i] !== red || data[i + 1] !== green || data[i + 2] !== blue) continue;
+        let marker = found.at(-1);
+        if (!marker || x > marker.to + 3) found.push(marker = { from: x, to: x, top: y, bottom: y });
+        marker.to = x;
+        marker.top = Math.min(marker.top, y);
+        marker.bottom = Math.max(marker.bottom, y);
+      }
+    }
+    return found.map((m) => ({ x: (m.from + m.to) / 2 / scale, y: (m.top + m.bottom) / 2 / scale }));
+  }, markerColor);
+}

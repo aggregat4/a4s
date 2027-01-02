@@ -28,7 +28,7 @@ type pages struct {
 }
 
 var (
-	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
+	publicPages  = []string{"index", "map", "entry", "recent", "notfound", "forbidden"}
 	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "locations", "images", "monitoring", "health", "research", "selection"}
 )
 
@@ -108,10 +108,12 @@ func licenceLabel(licence string) string {
 type portal struct {
 	Title       string
 	Description string
+	// HasMap tells whether there is an overview map to link to.
+	HasMap bool
 }
 
 func (s *server) portal() portal {
-	return portal{Title: s.Title, Description: s.Description}
+	return portal{Title: s.Title, Description: s.Description, HasMap: s.Map != nil}
 }
 
 func (s *server) renderPublic(w http.ResponseWriter, status int, name string, data publicPage) {

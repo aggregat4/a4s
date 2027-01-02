@@ -1,4 +1,4 @@
-// A vector tile with one town in its middle, encoded by hand: see
+// A vector tile of the sea with one town in its middle, encoded by hand: see
 // https://github.com/mapbox/vector-tile-spec/tree/master/2.1.
 const varint = (n: number): number[] => (n < 128 ? [n] : [(n % 128) + 128, ...varint(Math.floor(n / 128))]);
 const int = (field: number, value: number) => [...varint(field * 8), ...varint(value)];
@@ -23,4 +23,13 @@ const placeLabels = [
   ...int(5, extent),
 ];
 
-export const tile = Buffer.from(bytes(3, placeLabels));
+// The whole tile: a MoveTo its corner, three LineTos and a ClosePath.
+const square = [9, 0, 0, 26, ...varint(2 * extent), 0, 0, ...varint(2 * extent), ...varint(2 * extent - 1), 0, 15];
+const ocean = [
+  ...int(15, 2),
+  ...text(1, "ocean"),
+  ...bytes(2, [...int(3, 3), ...bytes(4, square)]),
+  ...int(5, extent),
+];
+
+export const tile = Buffer.from([...bytes(3, ocean), ...bytes(3, placeLabels)]);

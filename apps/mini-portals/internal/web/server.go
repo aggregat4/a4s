@@ -207,6 +207,7 @@ func (s *server) routes(mux *http.ServeMux) error {
 			return err
 		}
 		mux.HandleFunc("GET /client/{path...}", client.serve)
+		mux.HandleFunc("GET /map", s.showMap)
 	}
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

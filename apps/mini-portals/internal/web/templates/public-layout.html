@@ -26,6 +26,7 @@
         <nav class="site-nav" aria-label="Site">
             <ul>
                 <li><a href="/">Index</a></li>
+                {{if .Portal.HasMap}}<li><a href="/map">Map</a></li>{{end}}
                 <li><a href="/recent">Recent</a></li>
                 <li><a href="/feed.xml">Feed</a></li>
             </ul>

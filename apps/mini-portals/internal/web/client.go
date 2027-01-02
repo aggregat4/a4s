@@ -30,8 +30,12 @@ type pageMap struct {
 	Closest int
 }
 
-// The zoom at which a building is seen among its streets.
-const entryZoom = 16
+const (
+	// entryZoom shows a building among its streets.
+	entryZoom = 16
+	// overviewZoom shows a town, when a portal's works are all in one.
+	overviewZoom = 12
+)
 
 func (s *server) pageMap(closest int) *pageMap {
 	if s.Map == nil {

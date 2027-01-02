@@ -26,6 +26,7 @@
 
     /* The map. Its script reads these, and knows no color-mix(). */
     --portal-map-height: 20rem;
+    --portal-map-width: 72rem;
     --portal-map-land: #f6f5f2;
     --portal-map-water: #cfdde6;
     --portal-map-green: #e6ecdf;
@@ -211,7 +212,8 @@
         font-size: var(--portal-size-small);
     }
 
-    .entry-item .entry-type {
+    .entry-item .entry-type,
+    .entry-item .entry-year {
         margin-inline-start: var(--portal-space-sm);
     }
 
@@ -293,6 +295,41 @@
         &:focus-visible {
             outline: 2px solid var(--portal-color-focus);
             outline-offset: 2px;
+        }
+    }
+
+    .map-on-marker {
+        cursor: pointer;
+    }
+
+    .overview .map-frame {
+        /* Wider than the text, and centred on it. */
+        inline-size: min(100vw - 2 * var(--portal-space-md), var(--portal-map-width));
+        /* Never higher than wide, so that the whole world fits across. */
+        block-size: min(max(var(--portal-map-height), 70vh), 75vw);
+        margin-inline-start: 50%;
+        translate: -50%;
+    }
+
+    /* What the script shows at a marker the reader chose: copies of its
+       items in the page's list. */
+    .map-popup {
+        inline-size: max-content;
+        max-inline-size: 16rem;
+        max-block-size: 12rem;
+        overflow-y: auto;
+        padding: var(--portal-space-sm) var(--portal-space-md);
+        border: 1px solid var(--portal-color-rule);
+        background: var(--portal-color-background);
+        font-size: var(--portal-size-small);
+
+        ul {
+            margin: 0;
+        }
+
+        li {
+            display: block;
+            margin-block: var(--portal-space-xs);
         }
     }
 

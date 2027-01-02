@@ -164,6 +164,12 @@ func TestOnlyPagesWithAMapRunScripts(t *testing.T) {
 	assert.Contains(t, located.body, "© OpenStreetMap")
 	assert.Equal(t, http.StatusOK, p.get("/client/map.js").status)
 
+	overview := p.get("/map")
+	assert.Equal(t, policy, overview.header.Get("Content-Security-Policy"))
+	assert.Contains(t, overview.body, `<a class="entry-link" href="/works/1/church">Church (Chapel)</a>`)
+	assert.NotContains(t, overview.body, "An unbuilt design")
+	assert.Contains(t, p.get("/").body, `<a href="/map">Map</a>`)
+
 	for _, path := range []string{"/works/2/an-unbuilt-design", "/", "/curate", "/recent"} {
 		page := p.get(path)
 		assert.Contains(t, page.header.Get("Content-Security-Policy"), "script-src 'none'", path)
@@ -182,7 +188,9 @@ func TestPortalsWithoutAMapListLocations(t *testing.T) {
 	assert.Contains(t, page.body, "mlat=34.8186&amp;mlon=135.5372")
 	assert.NotContains(t, page.body, `class="map"`)
 	assert.Contains(t, page.header.Get("Content-Security-Policy"), "script-src 'none'")
+	assert.NotContains(t, page.body, `href="/map"`)
 	assert.Equal(t, http.StatusNotFound, p.get("/client/map.js").status)
+	assert.Equal(t, http.StatusNotFound, p.get("/map").status)
 }
 
 func TestAPortalWithAMapNeedsItsClient(t *testing.T) {

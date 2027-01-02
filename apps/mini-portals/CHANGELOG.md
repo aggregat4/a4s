@@ -19,6 +19,8 @@ Release notes for a tag are taken from the matching version section, so the
 - An entry's page has a map of its locations, drawn on OpenStreetMap's vector
   tiles in the colours of the portal's theme. Portals name the tile server in
   their file's `map`; without it, the page lists the locations.
+- A Map page shows all entries with a location. Nearby ones are drawn as one
+  marker with their number, which zooms in on them when chosen.
 
 ## [v0.5.1] - 2026-12-30
 

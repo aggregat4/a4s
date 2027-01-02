@@ -34,7 +34,7 @@ for Ando, architect (`P84`) Tadao Ando (`Q208220`). "Propose works from
 Wikidata" on the curator's New entries page asks for them in the
 background. Each work not yet in the catalog, and not rejected before,
 becomes a proposal with its names in the portal's languages, its type, its
-year and its Wikipedia article as the first link. The curator corrects and
+year, its location and its Wikipedia article as the first link. The curator corrects and
 approves it, or rejects it. Wikidata's years can be the founding of an
 institution rather than the building's opening, so check them.
 
@@ -50,6 +50,43 @@ that entry instead; when it shares one with a new entry waiting for review,
 the page waits as a link for it, which links to the new entry's proposal,
 and approving the new entry gives the link its entry. A proposed entry that shares a name with an entry says so on the
 New entries page.
+
+## Locations and maps
+
+An entry has any number of locations, each with an optional label; most have
+one. Coordinates are WGS 84 latitude and longitude in decimal degrees, as
+OpenStreetMap and Wikidata have them. Seeding reads them from Wikidata, where
+coordinates less than 250 metres apart count as one place noted twice, and
+curators edit them on the entry's page.
+
+"Look up locations in Wikidata" on the curator's Locations page fills gaps: it
+asks for the locations of the entries that came from Wikidata and have none.
+What it finds waits there for review, next to a link that shows the point on
+OpenStreetMap, and is not suggested again once reviewed. Check the points: a
+source may have used another reference system, which puts works in Japan
+(Tokyo Datum) or China (GCJ-02) a few hundred metres off. Proposed entries get
+their missing location on their form. The page also lists the entries without
+a location.
+
+With a `map` in the portal's file, `/map` shows all located entries and each
+entry's page its own locations:
+
+```json
+"map": { "tiles": "https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt" }
+```
+
+The address is of vector tiles in the
+[Shortbread schema](https://shortbread-tiles.org/schema/1.0/). Readers'
+browsers ask that server for them directly, once a map comes near the screen;
+the request names the portal's origin, as OpenStreetMap's
+[usage policy](https://operations.osmfoundation.org/policies/vector/) asks.
+Without a `map`, entries list their locations with links to OpenStreetMap.
+
+The pages with a map are the only ones that run a script. It is built from
+[`client`](client) with OpenLayers, and embedded in release binaries; other
+builds read it from `MINIPORTALS_CLIENT_DIR`, as `task mini-portals:run` does.
+A one-line patch in [`patches`](../../patches) keeps OpenLayers within the
+pages' Trusted Types.
 
 ## Submitting a page
 
@@ -262,6 +299,7 @@ at most `max_source_chars` of its page and is answered within
   images; an address with an outdated slug redirects to the current one
 - `/media/{id}` and `/media/{id}/small`: a published image, cached for a
   year
+- `/map`: the entries with a location on a map, for a portal with a `map`
 - `/recent` and `/feed.xml`: the latest changes, as a page and an Atom feed
 - `/curate`: the inbox: submitting pages, reviewing proposals, and from
   there the entries
@@ -272,6 +310,7 @@ The public pages share one set of HTML. A portal styles them with a
 `theme.css` in the folder named by its file's `theme`, served at
 `/theme/`. The theme loads after the base stylesheet
 ([`internal/web/static/public.css`](internal/web/static/public.css)): it sets
-the `--portal-*` custom properties and may add rules of its own. Without a
+the `--portal-*` custom properties, `--portal-map-*` for the maps' colours
+among them, and may add rules of its own. Without a
 theme folder, a plain theme built into the binary is used.
 [`deploy/config/mini-portals-ando/theme`](../../deploy/config/mini-portals-ando/theme) is the Ando portal's theme.

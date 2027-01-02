@@ -24,6 +24,8 @@ type publicPage struct {
 	Resources []store.Resource
 	Images    []store.Image
 	Changes   []store.Change
+	// Located are the entries on the overview map.
+	Located []store.Entry
 	// Map is set on a page that has a map.
 	Map *pageMap
 }
@@ -57,6 +59,26 @@ func (s *server) showIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderPublic(w, http.StatusOK, "index", publicPage{Groups: groups, Thumbs: thumbs})
+}
+
+// showMap shows where the entries are. Those without a location are left
+// out; the index has them.
+func (s *server) showMap(w http.ResponseWriter, r *http.Request) {
+	entries, err := s.Store.Entries(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	page := publicPage{}
+	for _, e := range entries {
+		if len(e.Locations) > 0 {
+			page.Located = append(page.Located, e)
+		}
+	}
+	if len(page.Located) > 0 {
+		page.Map = s.pageMap(overviewZoom)
+	}
+	s.renderMapPage(w, r, "map", page)
 }
 
 // showEntry shows an entry at /works/{id}/{slug}. Its id is what stays: an

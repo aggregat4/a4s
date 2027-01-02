@@ -43,7 +43,9 @@ following.
 
 - **Entry**: a work in the catalog. It has a numeric ID, a slug, a title,
   a type (building, unrealized design, installation, …), a year, aliases in
-  any language, an optional Markdown post, and timestamps.
+  any language, any number of locations, an optional Markdown post, and
+  timestamps. A location is a WGS 84 latitude and longitude in decimal
+  degrees with an optional label.
 - **Resource**: something published on an entry. It is a link or an image.
   - A link has a URL, a title, an optional annotation, and an optional
     archive URL.
@@ -62,6 +64,11 @@ following.
   published image.
 - `/works/{id}/{slug}` shows an entry: its post, then its links and images.
   An outdated slug redirects to the current one.
+- `/map` shows the entries that have a location on a map, and lists them
+  below it. An entry's page has a map of its own locations. The maps are drawn
+  by the portal's own script, the only one on the public pages, over vector
+  tiles of OpenStreetMap that the reader's browser asks for directly. Without
+  scripts, the pages list the locations.
 - `/recent` lists the latest approved changes, newest first, and `/feed.xml`
   offers them as an Atom feed.
 - `/media/{id}` serves an image. Only published images are served, with
@@ -104,6 +111,9 @@ following.
   an entry later discarded), so a rerun never brings back what was already
   reviewed. A run says how many works it found, how many were new and how
   many were known already.
+- **Locations**: seeding also gives a work's coordinates. For entries without a
+  location, the curator can have them looked up in Wikidata; what is found
+  waits for review, and is suggested once only.
 - **Monitoring**: a scheduled job runs the configured search queries (for
   Ando: `Tadao Ando`, `安藤忠雄`) and reads trusted feeds. New sources become
   proposals.

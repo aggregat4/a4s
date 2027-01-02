@@ -1,0 +1,21 @@
+{{define "title"}}Map · {{.Portal.Title}}{{end}}
+{{define "main"}}
+<section class="overview">
+    <h1 class="page-title">Map</h1>
+    {{with .Map}}{{template "map" .}}{{end}}
+    {{if .Located}}
+    <ul class="entry-list">
+        {{range $entry := .Located}}
+        {{range .Locations}}
+        <li class="entry-item" data-latitude="{{.Latitude}}" data-longitude="{{.Longitude}}">
+            <a class="entry-link" href="{{entryPath $entry.ID $entry.Slug}}">{{$entry.Title}}{{with .Label}} ({{.}}){{end}}</a>
+            {{with $entry.Year}}<span class="entry-year">{{.}}</span>{{end}}
+        </li>
+        {{end}}
+        {{end}}
+    </ul>
+    {{else}}
+    <p class="empty">Nothing here yet.</p>
+    {{end}}
+</section>
+{{end}}
