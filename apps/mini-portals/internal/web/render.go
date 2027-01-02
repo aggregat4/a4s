@@ -29,7 +29,7 @@ type pages struct {
 
 var (
 	publicPages  = []string{"index", "entry", "recent", "notfound", "forbidden"}
-	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "images", "monitoring", "health", "research", "selection"}
+	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "locations", "images", "monitoring", "health", "research", "selection"}
 )
 
 func parsePages() (*pages, error) {
@@ -135,6 +135,10 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 	}
 	data.NewEntryCount = len(entries)
 	if data.ImageCount, err = s.Store.ProposedImageCount(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if data.LocationCount, err = s.Store.PendingLocationCount(r.Context()); err != nil {
 		s.internalError(w, err)
 		return
 	}

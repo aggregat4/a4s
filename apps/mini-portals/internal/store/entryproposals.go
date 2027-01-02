@@ -255,19 +255,27 @@ func pendingEntryProposal(ctx context.Context, tx *sql.Tx, id int64) (wikidata, 
 	return wikidata, sourceURL, nil
 }
 
-// SeedRun is a request to seed the catalog.
+// What a seed run asks Wikidata for.
+const (
+	// SeedWorks looks for works the portal does not know yet.
+	SeedWorks = "works"
+	// SeedLocations looks up where the known works without a location are.
+	SeedLocations = "locations"
+)
+
+// SeedRun is a request to seed the catalog, or to fill in its locations.
 type SeedRun struct {
 	ID       int64
 	State    string // "queued", "working", "done" or "failed"
-	Found    int    // works found in Wikidata
-	Proposed int    // of those, the new ones proposed
+	Found    int    // works found in Wikidata, or those it has a location for
+	Proposed int    // of those, the ones with something new to propose
 	Error    string
 	Updated  time.Time
 }
 
-// QueueSeed asks for the catalog to be seeded. It fails with
-// ErrAlreadyKnown while a run is queued or under way.
-func (s *Store) QueueSeed(ctx context.Context) (int64, error) {
+// QueueSeed asks for a run of a kind, SeedWorks or SeedLocations. It fails
+// with ErrAlreadyKnown while one of that kind is queued or under way.
+func (s *Store) QueueSeed(ctx context.Context, kind string) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -275,14 +283,14 @@ func (s *Store) QueueSeed(ctx context.Context) (int64, error) {
 	defer func() { _ = tx.Rollback() }()
 	var busy bool
 	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM seed_runs WHERE state IN ('queued', 'working'))`).Scan(&busy); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM seed_runs WHERE kind = ? AND state IN ('queued', 'working'))`, kind).Scan(&busy); err != nil {
 		return 0, err
 	}
 	if busy {
 		return 0, ErrAlreadyKnown
 	}
 	now := s.timestamp()
-	res, err := tx.ExecContext(ctx, `INSERT INTO seed_runs (state, created, updated) VALUES ('queued', ?, ?)`, now, now)
+	res, err := tx.ExecContext(ctx, `INSERT INTO seed_runs (kind, state, created, updated) VALUES (?, 'queued', ?, ?)`, kind, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -294,17 +302,16 @@ func (s *Store) QueueSeed(ctx context.Context) (int64, error) {
 }
 
 // ClaimSeedRun marks the oldest queued run as under way and returns its
-// id. It returns false when none is queued.
-func (s *Store) ClaimSeedRun(ctx context.Context) (int64, bool, error) {
-	var id int64
-	err := s.db.QueryRowContext(ctx, `
+// id and kind. It returns false when none is queued.
+func (s *Store) ClaimSeedRun(ctx context.Context) (id int64, kind string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `
 		UPDATE seed_runs SET state = 'working', updated = ?
 		WHERE id = (SELECT id FROM seed_runs WHERE state = 'queued' ORDER BY id LIMIT 1)
-		RETURNING id`, s.timestamp()).Scan(&id)
+		RETURNING id, kind`, s.timestamp()).Scan(&id, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+		return 0, "", false, nil
 	}
-	return id, err == nil, err
+	return id, kind, err == nil, err
 }
 
 // FinishSeedRun records how many works a run found and how many of those
@@ -329,12 +336,12 @@ func (s *Store) FailSeedRun(ctx context.Context, id int64, reason string) error 
 	return requireOneRow(res)
 }
 
-// LatestSeedRun returns the most recent run; false when there was none.
-func (s *Store) LatestSeedRun(ctx context.Context) (SeedRun, bool, error) {
+// LatestSeedRun returns the most recent run of a kind; false when there was none.
+func (s *Store) LatestSeedRun(ctx context.Context, kind string) (SeedRun, bool, error) {
 	var run SeedRun
 	var updated int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, state, found, proposed, error, updated FROM seed_runs ORDER BY id DESC LIMIT 1`).
+		`SELECT id, state, found, proposed, error, updated FROM seed_runs WHERE kind = ? ORDER BY id DESC LIMIT 1`, kind).
 		Scan(&run.ID, &run.State, &run.Found, &run.Proposed, &run.Error, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SeedRun{}, false, nil

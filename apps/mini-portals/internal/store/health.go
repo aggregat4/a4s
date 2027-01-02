@@ -12,8 +12,8 @@ type Counts struct {
 	Verified int
 	Links    int
 	Images   int // published images
-	// Waiting counts the proposed links, entries and images a curator has
-	// yet to review.
+	// Waiting counts the proposed links, entries, images and locations a
+	// curator has yet to review.
 	Waiting int
 }
 
@@ -28,7 +28,8 @@ func (s *Store) CatalogCounts(ctx context.Context) (Counts, error) {
 		        WHERE i.state = 'approved' AND i.published AND e.discarded IS NULL),
 		       (SELECT COUNT(*) FROM proposals WHERE state = 'pending')
 		     + (SELECT COUNT(*) FROM entry_proposals WHERE state = 'pending')
-		     + (SELECT COUNT(*) FROM images WHERE state = 'proposed')`).
+		     + (SELECT COUNT(*) FROM images WHERE state = 'proposed')
+		     + (SELECT COUNT(*)`+pendingLocations+`)`).
 		Scan(&c.Entries, &c.Verified, &c.Links, &c.Images, &c.Waiting)
 	return c, err
 }

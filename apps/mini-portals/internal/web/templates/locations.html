@@ -1,0 +1,63 @@
+{{define "title"}}Locations{{end}}
+{{define "main"}}
+<h1>Locations</h1>
+
+{{if .Seeding}}
+<section class="card" aria-labelledby="find-heading">
+    <h2 id="find-heading">Find missing locations</h2>
+    <p class="submit-help">Asks Wikidata where the works without a location are. What it finds for an entry waits here for review, and is not suggested again once reviewed; proposed entries get theirs on their form. It costs nothing.</p>
+    {{with .SeedRun}}
+    <p class="seed-state seed-{{.State}}">
+        {{if eq .State "queued"}}Waiting to ask Wikidata.
+        {{else if eq .State "working"}}Asking Wikidata.
+        {{else if eq .State "done"}}The last run, on {{date .Updated}}, found locations for {{.Found}} {{if eq .Found 1}}work{{else}}works{{end}} without one{{if .Proposed}}, {{.Proposed}} of them new.{{else}}, none of them new.{{end}}
+        {{else}}The last run failed: {{.Error}}{{end}}
+    </p>
+    {{end}}
+    <form method="post" action="/curate/locations/find">
+        <button class="primary" type="submit">Look up locations in Wikidata</button>
+    </form>
+</section>
+{{end}}
+
+<section aria-labelledby="review-heading">
+    <h2 id="review-heading">To review{{with .LocationProposals}} ({{len .}}){{end}}</h2>
+    {{if .LocationProposals}}
+    <p class="submit-help">Check on the map that each point is on the work. Some sources place works in Japan and China a few hundred metres off; reject such a point and enter the right one on the entry's page.</p>
+    <form class="card stack location-review" method="post" action="/curate/location-proposals/approve">
+        {{/* First in the form, so that the Enter key never rejects. */}}
+        <div class="actions"><button class="primary" type="submit">Add the checked locations</button></div>
+        <table>
+            <thead><tr><th scope="col">Add</th><th scope="col">Entry</th><th scope="col">Location</th><th scope="col">Source</th><th scope="col"><span class="visually-hidden">Reject</span></th></tr></thead>
+            <tbody>
+                {{range .LocationProposals}}
+                <tr>
+                    <td><input type="checkbox" name="location" value="{{.ID}}" aria-label="Add {{coordinates .Location}} to {{.EntryTitle}}"{{if not .Located}} checked{{end}}></td>
+                    <th scope="row"><a href="/curate/entries/{{.EntryID}}">{{.EntryTitle}}</a>{{with .EntryYear}} <span class="muted">{{.}}</span>{{end}}{{if .Located}} <span class="muted">has a location by now</span>{{end}}</th>
+                    <td><a href="{{mapURL .Location}}">{{coordinates .Location}}</a></td>
+                    <td>{{with .Wikidata}}<a href="https://www.wikidata.org/wiki/{{.}}">{{.}}</a>{{end}}</td>
+                    <td><button type="submit" formaction="/curate/location-proposals/{{.ID}}/reject" aria-label="Reject {{coordinates .Location}} for {{.EntryTitle}}">Reject</button></td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </form>
+    {{else}}
+    <p class="empty">No locations wait for review.</p>
+    {{end}}
+</section>
+
+<section aria-labelledby="unlocated-heading">
+    <h2 id="unlocated-heading">Entries without a location{{with .Unlocated}} ({{len .}}){{end}}</h2>
+    {{if .Unlocated}}
+    <p class="submit-help">These are not on the map. Some never will be, such as unbuilt designs; enter the location of the others on their page.</p>
+    <ul class="health-list">
+        {{range .Unlocated}}
+        <li><a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}</li>
+        {{end}}
+    </ul>
+    {{else}}
+    <p class="empty">Every entry has a location.</p>
+    {{end}}
+</section>
+{{end}}

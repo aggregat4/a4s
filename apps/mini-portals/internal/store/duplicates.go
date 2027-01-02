@@ -176,6 +176,7 @@ func (s *Store) MergeEntry(ctx context.Context, from, into int64) error {
 		`UPDATE changes SET entry_id = ?2 WHERE entry_id = ?1`,
 		`UPDATE proposals SET entry_id = ?2 WHERE entry_id = ?1`,
 		`UPDATE entry_proposals SET entry_id = ?2 WHERE entry_id = ?1`,
+		`UPDATE OR IGNORE location_proposals SET entry_id = ?2 WHERE entry_id = ?1`,
 		`UPDATE search_runs SET entry_id = ?2 WHERE entry_id = ?1`,
 		`UPDATE image_imports SET entry_id = ?2 WHERE entry_id = ?1`,
 	} {

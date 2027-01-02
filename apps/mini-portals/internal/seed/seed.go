@@ -75,32 +75,44 @@ func (s *Seeder) Proposals(ctx context.Context) ([]store.EntryProposalInput, err
 	if err != nil {
 		return nil, err
 	}
+	answer, err := s.ask(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return s.collect(answer), nil
+}
+
+// ask sends Wikidata a SPARQL query.
+func (s *Seeder) ask(ctx context.Context, query string) (results, error) {
+	var answer results
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.settings.Endpoint,
 		strings.NewReader(url.Values{"query": {query}}.Encode()))
 	if err != nil {
-		return nil, err
+		return answer, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/sparql-results+json")
 	req.Header.Set("User-Agent", s.userAgent)
 	res, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("asking Wikidata: %w", err)
+		return answer, fmt.Errorf("asking Wikidata: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {
-		return nil, fmt.Errorf("reading Wikidata's answer: %w", err)
+		return answer, fmt.Errorf("reading Wikidata's answer: %w", err)
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Wikidata answered %s: %.300s", res.Status, strings.TrimSpace(string(body)))
+		return answer, fmt.Errorf("Wikidata answered %s: %.300s", res.Status, strings.TrimSpace(string(body)))
 	}
-	var answer results
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return nil, fmt.Errorf("Wikidata's answer is not the JSON asked for: %w", err)
+		return answer, fmt.Errorf("Wikidata's answer is not the JSON asked for: %w", err)
 	}
-	return s.collect(answer), nil
+	return answer, nil
 }
+
+// entityPrefix starts the address of an item in an answer.
+const entityPrefix = "http://www.wikidata.org/entity/"
 
 type results struct {
 	Results struct {
@@ -127,7 +139,7 @@ func (s *Seeder) collect(answer results) []store.EntryProposalInput {
 	works := map[string]*work{}
 	var order []string
 	for _, row := range answer.Results.Bindings {
-		qid := strings.TrimPrefix(row["item"].Value, "http://www.wikidata.org/entity/")
+		qid := strings.TrimPrefix(row["item"].Value, entityPrefix)
 		if !itemPattern.MatchString(qid) {
 			continue
 		}

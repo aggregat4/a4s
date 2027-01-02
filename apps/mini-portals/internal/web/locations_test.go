@@ -69,3 +69,67 @@ func TestMergingKeepsOneEntrysLocations(t *testing.T) {
 	require.NoError(t, p.store.MergeEntry(ctx, c, b))
 	assert.Equal(t, []store.Location{here}, p.locations(b))
 }
+
+// Entries from before locations were gathered get theirs from Wikidata,
+// once a curator has checked them.
+func TestMissingLocationsAreLookedUpAndReviewed(t *testing.T) {
+	p, worker := seeding(t)
+	ctx := context.Background()
+	create := func(title, item string, locations ...store.Location) int64 {
+		id, err := p.store.CreateEntry(ctx, store.EntryInput{Title: title, Slug: slugify(title), Wikidata: item, Locations: locations})
+		require.NoError(t, err)
+		return id
+	}
+	church := create("Church of the Light", "Q1655766")
+	unbuilt := create("An unbuilt design", "")
+	_, err := p.store.ProposeEntries(ctx, []store.EntryProposalInput{{Title: "Akita Museum of Art", Wikidata: "Q11483668", MadeBy: "seed"}})
+	require.NoError(t, err)
+	lookUp := func() string {
+		require.Equal(t, http.StatusSeeOther, p.post("/curate/locations/find", nil).status)
+		seedOnce(t, worker)
+		return p.get("/curate/locations").body
+	}
+
+	page := p.get("/curate/locations").body
+	assert.Contains(t, page, "Entries without a location (2)")
+	page = lookUp()
+	assert.Contains(t, page, "found locations for 2 works without one, 2 of them new.")
+	assert.Contains(t, page, "Locations (1)")
+	assert.Contains(t, page, `mlat=34.8186&amp;mlon=135.5372`)
+	assert.Empty(t, p.locations(church), "nothing changes before the review")
+	assert.Contains(t, p.get("/curate/new-entries").body, "39.7178, 140.1233</textarea>", "a proposed entry is reviewed with its location")
+
+	pending, err := p.store.PendingLocationProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	id := itoa(pending[0].ID)
+	assert.Equal(t, http.StatusBadRequest, p.post("/curate/location-proposals/approve", nil).status)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/location-proposals/"+id+"/reject", nil).status)
+	assert.Empty(t, p.locations(church))
+	again := p.post("/curate/location-proposals/approve", url.Values{"location": {id}})
+	assert.Equal(t, http.StatusBadRequest, again.status)
+	assert.Contains(t, again.body, "no longer wait for review")
+
+	// A rejected location is not suggested again.
+	page = lookUp()
+	assert.Contains(t, page, "found locations for 1 work without one, none of them new.")
+	assert.Contains(t, page, "No locations wait for review.")
+
+	// Another suggestion, approved.
+	n, err := p.store.ProposeLocations(ctx, map[string][]store.Location{"Q1655766": {{Latitude: 34.8187, Longitude: 135.5373}}})
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	pending, err = p.store.PendingLocationProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/location-proposals/approve", url.Values{"location": {itoa(pending[0].ID)}}).status)
+	assert.Equal(t, []store.Location{{Latitude: 34.8187, Longitude: 135.5373}}, p.locations(church))
+	assert.Empty(t, p.locations(unbuilt))
+	assert.Contains(t, lookUp(), "found locations for 0 works without one")
+}
+
+func TestPortalsWithoutSeedSettingsDoNotLookUpLocations(t *testing.T) {
+	p := newDevPortal(t)
+	assert.NotContains(t, p.get("/curate/locations").body, "Look up locations in Wikidata")
+	assert.Equal(t, http.StatusNotFound, p.post("/curate/locations/find", nil).status)
+}

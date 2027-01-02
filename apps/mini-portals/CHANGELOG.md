@@ -14,6 +14,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 - Entries have locations: any number of coordinates, each with an optional
   label. Seeding reads them from Wikidata, and curators edit them.
+- The curator's Locations page looks up in Wikidata where the entries without a
+  location are, and lists what it finds for review.
 
 ## [v0.5.1] - 2026-12-30
 

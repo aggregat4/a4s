@@ -53,6 +53,12 @@ type curatorPage struct {
 	Seeding       bool
 	NewEntryCount int
 
+	// LocationProposals are the suggested locations, LocationCount how
+	// many wait, and Unlocated the entries without a location.
+	LocationProposals []store.LocationProposal
+	LocationCount     int
+	Unlocated         []store.Entry
+
 	// Images are the proposed images, EntryImages those of the entry
 	// shown.
 	Images       []store.Image

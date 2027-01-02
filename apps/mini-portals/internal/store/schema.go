@@ -464,4 +464,23 @@ var schema = []migrations.Migration{
 		-- A proposed entry's locations, as JSON.
 		ALTER TABLE entry_proposals ADD COLUMN locations TEXT NOT NULL DEFAULT '[]';
 	`},
+	{SequenceId: 20, Sql: `
+		-- A location suggested for an entry that had none, waiting for
+		-- review. Each is suggested once, whatever became of it.
+		CREATE TABLE location_proposals (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'rejected')),
+			latitude REAL NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+			longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+			created INTEGER NOT NULL,
+			reviewed INTEGER,
+			UNIQUE (entry_id, latitude, longitude)
+		);
+		CREATE INDEX location_proposals_state_idx ON location_proposals(state, entry_id);
+
+		-- What a run asks Wikidata for: the portal's works, or the
+		-- locations of the works known already that have none.
+		ALTER TABLE seed_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'works' CHECK (kind IN ('works', 'locations'));
+	`},
 }

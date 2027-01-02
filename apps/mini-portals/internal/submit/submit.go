@@ -304,28 +304,51 @@ func (w *Worker) RedraftAnnotationNext(ctx context.Context) (bool, error) {
 }
 
 // SeedNext works the oldest queued seed run: it asks Wikidata for the
-// portal's works and proposes those not yet known. It returns false when
+// portal's works and proposes those not yet known, or for the locations of
+// the known works that have none and proposes those. It returns false when
 // no run was queued.
 func (w *Worker) SeedNext(ctx context.Context) (bool, error) {
-	id, ok, err := w.Store.ClaimSeedRun(ctx)
+	id, kind, ok, err := w.Store.ClaimSeedRun(ctx)
 	if err != nil || !ok {
 		return false, err
 	}
 	if w.Seeder == nil {
 		return true, w.Store.FailSeedRun(ctx, id, "The portal's file has no seed settings.")
 	}
-	proposals, err := w.Seeder.Proposals(ctx)
+	seed := w.seedWorks
+	if kind == store.SeedLocations {
+		seed = w.seedLocations
+	}
+	found, proposed, err := seed(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		return true, w.Store.FailSeedRun(ctx, id, err.Error())
 	}
-	added, err := w.Store.ProposeEntries(ctx, proposals)
+	return true, w.Store.FinishSeedRun(ctx, id, found, proposed)
+}
+
+func (w *Worker) seedWorks(ctx context.Context) (found, proposed int, err error) {
+	proposals, err := w.Seeder.Proposals(ctx)
 	if err != nil {
-		return true, err
+		return 0, 0, err
 	}
-	return true, w.Store.FinishSeedRun(ctx, id, len(proposals), added)
+	proposed, err = w.Store.ProposeEntries(ctx, proposals)
+	return len(proposals), proposed, err
+}
+
+func (w *Worker) seedLocations(ctx context.Context) (found, proposed int, err error) {
+	items, err := w.Store.ItemsWithoutLocation(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	locations, err := w.Seeder.Locations(ctx, items)
+	if err != nil {
+		return 0, 0, err
+	}
+	proposed, err = w.Store.ProposeLocations(ctx, locations)
+	return len(locations), proposed, err
 }
 
 // ImportNext works the oldest queued image import: it proposes the images

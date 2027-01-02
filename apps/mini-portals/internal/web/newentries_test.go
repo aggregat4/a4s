@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,16 @@ func wikidata(t *testing.T) string {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/sparql-results+json")
+		rows := rows
+		if strings.Contains(r.PostFormValue("query"), "VALUES ?item") {
+			// Only where the items asked for are.
+			rows = nil
+			for item, point := range map[string]string{"Q1655766": "Point(135.5372 34.8186)", "Q11483668": "Point(140.1233 39.7178)"} {
+				if strings.Contains(r.PostFormValue("query"), "wd:"+item+" ") {
+					rows = append(rows, row(item, map[string]string{"coordinates": point}))
+				}
+			}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"results": map[string]any{"bindings": rows}})
 	}))
 	t.Cleanup(server.Close)

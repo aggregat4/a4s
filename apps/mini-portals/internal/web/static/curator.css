@@ -425,7 +425,8 @@ details[open] > summary {
     font-size: var(--font-size-sm);
 }
 
-.corrections {
+.corrections,
+.location-review {
     table {
         border-collapse: collapse;
         inline-size: 100%;

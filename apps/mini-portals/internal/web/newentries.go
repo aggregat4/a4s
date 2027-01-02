@@ -30,7 +30,7 @@ func (s *server) renderNewEntries(w http.ResponseWriter, r *http.Request, status
 	page.SameName = sameNames(page.EntryProposals, entries)
 	page.Seeding = s.Seeding
 	if s.Seeding {
-		run, ok, err := s.Store.LatestSeedRun(r.Context())
+		run, ok, err := s.Store.LatestSeedRun(r.Context(), store.SeedWorks)
 		if err != nil {
 			s.internalError(w, err)
 			return
@@ -60,7 +60,7 @@ func (s *server) seedCatalog(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	if _, err := s.Store.QueueSeed(r.Context()); err != nil {
+	if _, err := s.Store.QueueSeed(r.Context(), store.SeedWorks); err != nil {
 		if errors.Is(err, store.ErrAlreadyKnown) {
 			s.renderNewEntries(w, r, http.StatusBadRequest, curatorPage{Error: "The catalog is being seeded already."})
 			return
