@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v1.6.0] - 2027-01-02
+
 ### Changed
 
 - An open note shows its text with little around it. Its date is always in
