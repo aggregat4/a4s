@@ -16,6 +16,9 @@ Release notes for a tag are taken from the matching version section, so the
   label. Seeding reads them from Wikidata, and curators edit them.
 - The curator's Locations page looks up in Wikidata where the entries without a
   location are, and lists what it finds for review.
+- An entry's page has a map of its locations, drawn on OpenStreetMap's vector
+  tiles in the colours of the portal's theme. Portals name the tile server in
+  their file's `map`; without it, the page lists the locations.
 
 ## [v0.5.1] - 2026-12-30
 

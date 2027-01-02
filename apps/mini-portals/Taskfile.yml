@@ -4,17 +4,25 @@ tasks:
   build:
     desc: Build the Mini Portals server
     cmds:
+      - pnpm --dir client run build
       - go build -o bin/mini-portals ./cmd/server
   test:
     desc: Run the Mini Portals tests
     cmds:
       - go test ./...
+      - task: test:client
+  test:client:
+    desc: Build the map client and run its browser tests
+    cmds:
+      - pnpm --dir client test
   run:
     desc: Serve the Ando portal in dev mode on port 8090
     cmds:
+      - pnpm --dir client run build
       - go run ./cmd/server
     env:
       PORT: '8090'
       MINIPORTALS_AUTH_MODE: dev
       MINIPORTALS_DB_PATH: data/dev.db
+      MINIPORTALS_CLIENT_DIR: client/dist
       MINIPORTALS_CONFIG: ../../deploy/config/mini-portals-ando/portal-dev.json

@@ -47,6 +47,30 @@ type Portal struct {
 	Finding    *Finding    `json:"finding"`
 	// Links says how published links are checked.
 	Links Links `json:"links"`
+	// Map is the background of the maps; without it the public pages have
+	// no maps, and run no scripts.
+	Map *Map `json:"map"`
+}
+
+// Map says where the background of the maps comes from. Readers' browsers
+// ask the tile server directly.
+type Map struct {
+	// Tiles is the address of vector tiles in the Shortbread schema, with
+	// {z}, {x} and {y} in it, such as
+	// https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt.
+	Tiles string `json:"tiles"`
+	// MaxZoom is the deepest zoom that has tiles; 14 unless set.
+	MaxZoom int `json:"max_zoom"`
+}
+
+// Origin is the tile server's origin, such as
+// https://vector.openstreetmap.org.
+func (m *Map) Origin() (string, error) {
+	u, err := url.Parse(m.Tiles)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.ContainsAny(u.Host, "{}; ,'\"") {
+		return "", fmt.Errorf("map.tiles %q is not a web address", m.Tiles)
+	}
+	return u.Scheme + "://" + u.Host, nil
 }
 
 // Links says how often published links are checked, and where an archived
@@ -298,6 +322,22 @@ func Parse(data []byte) (Portal, error) {
 	}
 	if links.Archive == "" {
 		links.Archive = "https://archive.org/wayback/available"
+	}
+	if m := p.Map; m != nil {
+		if _, err := m.Origin(); err != nil {
+			return Portal{}, err
+		}
+		for _, part := range []string{"{z}", "{x}", "{y}"} {
+			if !strings.Contains(m.Tiles, part) {
+				return Portal{}, fmt.Errorf("map.tiles needs %s in it", part)
+			}
+		}
+		if m.MaxZoom == 0 {
+			m.MaxZoom = 14
+		}
+		if m.MaxZoom < 0 {
+			return Portal{}, errors.New("map.max_zoom must not be negative")
+		}
 	}
 	if p.Seed != nil {
 		w := &p.Seed.Wikidata

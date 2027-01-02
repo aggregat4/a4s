@@ -1,0 +1,13 @@
+diff --git a/render/canvas.js b/render/canvas.js
+index 4705ac6ded09e8a2ddd51e383c7700895f137d4c..4bce269ece79adc64d9f6bc656baf04319f195de 100644
+--- a/render/canvas.js
++++ b/render/canvas.js
+@@ -354,7 +354,7 @@ export const measureTextHeight = (function () {
+       } else {
+         if (!measureElement) {
+           measureElement = document.createElement('div');
+-          measureElement.innerHTML = 'M';
++          measureElement.textContent = 'M';
+           measureElement.style.minHeight = '0';
+           measureElement.style.maxHeight = 'none';
+           measureElement.style.height = 'auto';

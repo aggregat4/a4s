@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
@@ -132,4 +134,59 @@ func TestPortalsWithoutSeedSettingsDoNotLookUpLocations(t *testing.T) {
 	p := newDevPortal(t)
 	assert.NotContains(t, p.get("/curate/locations").body, "Look up locations in Wikidata")
 	assert.Equal(t, http.StatusNotFound, p.post("/curate/locations/find", nil).status)
+}
+
+func newMapPortal(t *testing.T) *testPortal {
+	return newPortal(t, openStore(t), Config{
+		DevUser: "curator",
+		Map:     &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14},
+		Client:  fstest.MapFS{"map.js": {Data: []byte("export {}")}, "map-base.css": {Data: []byte("")}},
+	})
+}
+
+// Only pages with a map run a script, and only the portal's own; they may
+// read from the tile server and from no other site.
+func TestOnlyPagesWithAMapRunScripts(t *testing.T) {
+	p := newMapPortal(t)
+	ctx := context.Background()
+	_, err := p.store.CreateEntry(ctx, store.EntryInput{Title: "Church", Slug: "church",
+		Locations: []store.Location{{Latitude: 34.8186, Longitude: 135.5372, Label: "Chapel"}}})
+	require.NoError(t, err)
+	p.createEntry("An unbuilt design", 1990)
+
+	located := p.get("/works/1/church")
+	policy := located.header.Get("Content-Security-Policy")
+	assert.Contains(t, policy, "default-src 'self'; connect-src 'self' https://tiles.example;")
+	assert.NotContains(t, policy, "script-src 'none'")
+	assert.Contains(t, policy, "require-trusted-types-for 'script'; trusted-types 'none'")
+	assert.Contains(t, located.body, `data-tiles="https://tiles.example/{z}/{x}/{y}.mvt"`)
+	assert.Contains(t, located.body, `data-latitude="34.8186" data-longitude="135.5372"><span class="location-label">Chapel</span>`)
+	assert.Contains(t, located.body, "© OpenStreetMap")
+	assert.Equal(t, http.StatusOK, p.get("/client/map.js").status)
+
+	for _, path := range []string{"/works/2/an-unbuilt-design", "/", "/curate", "/recent"} {
+		page := p.get(path)
+		assert.Contains(t, page.header.Get("Content-Security-Policy"), "script-src 'none'", path)
+		assert.NotContains(t, page.body, "<script", path)
+	}
+}
+
+// A portal without map settings lists the locations, with links to
+// OpenStreetMap.
+func TestPortalsWithoutAMapListLocations(t *testing.T) {
+	p := newDevPortal(t)
+	_, err := p.store.CreateEntry(context.Background(), store.EntryInput{Title: "Church", Slug: "church",
+		Locations: []store.Location{{Latitude: 34.8186, Longitude: 135.5372}}})
+	require.NoError(t, err)
+	page := p.get("/works/1/church")
+	assert.Contains(t, page.body, "mlat=34.8186&amp;mlon=135.5372")
+	assert.NotContains(t, page.body, `class="map"`)
+	assert.Contains(t, page.header.Get("Content-Security-Policy"), "script-src 'none'")
+	assert.Equal(t, http.StatusNotFound, p.get("/client/map.js").status)
+}
+
+func TestAPortalWithAMapNeedsItsClient(t *testing.T) {
+	_, err := NewHandler(Config{Store: openStore(t), Client: EmbeddedClient(),
+		Map: &config.Map{Tiles: "https://tiles.example/{z}/{x}/{y}.mvt", MaxZoom: 14}})
+	require.ErrorContains(t, err, "MINIPORTALS_CLIENT_DIR")
 }

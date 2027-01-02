@@ -19,6 +19,8 @@
 //	MINIPORTALS_SEARCH_API_KEY the key for the portal's search provider;
 //	                          needed when the portal file has search
 //	                          settings
+//	MINIPORTALS_CLIENT_DIR    serve the map client from this directory instead
+//	                          of the one in the binary
 //	MINIPORTALS_AUTH_MODE     "oidc" (default) or "dev"
 //
 // Signing in through the OpenID Provider (MINIPORTALS_AUTH_MODE=oidc):
@@ -124,6 +126,11 @@ func run() error {
 		Wake:        wake,
 		Currency:    portal.Budget.Currency,
 		ImageLimits: imageimport.Limits(portal.Images),
+		Map:         portal.Map,
+		Client:      web.EmbeddedClient(),
+	}
+	if dir := os.Getenv("MINIPORTALS_CLIENT_DIR"); dir != "" {
+		cfg.Client = os.DirFS(dir)
 	}
 	if portal.Theme != "" {
 		cfg.Theme = os.DirFS(portal.Theme)

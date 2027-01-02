@@ -57,6 +57,7 @@ tasks:
       - task: tasklists:test:client
       - task: notes:test:client
       - task: bookmarks:test:browser
+      - task: mini-portals:test:client
   test:go:
     desc: Run all Go tests in one invocation, so packages build and run in parallel
     cmds:
@@ -95,6 +96,7 @@ tasks:
       - task: ci:tasklists
       - task: ci:notes
       - task: bookmarks:test:browser
+      - task: mini-portals:test:client
   ci:go:
     desc: Run the Go checks, tests and builds (one CI job)
     cmds:
@@ -104,7 +106,7 @@ tasks:
       - task rssgrid:build
       - task bookmarks:build
       - task idp:build
-      - task mini-portals:build
+      - go build ./apps/mini-portals/...
       - go build ./apps/tasklists/server/...
   ci:tasklists:
     desc: Build the Tasklists client once and run its unit and browser tests (one CI job)

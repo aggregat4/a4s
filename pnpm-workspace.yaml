@@ -13,3 +13,6 @@ ignoredOptionalDependencies:
 # Only install releases that are at least 14 days old (in minutes), so a
 # compromised release is usually found and pulled before it reaches us.
 minimumReleaseAge: 20160
+
+patchedDependencies:
+  ol@10.11.0: patches/ol@10.11.0.patch

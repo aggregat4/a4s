@@ -3,6 +3,9 @@
   "description": "A hand-curated index of the architect's work.",
   "scope": "The buildings, projects, writings and exhibitions of the Japanese architect Tadao Ando (安藤忠雄), and writing about them.",
   "theme": "theme",
+  "map": {
+    "tiles": "https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt"
+  },
   "budget": {
     "currency": "USD",
     "monthly": 5

@@ -10,6 +10,11 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.json">
+    {{if .Map}}
+    {{/* First: its layer must be declared before the portal's. */}}
+    <link rel="stylesheet" href="/client/map-base.css">
+    <script type="module" src="/client/map.js"></script>
+    {{end}}
     <link rel="stylesheet" href="/static/public.css">
     <link rel="stylesheet" href="/theme/theme.css">
     <link rel="alternate" type="application/atom+xml" title="{{.Portal.Title}}" href="/feed.xml">
@@ -34,4 +39,13 @@
     </footer>
 </body>
 </html>
+{{end}}
+
+{{/* The map of a section. Its script draws the locations the section lists
+     with data-latitude and data-longitude; without it the map is hidden. */}}
+{{define "map"}}
+<div class="map-frame">
+    <div class="map" tabindex="0" role="region" aria-label="Map" data-tiles="{{.Tiles}}" data-max-zoom="{{.MaxZoom}}" data-closest="{{.Closest}}"></div>
+    <p class="map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap">Report a problem</a></p>
+</div>
 {{end}}

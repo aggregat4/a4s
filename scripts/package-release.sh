@@ -60,8 +60,11 @@ case "${release_app}" in
   mini-portals)
     release_artifact_name=mini-portals
     release_binaries=(mini-portals)
-    # A static binary with no client to build: its pages and styles are
-    # embedded Go templates and CSS.
+    # Its pages and styles are embedded Go templates and CSS; the client
+    # is only the script that draws the maps.
+    release_client_dir=apps/mini-portals/client
+    release_client_dist=dist
+    release_static_dir=apps/mini-portals/internal/web/client
     release_go_packages=(./apps/mini-portals/cmd/server)
     ;;
   *)

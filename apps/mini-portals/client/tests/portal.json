@@ -1,0 +1,5 @@
+{
+  "title": "Test portal",
+  // No such server: the tests answer for it.
+  "map": { "tiles": "https://tiles.example/{z}/{x}/{y}.mvt" }
+}

@@ -24,6 +24,8 @@ type publicPage struct {
 	Resources []store.Resource
 	Images    []store.Image
 	Changes   []store.Change
+	// Map is set on a page that has a map.
+	Map *pageMap
 }
 
 type yearGroup struct {
@@ -96,7 +98,11 @@ func (s *server) showEntry(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	s.renderPublic(w, http.StatusOK, "entry", publicPage{Entry: entry, Resources: resources, Images: images})
+	page := publicPage{Entry: entry, Resources: resources, Images: images}
+	if len(entry.Locations) > 0 {
+		page.Map = s.pageMap(entryZoom)
+	}
+	s.renderMapPage(w, r, "entry", page)
 }
 
 func (s *server) showRecent(w http.ResponseWriter, r *http.Request) {

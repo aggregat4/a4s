@@ -34,7 +34,7 @@ var staticFS embed.FS
 var defaultThemeFS embed.FS
 
 // Pages load styles, images and fonts only from the portal itself and run
-// no scripts. Images in posts are imported into the portal, never linked.
+// no scripts, except those with a map (see loadClient). Images in posts are imported into the portal, never linked.
 const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
@@ -51,6 +51,10 @@ type Config struct {
 	// Theme holds the portal's theme.css and anything it refers to. Nil
 	// means the plain theme built into the binary.
 	Theme fs.FS
+	// Map is the background of the maps, nil for a portal without maps.
+	// Client holds the script and stylesheet that draw them.
+	Map    *config.Map
+	Client fs.FS
 	// Curators are the users who may curate: OIDC subjects, or the dev
 	// user in dev mode.
 	Curators []string
@@ -94,6 +98,8 @@ type server struct {
 	Config
 	curators map[string]bool
 	pages    *pages
+	// mapPolicy is the Content-Security-Policy of the pages with a map.
+	mapPolicy string
 }
 
 // NewHandler returns the portal's HTTP handler.
@@ -193,6 +199,14 @@ func (s *server) routes(mux *http.ServeMux) error {
 			}
 		}
 		mux.HandleFunc("GET "+prefix+"{path...}", loaded.serve)
+	}
+
+	if s.Map != nil {
+		client, err := s.loadClient()
+		if err != nil {
+			return err
+		}
+		mux.HandleFunc("GET /client/{path...}", client.serve)
 	}
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

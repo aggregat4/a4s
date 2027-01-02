@@ -14,6 +14,17 @@
     {{with .Entry.Post}}
     <div class="entry-post">{{markdown .}}</div>
     {{end}}
+    {{if .Entry.Locations}}
+    <section class="location" aria-labelledby="location-heading">
+        <h2 id="location-heading">{{if eq (len .Entry.Locations) 1}}Location{{else}}Locations{{end}}</h2>
+        {{with .Map}}{{template "map" .}}{{end}}
+        <ul class="location-list">
+            {{range .Entry.Locations}}
+            <li class="location-item" data-latitude="{{.Latitude}}" data-longitude="{{.Longitude}}">{{with .Label}}<span class="location-label">{{.}}</span> {{end}}<a class="location-link" href="{{mapURL .}}">{{coordinates .}}</a></li>
+            {{end}}
+        </ul>
+    </section>
+    {{end}}
     {{if .Resources}}
     <section class="resources" aria-labelledby="resources-heading">
         <h2 id="resources-heading">Links</h2>

@@ -111,3 +111,22 @@ func TestMistakesAreRefused(t *testing.T) {
 		assert.Error(t, err, name)
 	}
 }
+
+func TestMapNeedsATileAddress(t *testing.T) {
+	parse := func(tiles string) (Portal, error) {
+		return Parse([]byte(`{"title": "Tadao Ando", "map": {"tiles": "` + tiles + `"}}`))
+	}
+	portal, err := parse("https://tiles.example/{z}/{x}/{y}.mvt")
+	require.NoError(t, err)
+	assert.Equal(t, 14, portal.Map.MaxZoom)
+	origin, err := portal.Map.Origin()
+	require.NoError(t, err)
+	assert.Equal(t, "https://tiles.example", origin)
+
+	// The origin goes into a security policy, so it must be one and only
+	// that.
+	for _, tiles := range []string{"", "/{z}/{x}/{y}.mvt", "https://tiles.example/{z}/{x}.mvt", "https://a;script-src/{z}/{x}/{y}", "https://{z}.example/{x}/{y}"} {
+		_, err := parse(tiles)
+		assert.Error(t, err, tiles)
+	}
+}

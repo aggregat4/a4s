@@ -1,0 +1,5 @@
+# The built client is copied here when a release is packaged
+# (scripts/package-release.sh), so the server embeds it.
+*
+!.gitignore
+!.gitkeep
