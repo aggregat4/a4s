@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Changed
+
+- Entries are chosen from a list that can be searched by title, year and other
+  names, in the inbox, on the Images page and when merging.
+
 ## [v0.7.0] - 2027-01-02
 
 ### Added

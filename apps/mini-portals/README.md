@@ -107,9 +107,12 @@ to stop using it.
 
 Without a `map`, entries list their locations with links to OpenStreetMap.
 
-The pages with a map are the only ones that run a script. It is built from
-[`client`](client) with OpenLayers, and embedded in release binaries; other
-builds read it from `MINIPORTALS_CLIENT_DIR`, as `task mini-portals:run` does.
+Only two kinds of pages run a script: those with a map, and the curator pages
+on which an entry is chosen, where it makes the list searchable. Without
+scripts, the former list coordinates and the latter show a plain list. The
+scripts are built from [`client`](client), the maps with OpenLayers, and
+embedded in release binaries; other builds read them from
+`MINIPORTALS_CLIENT_DIR`, as `task mini-portals:run` does.
 A one-line patch in [`patches`](../../patches) keeps OpenLayers within the
 pages' Trusted Types.
 

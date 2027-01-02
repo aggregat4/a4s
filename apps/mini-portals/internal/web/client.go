@@ -38,6 +38,13 @@ type pageMap struct {
 	Search bool
 }
 
+// pickerScript makes entry pickers searchable.
+const pickerScript = "entry-picker.js"
+
+// scriptPolicy is the policy of a page that runs the portal's own script and
+// reads from no other site.
+const scriptPolicy = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
 const (
 	// entryZoom shows a building among its streets.
 	entryZoom = 16
@@ -77,10 +84,20 @@ func mapPolicy(tiles string) (string, error) {
 		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'", nil
 }
 
-// loadClient reads the map client, and sets the policies of the pages with a
-// map.
+// loadClient reads the client, and sets the policies of the pages that run
+// its scripts. Only maps need it: entry pickers work without their script.
 func (s *server) loadClient() (assets, error) {
+	var client assets
 	var err error
+	if s.Client != nil {
+		if client, err = loadAssets(s.Client); err != nil {
+			return nil, err
+		}
+	}
+	_, s.hasPicker = client[pickerScript]
+	if s.Map == nil {
+		return client, nil
+	}
 	if s.mapPolicy, err = mapPolicy(s.Map.Tiles); err != nil {
 		return nil, err
 	}
@@ -89,10 +106,6 @@ func (s *server) loadClient() (assets, error) {
 	}
 	if s.Client == nil {
 		return nil, errors.New("web: a portal with a map needs the map client")
-	}
-	client, err := loadAssets(s.Client)
-	if err != nil {
-		return nil, err
 	}
 	for _, name := range []string{"map.js", "map-base.css"} {
 		if _, ok := client[name]; !ok {
@@ -109,10 +122,16 @@ func (s *server) renderMapPage(w http.ResponseWriter, r *http.Request, name stri
 
 // withMap renders a page with the policy it needs when it has a map.
 func (s *server) withMap(w http.ResponseWriter, r *http.Request, m *pageMap, render func(http.ResponseWriter)) {
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { render(w) }))
-	if m != nil {
-		// Set again, over the headers Protect set.
-		handler = httpserver.SecurityHeaders(m.policy, handler)
+	if m == nil {
+		render(w)
+		return
 	}
-	handler.ServeHTTP(w, r)
+	withPolicy(w, r, m.policy, render)
+}
+
+// withPolicy renders a page with a policy of its own, set over the one that
+// Protect set.
+func withPolicy(w http.ResponseWriter, r *http.Request, policy string, render func(http.ResponseWriter)) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { render(w) })
+	httpserver.SecurityHeaders(policy, handler).ServeHTTP(w, r)
 }

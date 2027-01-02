@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +29,9 @@ type pages struct {
 }
 
 var (
-	publicPages  = []string{"index", "map", "entry", "recent", "notfound", "forbidden"}
+	publicPages = []string{"index", "map", "entry", "recent", "notfound", "forbidden"}
+	// pickerPages are the curator pages on which an entry is chosen.
+	pickerPages  = []string{"inbox", "images", "edit-entry"}
 	curatorPages = []string{"inbox", "entries", "edit-entry", "new-entries", "locations", "images", "monitoring", "health", "research", "selection"}
 )
 
@@ -146,6 +149,11 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 	}
 	data.Licences = store.Licences
 	data.Monitoring = s.Monitoring
+	data.Picker = s.hasPicker && slices.Contains(pickerPages, name)
+	if data.Picker && data.Map == nil {
+		withPolicy(w, r, scriptPolicy, func(w http.ResponseWriter) { render(w, status, s.pages.curator[name], data) })
+		return
+	}
 	render(w, status, s.pages.curator[name], data)
 }
 

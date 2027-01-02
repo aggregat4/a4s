@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/static/map.css">
     <script type="module" src="/client/map.js"></script>
     {{end}}
+    {{if .Picker}}<script type="module" src="/client/entry-picker.js"></script>{{end}}
     <link rel="stylesheet" href="/static/curator.css">
 </head>
 <body class="curator">
@@ -80,14 +81,16 @@
 
 {{/* An entry picker, given a curatorPage as .Page and the chosen entry's id
      as .Selected. */}}
-{{define "entry-select"}}
-<select name="entry">
+{{define "entry-select"}}<select class="entry-select" name="entry">{{template "entry-options" .}}</select>{{end}}
+
+{{/* The options of an entry picker, given the same. Its script also looks in
+     the other names. */}}
+{{define "entry-options"}}
     <option value="">Choose an entry</option>
-    {{$selected := .Selected}}
+    {{$selected := .Selected}}{{$names := .Page.Picker}}
     {{range .Page.Entries}}
-    <option value="{{.ID}}"{{if eq .ID $selected}} selected{{end}}>{{.Title}}{{with .Year}} ({{.}}){{end}}</option>
+    <option value="{{.ID}}"{{if eq .ID $selected}} selected{{end}}{{if and $names .Aliases}} data-names="{{join .Aliases}}"{{end}}>{{.Title}}{{with .Year}} ({{.}}){{end}}</option>
     {{end}}
-</select>
 {{end}}
 
 {{/* A précis, given a done store.Research. */}}

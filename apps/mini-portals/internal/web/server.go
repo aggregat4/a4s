@@ -34,7 +34,7 @@ var staticFS embed.FS
 var defaultThemeFS embed.FS
 
 // Pages load styles, images and fonts only from the portal itself and run
-// no scripts, except those with a map (see loadClient). Images in posts are imported into the portal, never linked.
+// no scripts, except those with a map or an entry picker (see client.go). Images in posts are imported into the portal, never linked.
 const contentSecurityPolicy = "default-src 'self'; script-src 'none'; object-src 'none'; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
@@ -104,6 +104,8 @@ type server struct {
 	// mapPolicy is the Content-Security-Policy of the public pages with a
 	// map, and curatorPolicy that of the curator pages with one.
 	mapPolicy, curatorPolicy string
+	// hasPicker tells whether the client has the script of entry pickers.
+	hasPicker bool
 }
 
 // NewHandler returns the portal's HTTP handler.
@@ -205,12 +207,12 @@ func (s *server) routes(mux *http.ServeMux) error {
 		mux.HandleFunc("GET "+prefix+"{path...}", loaded.serve)
 	}
 
+	client, err := s.loadClient()
+	if err != nil {
+		return err
+	}
+	mux.HandleFunc("GET /client/{path...}", client.serve)
 	if s.Map != nil {
-		client, err := s.loadClient()
-		if err != nil {
-			return err
-		}
-		mux.HandleFunc("GET /client/{path...}", client.serve)
 		mux.HandleFunc("GET /map", s.showMap)
 	}
 

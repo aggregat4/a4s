@@ -294,10 +294,7 @@
     <form class="stack" method="post" action="/curate/entries/{{.Entry.ID}}/merge">
         <p class="submit-help">For a duplicate: the other entry takes this one's links, images and names, and what it lacks of type, year, post and Wikidata item. This entry's address leads there.</p>
         <label>Merge into
-            <select name="into" required>
-                <option value="">Choose an entry</option>
-                {{range .Entries}}<option value="{{.ID}}">{{.Title}}{{with .Year}} ({{.}}){{end}}</option>{{end}}
-            </select>
+            <select class="entry-select" name="into" required>{{template "entry-options" entryChoice . 0}}</select>
         </label>
         <div class="actions">
             <button type="submit">Merge entry</button>

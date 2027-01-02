@@ -60,6 +60,8 @@ type curatorPage struct {
 	Unlocated         []store.Entry
 	// Map is set on a page that has a map.
 	Map *pageMap
+	// Picker tells whether the page's entry pickers have their script.
+	Picker bool
 
 	// Images are the proposed images, EntryImages those of the entry
 	// shown.

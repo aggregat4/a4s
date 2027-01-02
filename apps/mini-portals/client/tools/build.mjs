@@ -1,4 +1,4 @@
-// Builds the script and the stylesheet of the pages with a map into dist.
+// Builds the scripts of the pages, and the stylesheet of the maps, into dist.
 import { rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,11 @@ const outdir = resolve(root, "dist");
 
 await rm(outdir, { recursive: true, force: true });
 await build({
-  entryPoints: { map: resolve(root, "src", "main.ts"), "map-base": resolve(root, "src", "map-base.css") },
+  entryPoints: {
+    map: resolve(root, "src", "main.ts"),
+    "map-base": resolve(root, "src", "map-base.css"),
+    "entry-picker": resolve(root, "src", "entry-picker.ts"),
+  },
   outdir,
   bundle: true,
   minify: true,

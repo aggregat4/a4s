@@ -38,7 +38,7 @@ const config: PlaywrightTestConfig = {
     portal(8094, "portal-review.json"),
     { command: "node tests/wikidata.mjs", url: "http://localhost:8095/", reuseExistingServer: false },
   ],
-  projects: [project("entry-map", 8092), project("entry-edit", 8092), project("overview-map", 8093), project("location-review", 8094)],
+  projects: [project("entry-map", 8092), project("entry-edit", 8092), project("entry-picker", 8092), project("overview-map", 8093), project("location-review", 8094)],
 };
 
 export default config;
