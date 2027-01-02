@@ -48,6 +48,28 @@ type Worker struct {
 	Wake chan struct{}
 }
 
+// job is one kind of queued work. next works the oldest of it, and returns
+// false when there was none.
+type job struct {
+	name string
+	next func(context.Context) (bool, error)
+}
+
+// jobs are the kinds of work curators and the schedule queue, in the order
+// they are worked: what finds things comes before what drafts from them.
+func (w *Worker) jobs() []job {
+	return []job{
+		{"seeding", w.SeedNext},
+		{"image imports", w.ImportNext},
+		{"searches", w.SearchNext},
+		{"research", w.ResearchNext},
+		{"post drafts", w.DraftPostNext},
+		{"annotation redrafts", w.RedraftAnnotationNext},
+		{"submissions", w.ProcessNext},
+		{"image descriptions", w.DescribeImageNext},
+	}
+}
+
 // Run works until ctx ends. Work cut short by a stop is taken up again:
 // on start, submissions under way are queued again and calls under way
 // are counted at what they reserved.
@@ -66,77 +88,16 @@ func (w *Worker) Run(ctx context.Context) error {
 				log.Printf("monitoring: %v", err)
 			}
 		}
-		if _, err := w.SeedNext(ctx); err != nil {
-			log.Printf("seeding: %v", err)
-		}
-		for {
-			worked, err := w.ImportNext(ctx)
-			if err != nil {
-				log.Printf("image imports: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.SearchNext(ctx)
-			if err != nil {
-				log.Printf("searches: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.ResearchNext(ctx)
-			if err != nil {
-				log.Printf("research: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.DraftPostNext(ctx)
-			if err != nil {
-				log.Printf("post drafts: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.RedraftAnnotationNext(ctx)
-			if err != nil {
-				log.Printf("annotation redrafts: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.ProcessNext(ctx)
-			if err != nil {
-				log.Printf("submissions: %v", err)
-				break
-			}
-			if !worked {
-				break
-			}
-		}
-		for {
-			worked, err := w.DescribeImageNext(ctx)
-			if err != nil {
-				log.Printf("image descriptions: %v", err)
-				break
-			}
-			if !worked {
-				break
+		for _, job := range w.jobs() {
+			for {
+				worked, err := job.next(ctx)
+				if err != nil {
+					log.Printf("%s: %v", job.name, err)
+					break
+				}
+				if !worked {
+					break
+				}
 			}
 		}
 		// Links come last: drafting what a curator waits for comes first,
