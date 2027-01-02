@@ -472,12 +472,47 @@ details[open] > summary {
     border: 1px solid var(--color-border);
 }
 
+/* What to do while a location is being moved. */
+.map-hint {
+    position: absolute;
+    inset: var(--space-xs) var(--space-xs) auto;
+    justify-self: center;
+    margin: 0;
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--color-text);
+    color: var(--color-surface);
+    font-size: var(--font-size-sm);
+    pointer-events: none;
+
+    &:empty {
+        display: none;
+    }
+}
+
+.map-placing {
+    cursor: crosshair;
+
+    /* The Enter key takes the middle. */
+    &:focus-visible::after {
+        --arm: linear-gradient(var(--portal-map-marker) 0 0) center no-repeat;
+
+        content: "";
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        inline-size: 2rem;
+        block-size: 2rem;
+        background: var(--arm) / 100% 2px, var(--arm) / 2px 100%;
+        pointer-events: none;
+    }
+}
+
 .location-review {
     tr:has([aria-pressed="true"]) {
         background: var(--color-surface-muted);
     }
 
-    .map-show[aria-pressed="true"] {
+    :is(.map-show, .map-move)[aria-pressed="true"] {
         background: var(--color-text);
         color: var(--color-surface);
     }
@@ -505,7 +540,11 @@ details[open] > summary {
         scroll-margin-block: calc(min(20rem, 40vh) + var(--space-lg)) var(--space-lg);
     }
 
-    .map-show {
+    .location-moved {
+        display: block;
+    }
+
+    :is(.map-show, .map-move) {
         @media (scripting: none) {
             display: none;
         }

@@ -3,7 +3,9 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
@@ -19,6 +21,13 @@ func (s *server) renderLocations(w http.ResponseWriter, r *http.Request, status 
 	if page.LocationProposals, err = s.Store.PendingLocationProposals(r.Context()); err != nil {
 		s.internalError(w, err)
 		return
+	}
+	// Mistakes in them were reported when they were sent.
+	corrected, _ := formCorrections(r)
+	for i := range page.LocationProposals {
+		if l, ok := corrected[page.LocationProposals[i].ID]; ok {
+			page.LocationProposals[i].Corrected = &l
+		}
 	}
 	if page.Unlocated, err = s.Store.EntriesWithoutLocation(r.Context()); err != nil {
 		s.internalError(w, err)
@@ -59,6 +68,38 @@ func (s *server) findLocations(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/curate/locations", http.StatusSeeOther)
 }
 
+// correctedField is the field with the point a curator moved a suggested
+// location to, followed by the proposal's id. It is empty when not moved.
+const correctedField = "corrected-"
+
+// formCorrections reads the moved locations, by proposal, from a form or an
+// address. It returns those it can read, and the first mistake.
+func formCorrections(r *http.Request) (map[int64]store.Location, error) {
+	if err := r.ParseForm(); err != nil {
+		return nil, err
+	}
+	corrected := make(map[int64]store.Location)
+	var mistake error
+	for field, values := range r.Form {
+		raw, ok := strings.CutPrefix(field, correctedField)
+		if !ok || values[0] == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			mistake = formError("The form could not be read.")
+			continue
+		}
+		location, err := parseLocation(values[0])
+		if err != nil {
+			mistake = err
+			continue
+		}
+		corrected[id] = location
+	}
+	return corrected, mistake
+}
+
 // approveLocations adds the suggested locations a curator checked.
 func (s *server) approveLocations(w http.ResponseWriter, r *http.Request) {
 	var ids []int64
@@ -76,10 +117,14 @@ func (s *server) approveLocations(w http.ResponseWriter, r *http.Request) {
 	if err == nil && len(ids) == 0 {
 		err = formError("Check the locations to add.")
 	}
+	var corrected map[int64]store.Location
 	if err == nil {
-		err = s.Store.ApproveLocationProposals(r.Context(), ids)
+		corrected, err = formCorrections(r)
 	}
-	s.afterLocationReview(w, r, err)
+	if err == nil {
+		err = s.Store.ApproveLocationProposals(r.Context(), ids, corrected)
+	}
+	s.afterLocationReview(w, r, ids, err)
 }
 
 func (s *server) rejectLocation(w http.ResponseWriter, r *http.Request) {
@@ -88,10 +133,12 @@ func (s *server) rejectLocation(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	s.afterLocationReview(w, r, s.Store.RejectLocationProposal(r.Context(), id))
+	s.afterLocationReview(w, r, []int64{id}, s.Store.RejectLocationProposal(r.Context(), id))
 }
 
-func (s *server) afterLocationReview(w http.ResponseWriter, r *http.Request, err error) {
+// afterLocationReview returns to the list. The locations that were moved but
+// not reviewed yet stay moved: the address of the list has them.
+func (s *server) afterLocationReview(w http.ResponseWriter, r *http.Request, reviewed []int64, err error) {
 	if errors.Is(err, store.ErrNotPending) {
 		err = formError("Some of these locations no longer wait for review; nothing was changed.")
 	}
@@ -101,5 +148,15 @@ func (s *server) afterLocationReview(w http.ResponseWriter, r *http.Request, err
 		})
 		return
 	}
-	http.Redirect(w, r, "/curate/locations", http.StatusSeeOther)
+	corrected, _ := formCorrections(r)
+	for _, id := range reviewed {
+		delete(corrected, id)
+	}
+	list := url.URL{Path: "/curate/locations"}
+	query := url.Values{}
+	for id, l := range corrected {
+		query.Set(correctedField+strconv.FormatInt(id, 10), coordinates(l))
+	}
+	list.RawQuery = query.Encode()
+	http.Redirect(w, r, list.String(), http.StatusSeeOther)
 }

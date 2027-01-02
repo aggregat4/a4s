@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- A suggested location that is off can be corrected on the Locations page:
+  "Move" and then the right spot on the map, before adding it.
+
 ### Changed
 
 - The map on the Locations page is OpenStreetMap's standard one, which names

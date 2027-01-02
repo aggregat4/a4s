@@ -48,6 +48,40 @@ test("a curator sees each suggested location on a map", async ({ page, tiles, ba
   await expect.poll(() => colorAt(page, width / 2, height / 2)).toEqual(markerColor);
   await expect(rows).toHaveCount(2);
 
+  // Moving it takes the spot chosen next, and only that click.
+  const moved = rows.nth(1).locator("output");
+  const move = rows.nth(1).getByRole("button", { name: /^Move/ });
+  const undo = rows.nth(1).getByRole("button", { name: /^Undo/ });
+  const at = (x: number, y: number) => map.click({ position: { x, y } });
+  await at(width / 2 + 50, height / 2);
+  // OpenLayers waits 250 ms to tell a click from a double click.
+  await page.waitForTimeout(300);
+  await move.click();
+  await expect(page.getByText("Choose the right spot.")).toBeVisible();
+  await expect(moved).toBeEmpty();
+  await at(width / 2 + 100, height / 2);
+  // 100 pixels at zoom 17, by the latitude.
+  await expect(moved).toHaveText(/^Moved (9\d|8\d) m, to /);
+  await expect.poll(() => colorAt(page, width / 2 + 100, height / 2)).toEqual(markerColor);
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+  await undo.click();
+  await expect(moved).toBeEmpty();
+  await expect(move).toBeFocused();
+  await expect.poll(() => colorAt(page, width / 2, height / 2)).toEqual(markerColor);
+
+  // With the keyboard: Escape cancels, and Enter takes the map's middle.
+  await move.press("Enter");
+  await expect(map).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+  await move.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  // The map glides 128 pixels.
+  await expect.poll(() => colorAt(page, width / 2 - 128, height / 2)).toEqual(markerColor);
+  await page.keyboard.press("Enter");
+  await expect(moved).toHaveText(/^Moved 1\d\d m, to /);
+  const correction = (await moved.textContent())!.replace(/^.* to /, "");
+
   // The page fits a phone.
   const desktop = page.viewportSize()!;
   await page.setViewportSize({ width: 375, height: 812 });
@@ -60,6 +94,14 @@ test("a curator sees each suggested location on a map", async ({ page, tiles, ba
   await page.setViewportSize({ width: 800, height: 400 });
   await rows.nth(1).getByRole("button", { name: /^Reject/ }).scrollIntoViewIfNeeded();
   await expect(map).toBeInViewport({ ratio: 0.9 });
-  await rows.nth(1).getByRole("button", { name: /^Reject/ }).click();
+
+  // Rejecting the other keeps the correction, and adding uses it.
+  const entry = await rows.nth(1).getByRole("rowheader").getByRole("link").getAttribute("href");
+  await rows.nth(0).getByRole("button", { name: /^Reject/ }).click();
   await expect(rows).toHaveCount(1);
+  await expect(rows.locator("output")).toContainText(correction);
+  await page.getByRole("button", { name: "Add the checked locations" }).click();
+  await expect(rows).toHaveCount(0);
+  await page.goto(entry!);
+  await expect(page.getByLabel("Locations").first()).toHaveValue(correction);
 });

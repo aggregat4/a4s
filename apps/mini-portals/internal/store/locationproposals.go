@@ -10,6 +10,9 @@ import (
 type LocationProposal struct {
 	ID int64
 	Location
+	// Corrected is where a curator has moved the location to, but not added
+	// it yet; the store does not keep it.
+	Corrected  *Location
 	EntryID    int64
 	EntryTitle string
 	EntryYear  int // 0 when unknown
@@ -126,9 +129,10 @@ func (s *Store) PendingLocationCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// ApproveLocationProposals adds suggested locations to their entries. All
-// are added, or none when one was reviewed already (ErrNotPending).
-func (s *Store) ApproveLocationProposals(ctx context.Context, ids []int64) error {
+// ApproveLocationProposals adds suggested locations to their entries, those
+// in corrected, by proposal, where they were moved to. All are added, or none
+// when one was reviewed already (ErrNotPending).
+func (s *Store) ApproveLocationProposals(ctx context.Context, ids []int64, corrected map[int64]Location) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -139,12 +143,17 @@ func (s *Store) ApproveLocationProposals(ctx context.Context, ids []int64) error
 		if err := reviewLocation(ctx, tx, id, "approved", now); err != nil {
 			return err
 		}
+		// The proposal keeps what was suggested, so that it is not again.
+		var latitude, longitude sql.NullFloat64
+		if l, ok := corrected[id]; ok {
+			latitude, longitude = sql.NullFloat64{Float64: l.Latitude, Valid: true}, sql.NullFloat64{Float64: l.Longitude, Valid: true}
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO entry_locations (entry_id, latitude, longitude, position)
-			SELECT entry_id, latitude, longitude,
+			SELECT entry_id, COALESCE(?, latitude), COALESCE(?, longitude),
 				(SELECT COALESCE(MAX(position) + 1, 0) FROM entry_locations l WHERE l.entry_id = p.entry_id)
 			FROM location_proposals p WHERE id = ?
-			ON CONFLICT DO NOTHING`, id); err != nil {
+			ON CONFLICT DO NOTHING`, latitude, longitude, id); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx,

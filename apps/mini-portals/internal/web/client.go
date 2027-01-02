@@ -25,10 +25,10 @@ func EmbeddedClient() fs.FS {
 
 // pageMap is a map on a page, as its template needs it.
 type pageMap struct {
-	// Tiles is the address of vector tiles or, when Images is set, of
-	// images.
+	// Review is a map to check and move suggested locations on. Its tiles
+	// are images, those of the others vector tiles.
+	Curator bool
 	Tiles   string
-	Images  bool
 	MaxZoom int
 	// Closest is the zoom a map of one place opens at.
 	Closest int
@@ -54,14 +54,14 @@ func (s *server) pageMap(closest int) *pageMap {
 	return &pageMap{Tiles: s.Map.Tiles, MaxZoom: s.Map.MaxZoom, Closest: closest, policy: s.mapPolicy}
 }
 
-// curatorMap is the map that suggested locations are checked on. The public
+// curatorMap is the map that suggested locations are checked and moved on. The public
 // maps are quiet, and their tiles lack the names of many buildings; this one
 // names all it can.
 func (s *server) curatorMap() *pageMap {
 	if s.Map == nil {
 		return nil
 	}
-	return &pageMap{Tiles: s.Map.CuratorTiles, Images: true, MaxZoom: curatorMaxZoom, Closest: curatorZoom, policy: s.curatorPolicy}
+	return &pageMap{Tiles: s.Map.CuratorTiles, Curator: true, MaxZoom: curatorMaxZoom, Closest: curatorZoom, policy: s.curatorPolicy}
 }
 
 // mapPolicy is the policy of a page with a map: unlike the others, it runs

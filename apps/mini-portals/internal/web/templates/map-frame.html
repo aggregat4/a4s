@@ -2,7 +2,8 @@
      with data-latitude and data-longitude; without it the map is hidden. */}}
 {{define "map"}}
 <div class="map-frame">
-    <div class="map" tabindex="0" role="region" aria-label="Map" data-tiles="{{.Tiles}}"{{if .Images}} data-images{{end}} data-max-zoom="{{.MaxZoom}}" data-closest="{{.Closest}}"></div>
-    <p class="map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap">Report a problem</a></p>
+    <div class="map" tabindex="0" role="region" aria-label="Map" data-tiles="{{.Tiles}}"{{if .Curator}} data-images{{end}} data-max-zoom="{{.MaxZoom}}" data-closest="{{.Closest}}"></div>
+    {{if .Curator}}<p class="map-hint" role="status"></p>
+    {{end}}<p class="map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap">Report a problem</a></p>
 </div>
 {{end}}

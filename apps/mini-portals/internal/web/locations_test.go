@@ -218,3 +218,48 @@ func TestSuggestedLocationsAreOnAMap(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, refused.status)
 	assert.Contains(t, refused.header.Get("Content-Security-Policy"), "connect-src 'self' https://images.example;")
 }
+
+// A curator can move a suggested location before adding it.
+func TestSuggestedLocationsAreCorrected(t *testing.T) {
+	p := newMapPortal(t)
+	ctx := context.Background()
+	here := store.Location{Latitude: 43.064992, Longitude: 142.623361}
+	suggested := map[string][]store.Location{}
+	for _, item := range []string{"Q1", "Q2", "Q3"} {
+		_, err := p.store.CreateEntry(ctx, store.EntryInput{Title: item, Slug: slugify(item), Wikidata: item})
+		require.NoError(t, err)
+		suggested[item] = []store.Location{here}
+	}
+	_, err := p.store.ProposeLocations(ctx, suggested)
+	require.NoError(t, err)
+	pending, err := p.store.PendingLocationProposals(ctx)
+	require.NoError(t, err)
+	require.Len(t, pending, 3)
+	id := func(i int) string { return itoa(pending[i].ID) }
+
+	// A mistake changes nothing.
+	wrong := p.post("/curate/location-proposals/approve", url.Values{"location": {id(0)}, "corrected-" + id(0): {"143, 42"}})
+	assert.Equal(t, http.StatusBadRequest, wrong.status)
+	assert.Empty(t, p.locations(pending[0].EntryID))
+
+	// Only the checked are added, and the others stay moved.
+	added := p.post("/curate/location-proposals/approve", url.Values{"location": {id(0)},
+		"corrected-" + id(0): {"43.063757, 142.626239"}, "corrected-" + id(1): {"43.1, 142.1"}, "corrected-" + id(2): {""}})
+	require.Equal(t, http.StatusSeeOther, added.status)
+	assert.Equal(t, []store.Location{{Latitude: 43.063757, Longitude: 142.626239}}, p.locations(pending[0].EntryID))
+	list := added.header.Get("Location")
+	assert.Equal(t, "/curate/locations?corrected-"+id(1)+"=43.1%2C+142.1", list)
+	page := p.get(list).body
+	assert.Contains(t, page, `name="corrected-`+id(1)+`" value="43.1, 142.1"`)
+	assert.Contains(t, page, `name="corrected-`+id(2)+`" value=""`)
+
+	// One that was not moved is added where it was suggested.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/location-proposals/approve", url.Values{"location": {id(2)}}).status)
+	assert.Equal(t, []store.Location{here}, p.locations(pending[2].EntryID))
+
+	// The wrong point is not suggested again, even once the entry has none.
+	require.Equal(t, http.StatusSeeOther, p.post("/curate/entries/"+itoa(pending[0].EntryID), url.Values{"title": {"Q1"}}).status)
+	n, err := p.store.ProposeLocations(ctx, suggested)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}

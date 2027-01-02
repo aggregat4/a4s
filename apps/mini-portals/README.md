@@ -65,7 +65,8 @@ What it finds waits there for review, and is not suggested again once
 reviewed. Each point links to OpenStreetMap and, for a portal with a `map`, is
 shown on a map above the list. Check the points: a
 source may have used another reference system, which puts works in Japan
-(Tokyo Datum) or China (GCJ-02) a few hundred metres off. Proposed entries get
+(Tokyo Datum) or China (GCJ-02) a few hundred metres off. A point that is off can be moved on the map before
+it is added. Proposed entries get
 their missing location on their form. The page also lists the entries without
 a location.
 
