@@ -93,6 +93,10 @@
     {{end}}
 {{end}}
 
+{{/* A link to a web search for an entry, given lookupFor, where the portal has
+     one. It opens a new tab, to keep what is being filled in here. */}}
+{{define "lookup"}}{{with .Lookup}}<a href="{{.Address $.Title}}" target="_blank" aria-label="Search {{.Name}} for {{$.Title}} (new tab)">Search {{.Name}}</a>{{end}}{{end}}
+
 {{/* A précis, given a done store.Research. */}}
 {{define "precis"}}
 <p class="research-meta">Researched on {{date .Updated}} by {{.Model}} ({{.PromptVersion}}). The work was {{workStatus .Status}}.</p>

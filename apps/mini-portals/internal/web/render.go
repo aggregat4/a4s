@@ -19,6 +19,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
@@ -55,6 +56,9 @@ func parsePages() (*pages, error) {
 		"entryChoice": func(page curatorPage, selected int64) entryChoice {
 			return entryChoice{Page: page, Selected: selected}
 		},
+		"lookupFor": func(page curatorPage, title string) lookupLink {
+			return lookupLink{Lookup: page.Lookup, Title: title}
+		},
 		"imageFields": func(id string, in store.ImageInput) imageFields {
 			return imageFields{ID: id, In: in, Licences: store.Licences}
 		},
@@ -76,6 +80,12 @@ func parsePages() (*pages, error) {
 		p.curator[name] = t
 	}
 	return p, nil
+}
+
+// lookupLink is the data of a link to a web search for an entry.
+type lookupLink struct {
+	Lookup *config.Lookup // nil for no link
+	Title  string
 }
 
 // entryChoice is the data of the entry picker on curator forms.
@@ -149,6 +159,7 @@ func (s *server) renderCurator(w http.ResponseWriter, r *http.Request, status in
 	}
 	data.Licences = store.Licences
 	data.Monitoring = s.Monitoring
+	data.Lookup = s.Lookup
 	data.Picker = s.hasPicker && slices.Contains(pickerPages, name)
 	if data.Picker && data.Map == nil {
 		withPolicy(w, r, scriptPolicy, func(w http.ResponseWriter) { render(w, status, s.pages.curator[name], data) })

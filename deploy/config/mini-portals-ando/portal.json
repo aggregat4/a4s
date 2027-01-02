@@ -17,6 +17,11 @@
     "max_output_tokens": 800,
     "max_source_chars": 12000
   },
+  // Linked to while reviewing entries, as an OpenSearch URL template.
+  "lookup": {
+    "name": "Google",
+    "url": "https://www.google.com/search?q={searchTerms}"
+  },
   "budget": {
     "currency": "USD",
     "monthly": 5,

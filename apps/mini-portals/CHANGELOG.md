@@ -10,6 +10,13 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Entries under review link to a web search for their title and the portal's
+  subject: on their edit page, under New entries and on the Locations page.
+  `lookup` in the configuration names the search engine; without it there are
+  no such links.
+
 ## [v0.8.0] - 2027-01-02
 
 ### Changed

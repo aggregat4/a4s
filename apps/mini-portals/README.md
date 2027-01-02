@@ -116,6 +116,20 @@ embedded in release binaries; other builds read them from
 A one-line patch in [`patches`](../../patches) keeps OpenLayers within the
 pages' Trusted Types.
 
+## Looking entries up
+
+With a `lookup`, the pages where curators review entries link to a web search
+for the entry's title and the portal's subject:
+
+```json
+"lookup": { "name": "Google", "url": "https://www.google.com/search?q={searchTerms}" }
+```
+
+`url` is an [OpenSearch URL template](https://github.com/dewitt/opensearch), so
+any search engine that has one will do; its optional parameters are left empty.
+The subject is the portal's title, unless `subject` names a better one to search
+for. The portal sends nothing to the search engine itself.
+
 ## Submitting a page
 
 A curator submits an address in the inbox, or with the bookmarklet shown

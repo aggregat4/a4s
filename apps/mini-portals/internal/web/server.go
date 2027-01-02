@@ -58,6 +58,8 @@ type Config struct {
 	// Places finds places by name for curators, nil for a portal that
 	// names no search.
 	Places PlaceFinder
+	// Lookup is the web search that curators are linked to, nil for none.
+	Lookup *config.Lookup
 	// Curators are the users who may curate: OIDC subjects, or the dev
 	// user in dev mode.
 	Curators []string

@@ -34,7 +34,7 @@
                 {{range .LocationProposals}}
                 <tr data-latitude="{{.Location.Latitude}}" data-longitude="{{.Location.Longitude}}">
                     <td><input type="checkbox" name="location" value="{{.ID}}" aria-label="Add {{coordinates .Location}} to {{.EntryTitle}}"{{if not .Located}} checked{{end}}></td>
-                    <th scope="row"><a href="/curate/entries/{{.EntryID}}">{{.EntryTitle}}</a>{{with .EntryYear}} <span class="muted">{{.}}</span>{{end}}{{if .Located}} <span class="muted">has a location by now</span>{{end}}</th>
+                    <th scope="row"><a href="/curate/entries/{{.EntryID}}">{{.EntryTitle}}</a>{{with .EntryYear}} <span class="muted">{{.}}</span>{{end}}{{if .Located}} <span class="muted">has a location by now</span>{{end}}{{if $.Lookup}} <span class="muted">{{template "lookup" lookupFor $ .EntryTitle}}</span>{{end}}</th>
                     <td><a href="{{mapURL .Location}}">{{coordinates .Location}}</a>{{with .Wikidata}} <span class="muted">from <a href="https://www.wikidata.org/wiki/{{.}}">{{.}}</a></span>{{end}}
                         {{if $.Map}}<input type="hidden" name="corrected-{{.ID}}" value="{{with .Corrected}}{{coordinates .}}{{end}}">
                         <span class="location-moved"><output></output> <button class="map-undo" type="button" aria-label="Undo moving the location of {{.EntryTitle}}" hidden>Undo</button></span>{{end}}</td>
@@ -59,7 +59,7 @@
     <p class="submit-help">These are not on the map. Some never will be, such as unbuilt designs; enter the location of the others on their page.</p>
     <ul class="health-list">
         {{range .Unlocated}}
-        <li><a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}</li>
+        <li><a href="/curate/entries/{{.ID}}">{{.Title}}</a>{{with .Year}} <span class="muted">{{.}}</span>{{end}}{{if $.Lookup}} <span class="muted">· {{template "lookup" lookupFor $ .Title}}</span>{{end}}</li>
         {{end}}
     </ul>
     {{else}}

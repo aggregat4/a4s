@@ -128,6 +128,7 @@ func run() error {
 		Currency:    portal.Budget.Currency,
 		ImageLimits: imageimport.Limits(portal.Images),
 		Map:         portal.Map,
+		Lookup:      portal.Lookup,
 		Client:      web.EmbeddedClient(),
 	}
 	if dir := os.Getenv("MINIPORTALS_CLIENT_DIR"); dir != "" {

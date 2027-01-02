@@ -45,6 +45,9 @@ type Portal struct {
 	Search     *Search     `json:"search"`
 	Monitoring *Monitoring `json:"monitoring"`
 	Finding    *Finding    `json:"finding"`
+	// Lookup is the web search that curators are linked to; without it
+	// there are no such links.
+	Lookup *Lookup `json:"lookup"`
 	// Links says how published links are checked.
 	Links Links `json:"links"`
 	// Map is the background of the maps; without it the public pages have
@@ -277,6 +280,11 @@ func Parse(data []byte) (Portal, error) {
 	p.Title = strings.TrimSpace(p.Title)
 	if p.Title == "" {
 		return Portal{}, errors.New("title is required")
+	}
+	if p.Lookup != nil {
+		if err := p.Lookup.complete(p.Title); err != nil {
+			return Portal{}, err
+		}
 	}
 	if p.Budget.Currency == "" {
 		p.Budget.Currency = "USD"

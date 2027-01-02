@@ -9,6 +9,11 @@
     // remove it to turn the search for places off.
     "places": "https://nominatim.openstreetmap.org/search"
   },
+  // Linked to while reviewing entries, as an OpenSearch URL template.
+  "lookup": {
+    "name": "Google",
+    "url": "https://www.google.com/search?q={searchTerms}"
+  },
   "budget": {
     "currency": "USD",
     "monthly": 5

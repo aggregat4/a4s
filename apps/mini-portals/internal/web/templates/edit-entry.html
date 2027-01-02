@@ -12,7 +12,7 @@
     </form>
 </section>
 {{else}}
-<p><a href="{{entryPath .Entry.ID .Entry.Slug}}">View the public page</a></p>
+<p><a href="{{entryPath .Entry.ID .Entry.Slug}}">View the public page</a>{{if .Lookup}} · {{template "lookup" lookupFor . .Entry.Title}}{{end}}</p>
 <form class="verification" method="post" action="/curate/entries/{{.Entry.ID}}/{{if .Entry.Verified.IsZero}}verify{{else}}unverify{{end}}">
     {{if .Entry.Verified.IsZero}}
     <p><strong>Unverified.</strong> Confirm the entry once its title, year and type are checked against its sources.</p>
