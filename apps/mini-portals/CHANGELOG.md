@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.12.1] - 2027-01-02
+
 ### Changed
 
 - An entry's images are shown right after its post, before the map and the
