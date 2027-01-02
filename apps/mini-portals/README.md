@@ -318,7 +318,8 @@ a link to any other address is dropped. The draft is shown as a word by
 word diff against the post, with a preview, and nothing changes until it
 is approved. A draft made before the post was edited cannot replace it.
 Posts are drafted for several entries at once from the Entries page,
-after seeing what that can cost.
+after seeing what that can cost. The page shows how each draft stands until
+it is reviewed: waiting, being drafted, ready to review, or failed and why.
 
 ## Redrafting annotations
 

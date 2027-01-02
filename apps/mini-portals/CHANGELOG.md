@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- The entries list shows which posts wait to be drafted, are being drafted,
+  are ready to review or could not be drafted, and why.
+
 ## [v0.10.0] - 2027-01-02
 
 ### Added

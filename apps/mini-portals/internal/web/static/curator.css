@@ -203,6 +203,13 @@ textarea {
         border-bottom: 1px solid var(--color-border);
         text-align: start;
     }
+
+    .muted {
+        display: block;
+        color: var(--color-muted);
+        font-size: var(--font-size-sm);
+        overflow-wrap: anywhere;
+    }
 }
 
 details.card > summary {

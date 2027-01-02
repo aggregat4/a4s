@@ -171,6 +171,27 @@ func (s *Store) OpenPostDraft(ctx context.Context, entryID int64) (PostDraft, bo
 	return d, err == nil, err
 }
 
+// OpenPostDrafts returns, by entry, what OpenPostDraft does for each entry
+// that has one.
+func (s *Store) OpenPostDrafts(ctx context.Context) (map[int64]*PostDraft, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+postDraftColumns+` FROM post_drafts
+		WHERE id IN (SELECT MAX(id) FROM post_drafts GROUP BY entry_id)
+		AND state NOT IN ('approved', 'rejected')`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	open := map[int64]*PostDraft{}
+	for rows.Next() {
+		d, err := scanPostDraft(rows)
+		if err != nil {
+			return nil, err
+		}
+		open[d.EntryID] = &d
+	}
+	return open, rows.Err()
+}
+
 // PostDraftByID returns one draft.
 func (s *Store) PostDraftByID(ctx context.Context, id int64) (PostDraft, error) {
 	d, err := scanPostDraft(s.db.QueryRowContext(ctx, `SELECT `+postDraftColumns+` FROM post_drafts WHERE id = ?`, id))

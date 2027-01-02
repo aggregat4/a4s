@@ -103,6 +103,8 @@ type curatorPage struct {
 	PostDiff     []textdiff.Part
 	PostOutdated bool
 	PostCost     string
+	// PostDrafts are, by entry, the drafts of posts not yet reviewed.
+	PostDrafts map[int64]*store.PostDraft
 	// PostSourcesChanged are the entry's links whose pages changed since
 	// its post was drafted from them.
 	PostSourcesChanged []store.ChangedLink
@@ -473,6 +475,12 @@ func (s *server) renderEntries(w http.ResponseWriter, r *http.Request, status in
 	}
 	page.Types = types(page.Entries)
 	page.Researching = s.Researching
+	if s.Researching {
+		if page.PostDrafts, err = s.Store.OpenPostDrafts(r.Context()); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
 	s.renderCurator(w, r, status, "entries", page)
 }
 
