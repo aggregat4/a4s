@@ -138,3 +138,17 @@ func TestMapNeedsATileAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenverseSettings(t *testing.T) {
+	p, err := Parse([]byte(`{"title": "Ando", "images": {"openverse": {}}}`))
+	require.NoError(t, err)
+	assert.Equal(t, &Openverse{
+		Licences: []string{"by", "by-sa", "cc0", "pdm"}, Names: 3, PerEntry: 4, PerCreator: 2,
+		Endpoint: "https://api.openverse.org/v1",
+	}, p.Images.Openverse)
+
+	_, err = Parse([]byte(`{"title": "Ando", "images": {"openverse": {"licences": ["by-nd"]}}}`))
+	assert.ErrorContains(t, err, "allows no changes")
+	_, err = Parse([]byte(`{"title": "Ando", "images": {"openverse": {"licences": ["free"]}}}`))
+	assert.ErrorContains(t, err, "not a licence")
+}

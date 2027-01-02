@@ -489,4 +489,10 @@ var schema = []migrations.Migration{
 		ALTER TABLE images ADD COLUMN described_by TEXT NOT NULL DEFAULT '';
 		ALTER TABLE images ADD COLUMN description_error TEXT NOT NULL DEFAULT '';
 	`},
+	{SequenceId: 22, Sql: `
+		-- Where an import looks: at the address in url, or at Openverse for
+		-- the entry's names, when url is the same search on its site.
+		ALTER TABLE image_imports ADD COLUMN source TEXT NOT NULL DEFAULT 'address'
+			CHECK (source IN ('address', 'openverse'));
+	`},
 }

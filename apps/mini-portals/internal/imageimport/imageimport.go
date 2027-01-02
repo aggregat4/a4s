@@ -2,7 +2,8 @@
 // page or file on Wikimedia Commons, an image file, or a web page whose
 // pictures are taken. Pictures from Commons bring their licence and author;
 // the others are proposed with an unknown licence and stay private until a
-// curator publishes them.
+// curator publishes them. It also searches Openverse for openly licensed
+// pictures of an entry.
 package imageimport
 
 import (
@@ -27,12 +28,14 @@ type Importer struct {
 	store    *store.Store
 	fetcher  *fetch.Fetcher
 	settings config.Images
+	pictures PictureSearcher
 }
 
 // New returns an Importer. Every request, Commons' API included, goes
-// through fetcher, so that it waits its turn at its site.
-func New(db *store.Store, fetcher *fetch.Fetcher, settings config.Images) *Importer {
-	return &Importer{store: db, fetcher: fetcher, settings: settings}
+// through fetcher, so that it waits its turn at its site. pictures searches
+// for openly licensed pictures; nil when the portal does not.
+func New(db *store.Store, fetcher *fetch.Fetcher, settings config.Images, pictures PictureSearcher) *Importer {
+	return &Importer{store: db, fetcher: fetcher, settings: settings, pictures: pictures}
 }
 
 // Limits are the limits a portal's image settings set on each image.

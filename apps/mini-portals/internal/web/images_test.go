@@ -252,7 +252,7 @@ func importing(t *testing.T, commonsAPI string) (*testPortal, *submit.Worker) {
 		Now: func() time.Time { return testNow },
 	})
 	worker := &submit.Worker{Store: db, Fetcher: fetcher,
-		Images: imageimport.New(db, fetcher, portal.Images)}
+		Images: imageimport.New(db, fetcher, portal.Images, nil)}
 	return newPortal(t, db, Config{DevUser: "curator", ImageLimits: imageimport.Limits(portal.Images)}), worker
 }
 

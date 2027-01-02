@@ -190,6 +190,38 @@ func (s *server) importImages(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(id, 10)+"#images", http.StatusSeeOther)
 }
 
+// findOpenImages asks the worker to search for openly licensed pictures of
+// an entry.
+func (s *server) findOpenImages(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	err := s.Store.QueueOpenImages(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		s.notFound(w, r)
+		return
+	case err != nil && !errors.Is(err, store.ErrAlreadyKnown):
+		s.internalError(w, err)
+		return
+	}
+	s.wakeWorker()
+	http.Redirect(w, r, "/curate/entries/"+strconv.FormatInt(id, 10)+"#images", http.StatusSeeOther)
+}
+
+// findOpenImagesForBare does as findOpenImages for every entry without an
+// image.
+func (s *server) findOpenImagesForBare(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.Store.QueueOpenImagesForBare(r.Context()); err != nil {
+		s.internalError(w, err)
+		return
+	}
+	s.wakeWorker()
+	http.Redirect(w, r, "/curate/images", http.StatusSeeOther)
+}
+
 // updateImage saves what a curator set on one of an entry's images.
 func (s *server) updateImage(w http.ResponseWriter, r *http.Request) {
 	s.changeImage(w, r, func(img store.Image) error {
@@ -259,6 +291,13 @@ func (s *server) renderImages(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	page.Describing = s.Describing
+	if s.OpenImages {
+		page.OpenImages = true
+		if page.OpenImageSearches, err = s.Store.OpenImageSearches(r.Context()); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
 	s.renderCurator(w, r, status, "images", page)
 }
 

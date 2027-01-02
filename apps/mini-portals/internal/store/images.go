@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -471,10 +472,18 @@ func (s *Store) KnownImageFile(ctx context.Context, entryID int64, fileURL strin
 	return known, err
 }
 
-// ImageImport is a request to look for images at an address.
+// Where an image import looks.
+const (
+	ImportAddress   = "address"
+	ImportOpenverse = "openverse"
+)
+
+// ImageImport is a request to look for images at an address, or with
+// Openverse, when URL is the search on its site.
 type ImageImport struct {
 	ID       int64
 	EntryID  int64
+	Source   string // ImportAddress or ImportOpenverse
 	URL      string
 	State    string // "queued", "working", "done" or "failed"
 	Proposed int
@@ -518,6 +527,71 @@ func queueImageImport(ctx context.Context, tx *sql.Tx, entryID int64, url string
 	return res.LastInsertId()
 }
 
+// QueueOpenImages asks for openly licensed pictures of an entry to be
+// searched for. It fails with ErrAlreadyKnown while such a search waits.
+func (s *Store) QueueOpenImages(ctx context.Context, entryID int64) error {
+	if _, err := s.Entry(ctx, entryID); err != nil {
+		return err
+	}
+	n, err := s.queueOpenImages(ctx, `e.id = ?`, entryID)
+	if err == nil && n == 0 {
+		return ErrAlreadyKnown
+	}
+	return err
+}
+
+// QueueOpenImagesForBare does as QueueOpenImages for every entry in the
+// catalog that has no image and none waiting for review. It returns how many
+// searches it queued.
+func (s *Store) QueueOpenImagesForBare(ctx context.Context) (int, error) {
+	return s.queueOpenImages(ctx, `e.discarded IS NULL AND NOT EXISTS (SELECT 1 FROM images WHERE entry_id = e.id)`)
+}
+
+func (s *Store) queueOpenImages(ctx context.Context, where string, args ...any) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT e.id, e.title FROM entries e WHERE `+where+`
+		AND NOT EXISTS (SELECT 1 FROM image_imports
+			WHERE entry_id = e.id AND source = 'openverse' AND state IN ('queued', 'working'))
+		ORDER BY e.id`, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = rows.Close() }()
+	var entries []Entry
+	for rows.Next() {
+		var e Entry
+		if err := rows.Scan(&e.ID, &e.Title); err != nil {
+			return 0, err
+		}
+		entries = append(entries, e)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	now := s.timestamp()
+	for _, e := range entries {
+		search := "https://openverse.org/search/image?" + url.Values{"q": {e.Title}}.Encode()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO image_imports (entry_id, source, url, state, created, updated)
+			VALUES (?, 'openverse', ?, 'queued', ?, ?)`, e.ID, search, now, now); err != nil {
+			return 0, err
+		}
+	}
+	return len(entries), tx.Commit()
+}
+
+// OpenImageSearches counts the searches for openly licensed pictures that
+// wait or are under way.
+func (s *Store) OpenImageSearches(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM image_imports
+		WHERE source = 'openverse' AND state IN ('queued', 'working')`).Scan(&n)
+	return n, err
+}
+
 // ClaimImageImport marks the oldest queued import as under way. It returns
 // false when none is queued.
 func (s *Store) ClaimImageImport(ctx context.Context) (ImageImport, bool, error) {
@@ -526,8 +600,8 @@ func (s *Store) ClaimImageImport(ctx context.Context) (ImageImport, bool, error)
 	err := s.db.QueryRowContext(ctx, `
 		UPDATE image_imports SET state = 'working', updated = ?
 		WHERE id = (SELECT id FROM image_imports WHERE state = 'queued' ORDER BY id LIMIT 1)
-		RETURNING id, entry_id, url, state, proposed, error, updated`, s.timestamp()).
-		Scan(&imp.ID, &imp.EntryID, &imp.URL, &imp.State, &imp.Proposed, &imp.Error, &updated)
+		RETURNING id, entry_id, source, url, state, proposed, error, updated`, s.timestamp()).
+		Scan(&imp.ID, &imp.EntryID, &imp.Source, &imp.URL, &imp.State, &imp.Proposed, &imp.Error, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ImageImport{}, false, nil
 	}
@@ -561,7 +635,7 @@ func (s *Store) FailImageImport(ctx context.Context, id int64, reason string) er
 // ImageImports returns an entry's latest imports, newest first.
 func (s *Store) ImageImports(ctx context.Context, entryID int64, limit int) ([]ImageImport, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, entry_id, url, state, proposed, error, updated FROM image_imports
+		SELECT id, entry_id, source, url, state, proposed, error, updated FROM image_imports
 		WHERE entry_id = ? ORDER BY id DESC LIMIT ?`, entryID, limit)
 	if err != nil {
 		return nil, err
@@ -571,7 +645,7 @@ func (s *Store) ImageImports(ctx context.Context, entryID int64, limit int) ([]I
 	for rows.Next() {
 		var imp ImageImport
 		var updated int64
-		if err := rows.Scan(&imp.ID, &imp.EntryID, &imp.URL, &imp.State, &imp.Proposed, &imp.Error, &updated); err != nil {
+		if err := rows.Scan(&imp.ID, &imp.EntryID, &imp.Source, &imp.URL, &imp.State, &imp.Proposed, &imp.Error, &updated); err != nil {
 			return nil, err
 		}
 		imp.Updated = time.Unix(updated, 0).UTC()

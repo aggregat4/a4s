@@ -216,6 +216,23 @@ can look for that page's images too, and a work from Wikidata offers its
 picture on Commons. Pictures on Commons, also those a Wikipedia page shows,
 come with their author and licence from Commons' API.
 
+With `images.openverse` in the portal's file, curators can also search
+[Openverse](https://openverse.org) for openly licensed pictures on Flickr,
+Wikimedia Commons and other sites: for one entry on its page, or for every
+entry without an image on the Images page. Up to three of an entry's names
+are searched for, and only pictures whose title or tags have one of its names
+are proposed: at most four at a time, two by one photographer. Pictures that
+name the portal's `subject` come first. CC BY, CC BY-SA, CC0 and Public
+Domain Mark are taken unless `licences` says otherwise. Openverse does not
+vouch for licences, so look at a picture's page before publishing it.
+
+Openverse needs a free registration, with the address confirmed by the link
+it sends ([how to register](https://api.openverse.org/v1/#tag/auth)). Set
+`MINIPORTALS_OPENVERSE_CLIENT_ID` and `MINIPORTALS_OPENVERSE_CLIENT_SECRET`
+to what it gives. Its [terms](https://docs.openverse.org/terms_of_service.html)
+ask for a note that the site uses it, which the public pages then have in
+their footer.
+
 An image can have a description for those who cannot see it, who get the
 entry's title otherwise. With a model that takes images (`"reads_images": true`
 in its settings), the description of each image that waits for review is

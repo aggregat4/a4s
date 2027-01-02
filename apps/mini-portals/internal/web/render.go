@@ -123,10 +123,13 @@ type portal struct {
 	Description string
 	// HasMap tells whether there is an overview map to link to.
 	HasMap bool
+	// OpenImages tells whether pictures are searched for with Openverse,
+	// whose terms ask for a note.
+	OpenImages bool
 }
 
 func (s *server) portal() portal {
-	return portal{Title: s.Title, Description: s.Description, HasMap: s.Map != nil}
+	return portal{Title: s.Title, Description: s.Description, HasMap: s.Map != nil, OpenImages: s.OpenImages}
 }
 
 func (s *server) renderPublic(w http.ResponseWriter, status int, name string, data publicPage) {

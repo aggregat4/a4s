@@ -10,6 +10,14 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Curators can search Openverse for openly licensed pictures: of one entry, on
+  its page, or of every entry without an image, under Images. Pictures named
+  after the entry wait for review with their photographer and licence.
+  `images.openverse` in the configuration turns it on, and it needs a free
+  registration with Openverse.
+
 ## [v0.11.0] - 2027-01-02
 
 ### Added

@@ -96,6 +96,9 @@ type Config struct {
 	// Describing tells whether a model drafts the descriptions of images
 	// that wait for review.
 	Describing bool
+	// OpenImages tells whether the portal searches Openverse for openly
+	// licensed pictures.
+	OpenImages bool
 	// ImageLimits bound uploaded images, and set the sizes kept.
 	ImageLimits   imaging.Limits
 	Currency      string
@@ -293,6 +296,10 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("GET /curate/media/{id}", s.curator(s.serveCuratorMedia))
 	mux.HandleFunc("GET /curate/media/{id}/{size}", s.curator(s.serveCuratorMedia))
 	mux.HandleFunc("GET /curate/images", s.curator(s.showImages))
+	if s.OpenImages {
+		mux.HandleFunc("POST /curate/entries/{id}/open-images", s.curator(s.findOpenImages))
+		mux.HandleFunc("POST /curate/images/open", s.curator(s.findOpenImagesForBare))
+	}
 	mux.HandleFunc("POST /curate/images/{id}", s.curator(s.updateImage))
 	mux.HandleFunc("POST /curate/images/{id}/delete", s.curator(s.deleteImage))
 	mux.HandleFunc("POST /curate/images/{id}/move", s.curator(s.moveImage))

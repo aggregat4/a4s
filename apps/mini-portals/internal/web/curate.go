@@ -62,6 +62,10 @@ type curatorPage struct {
 	Map *pageMap
 	// Describing tells whether a model describes the proposed images.
 	Describing bool
+	// OpenImages tells whether Openverse is searched for pictures, and
+	// OpenImageSearches how many such searches wait or are under way.
+	OpenImages        bool
+	OpenImageSearches int
 	// Lookup is the web search to link to, nil for none.
 	Lookup *config.Lookup
 	// Picker tells whether the page's entry pickers have their script.
@@ -554,6 +558,7 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 		s.internalError(w, err)
 		return
 	}
+	page.OpenImages = s.OpenImages
 	page.Types = types(entries)
 	for _, e := range entries {
 		if e.ID != id {

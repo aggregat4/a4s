@@ -264,7 +264,9 @@
         <p class="hint" id="import-hint">A web page, an image, or a file on Wikimedia Commons. What is found waits under Images for review; files from Commons bring their licence and author.</p>
         <div class="actions">
             <button class="primary" type="submit">Look for images</button>
+            {{if .OpenImages}}<button type="submit" formaction="/curate/entries/{{.Entry.ID}}/open-images" formnovalidate aria-describedby="open-images-hint">Search Openverse</button>{{end}}
         </div>
+        {{if .OpenImages}}<p class="hint" id="open-images-hint">Openverse is searched for the entry's names and needs no address. It finds openly licensed pictures on Flickr, Wikimedia Commons and other sites. Save changes to the names first.</p>{{end}}
         {{if .ImageImports}}
         <ul class="import-list">
             {{range .ImageImports}}

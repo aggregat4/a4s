@@ -386,7 +386,7 @@ func (w *Worker) seedLocations(ctx context.Context) (found, proposed int, err er
 }
 
 // ImportNext works the oldest queued image import: it proposes the images
-// at its address. It returns false when none was queued.
+// at its address, or those Openverse finds for its entry. It returns false when none was queued.
 func (w *Worker) ImportNext(ctx context.Context) (bool, error) {
 	if w.Images == nil {
 		return false, nil
@@ -395,7 +395,12 @@ func (w *Worker) ImportNext(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	result, err := w.Images.Import(ctx, imp.EntryID, imp.URL)
+	var result imageimport.Result
+	if imp.Source == store.ImportOpenverse {
+		result, err = w.Images.ImportOpen(ctx, imp.EntryID)
+	} else {
+		result, err = w.Images.Import(ctx, imp.EntryID, imp.URL)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()

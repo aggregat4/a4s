@@ -116,6 +116,31 @@ type Images struct {
 	// CommonsAPI is Wikimedia Commons' API, asked for a file's licence and
 	// author.
 	CommonsAPI string `json:"commons_api"`
+	// Openverse searches for openly licensed pictures of entries; without
+	// it there is no such search.
+	Openverse *Openverse `json:"openverse"`
+}
+
+// Openverse says which pictures are taken from Openverse, a search for
+// openly licensed pictures on Flickr, Wikimedia Commons and other sites. Its
+// client ID and secret come from the environment.
+type Openverse struct {
+	// Licences are the licences taken, by Openverse's names: "by", "by-sa",
+	// "cc0" and "pdm" unless set. "by-nc" and "by-nc-sa" are for portals
+	// that are not commercial.
+	Licences []string `json:"licences"`
+	// Subject is what the portal is about, in the words pictures are
+	// titled or tagged with, such as "Tadao Ando". Pictures that have one
+	// of them come first.
+	Subject []string `json:"subject"`
+	// Names is how many of an entry's names are searched for.
+	Names int `json:"names"`
+	// PerEntry is the most pictures proposed for an entry at a time, and
+	// PerCreator the most of them by one photographer.
+	PerEntry   int `json:"per_entry"`
+	PerCreator int `json:"per_creator"`
+	// Endpoint is the API's address.
+	Endpoint string `json:"endpoint"`
 }
 
 // Seed is where a portal's catalog is proposed from.
@@ -328,6 +353,11 @@ func Parse(data []byte) (Portal, error) {
 	if images.CommonsAPI == "" {
 		images.CommonsAPI = "https://commons.wikimedia.org/w/api.php"
 	}
+	if images.Openverse != nil {
+		if err := images.Openverse.check(); err != nil {
+			return Portal{}, err
+		}
+	}
 	if err := p.checkSearch(); err != nil {
 		return Portal{}, err
 	}
@@ -422,6 +452,38 @@ func Parse(data []byte) (Portal, error) {
 // sets none.
 func DefaultUserAgent(baseURL string) string {
 	return "MiniPortals/1 (+" + baseURL + "; https://github.com/aggregat4/a4s)"
+}
+
+// check checks the Openverse settings and fills in their defaults.
+func (o *Openverse) check() error {
+	if len(o.Licences) == 0 {
+		o.Licences = []string{"by", "by-sa", "cc0", "pdm"}
+	}
+	for _, licence := range o.Licences {
+		switch licence {
+		case "by", "by-sa", "by-nc", "by-nc-sa", "cc0", "pdm":
+		case "by-nd", "by-nc-nd":
+			return fmt.Errorf("images.openverse.licences: %q allows no changes, and the portal crops pictures", licence)
+		default:
+			return fmt.Errorf("images.openverse.licences: %q is not a licence Openverse knows", licence)
+		}
+	}
+	for _, d := range []struct {
+		value *int
+		def   int
+	}{{&o.Names, 3}, {&o.PerEntry, 4}, {&o.PerCreator, 2}} {
+		if *d.value == 0 {
+			*d.value = d.def
+		}
+		if *d.value < 0 {
+			return errors.New("images.openverse settings must not be negative")
+		}
+	}
+	if o.Endpoint == "" {
+		o.Endpoint = "https://api.openverse.org/v1"
+	}
+	o.Endpoint = strings.TrimRight(o.Endpoint, "/")
+	return nil
 }
 
 // checkSearch checks the search, monitoring and finding settings and fills

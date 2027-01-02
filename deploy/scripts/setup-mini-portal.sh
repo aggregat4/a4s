@@ -10,10 +10,10 @@
 # - a DNS record for the portal's name (MINIPORTALS_BASE_URL in
 #   env/mini-portals-<portal>.env.example) pointing at this host;
 # - the release archive and its .sha256 in ~/a4s-deploy/releases;
-# - for a portal whose portal.json names a model or search settings, their
-#   API keys in ~/a4s-deploy/secrets/mini-portals-<portal>/model.key and
-#   search.key. They are written into the env file and the key files are
-#   removed.
+# - for a portal whose portal.json names a model, search or Openverse
+#   settings, their API keys in ~/a4s-deploy/secrets/mini-portals-<portal>/
+#   model.key, search.key, openverse-id.key and openverse-secret.key. They
+#   are written into the env file and the key files are removed.
 # The curator is the email an OpenID Provider user signs in with; without
 # one, the provider's only verified user is taken. Every step is skipped when
 # it is already done, so a failed run can be run again.
@@ -96,12 +96,17 @@ if [ ! -f "$ENV_FILE" ]; then
   search_key=replace-with-brave-search-api-key
   [ ! -f "${SECRETS}/model.key" ] || model_key=$(tr -d '[:space:]' <"${SECRETS}/model.key")
   [ ! -f "${SECRETS}/search.key" ] || search_key=$(tr -d '[:space:]' <"${SECRETS}/search.key")
+  openverse_id=replace-with-openverse-client-id
+  openverse_secret=replace-with-openverse-client-secret
+  [ ! -f "${SECRETS}/openverse-id.key" ] || openverse_id=$(tr -d '[:space:]' <"${SECRETS}/openverse-id.key")
+  [ ! -f "${SECRETS}/openverse-secret.key" ] || openverse_secret=$(tr -d '[:space:]' <"${SECRETS}/openverse-secret.key")
   tmp=$(mktemp)
   chmod 0600 "$tmp"
   # The values go through the environment, not sed, so that no character
   # in them is taken as part of an expression.
   CLIENT_SECRET=$(openssl rand -base64 32) SESSION_KEY=$(openssl rand -base64 32) \
     MODEL_KEY=$model_key SEARCH_KEY=$search_key CURATOR=$CURATOR \
+    OPENVERSE_ID=$openverse_id OPENVERSE_SECRET=$openverse_secret \
     python3 - "$EXAMPLE" >"$tmp" <<'EOF'
 import os, sys
 values = {
@@ -109,6 +114,8 @@ values = {
     "MINIPORTALS_SESSION_KEY": os.environ["SESSION_KEY"],
     "MINIPORTALS_MODEL_API_KEY": os.environ["MODEL_KEY"],
     "MINIPORTALS_SEARCH_API_KEY": os.environ["SEARCH_KEY"],
+    "MINIPORTALS_OPENVERSE_CLIENT_ID": os.environ["OPENVERSE_ID"],
+    "MINIPORTALS_OPENVERSE_CLIENT_SECRET": os.environ["OPENVERSE_SECRET"],
     "MINIPORTALS_CURATORS": os.environ["CURATOR"],
 }
 for line in open(sys.argv[1]):

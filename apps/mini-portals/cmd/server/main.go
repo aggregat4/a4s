@@ -19,6 +19,10 @@
 //	MINIPORTALS_SEARCH_API_KEY the key for the portal's search provider;
 //	                          needed when the portal file has search
 //	                          settings
+//	MINIPORTALS_OPENVERSE_CLIENT_ID, MINIPORTALS_OPENVERSE_CLIENT_SECRET
+//	                          the portal's registration with Openverse;
+//	                          needed when the portal file has Openverse
+//	                          settings
 //	MINIPORTALS_CLIENT_DIR    serve the map client from this directory instead
 //	                          of the one in the binary
 //	MINIPORTALS_AUTH_MODE     "oidc" (default) or "dev"
@@ -56,6 +60,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/openverse"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/places"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/research"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
@@ -114,7 +119,22 @@ func run() error {
 		}),
 		Wake: wake,
 	}
-	worker.Images = imageimport.New(db, worker.Fetcher, portal.Images)
+	var pictures imageimport.PictureSearcher
+	if settings := portal.Images.Openverse; settings != nil {
+		pictures, err = openverse.New(openverse.Options{
+			Endpoint:     settings.Endpoint,
+			ClientID:     os.Getenv("MINIPORTALS_OPENVERSE_CLIENT_ID"),
+			ClientSecret: os.Getenv("MINIPORTALS_OPENVERSE_CLIENT_SECRET"),
+			UserAgent:    portal.Fetch.UserAgent,
+			// Openverse allows 100 requests a minute.
+			Interval: time.Second,
+		})
+		if err != nil {
+			return fmt.Errorf("%w (set MINIPORTALS_OPENVERSE_CLIENT_ID and MINIPORTALS_OPENVERSE_CLIENT_SECRET)", err)
+		}
+		log.Printf("searching Openverse for pictures")
+	}
+	worker.Images = imageimport.New(db, worker.Fetcher, portal.Images, pictures)
 	worker.Links = linkcheck.New(db, worker.Fetcher, portal.Links)
 	worker.LinksPerRun = portal.Links.PerRun
 	cfg := web.Config{
@@ -127,6 +147,7 @@ func run() error {
 		Wake:        wake,
 		Currency:    portal.Budget.Currency,
 		ImageLimits: imageimport.Limits(portal.Images),
+		OpenImages:  portal.Images.Openverse != nil,
 		Map:         portal.Map,
 		Lookup:      portal.Lookup,
 		Client:      web.EmbeddedClient(),

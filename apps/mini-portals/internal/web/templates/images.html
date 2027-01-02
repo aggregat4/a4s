@@ -1,7 +1,17 @@
 {{define "title"}}Images{{end}}
 {{define "main"}}
 <h1>Images</h1>
-<p>Pictures found at the addresses you gave, waiting for review. Approving one adds it to the entry; it is shown to the public only when published.</p>
+<p>Pictures found at the addresses you gave{{if .OpenImages}} or with Openverse{{end}}, waiting for review. Approving one adds it to the entry; it is shown to the public only when published.</p>
+{{if .OpenImages}}
+<form class="card stack" method="post" action="/curate/images/open" aria-labelledby="open-images-heading">
+    <h2 id="open-images-heading">Openly licensed pictures</h2>
+    <p class="hint" id="open-images-hint">Searches Openverse for every entry without an image. Check each picture's page before publishing it: its licence may have changed since Openverse saw it.</p>
+    {{with .OpenImageSearches}}<p>{{.}} {{if eq . 1}}entry is{{else}}entries are{{end}} still to be searched for; reload the page to see what was found.</p>{{end}}
+    <div class="actions">
+        <button type="submit" aria-describedby="open-images-hint">Search for entries without images</button>
+    </div>
+</form>
+{{end}}
 {{if .Images}}
 <ol class="proposal-list">
     {{range .Images}}
