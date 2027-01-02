@@ -10,6 +10,8 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+## [v0.10.0] - 2027-01-02
+
 ### Added
 
 - The model drafts the descriptions of images that wait for review, when
