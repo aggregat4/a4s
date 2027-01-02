@@ -35,12 +35,14 @@ how many of its proposals were kept.
 | Purpose | Source | Turned on by | Key | Cost and limits | Terms |
 | --- | --- | --- | --- | --- | --- |
 | [Entries](#finding-entries) | Wikidata | `seed.wikidata` | none | free; a query may take a minute | data in the public domain ([CC0](https://www.wikidata.org/wiki/Wikidata:Licensing)) |
+| [Entries](#finding-entries) | Wikimedia Commons | `seed.commons` | none | free; asked [one request at a time](https://www.mediawiki.org/wiki/API:Etiquette) | facts only; pictures as below |
 | [Locations](#filling-in-locations) | Wikidata | `seed.wikidata` | none | as above | as above |
 | [Locations](#filling-in-locations) | Nominatim | `map.places` | none | free; one request a second, none automatic | [usage policy](https://operations.osmfoundation.org/policies/nominatim/); credit OpenStreetMap |
 | [Links](#finding-links) | Brave Search | `search`, with `monitoring` or `finding` | `MINIPORTALS_SEARCH_API_KEY` | `price_per_query`, within `budget.monitoring` | [terms](https://api-dashboard.search.brave.com/terms-of-service); only the addresses are used |
 | [Links](#finding-links) | Feeds | `monitoring.feeds` | none | free; drafting what they give is paid | each site's own |
 | [Pictures](#finding-pictures) | Openverse | `images.openverse` | `MINIPORTALS_OPENVERSE_CLIENT_ID` and `_SECRET` | free; 100 searches a minute, 10,000 a day | [terms](https://docs.openverse.org/terms_of_service.html): a note in the footer |
-| [Pictures](#finding-pictures) | Pages and files, Wikimedia Commons' among them | always on | none | free; `images.per_source` from one address | each picture's licence |
+| [Pictures](#finding-pictures) | Wikimedia Commons | always on | none | free; `images.per_source` from one category | each picture's licence, which [asks for credit](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) |
+| [Pictures](#finding-pictures) | Pages and files | always on | none | free; `images.per_source` from one address | unknown, so pictures stay private until a curator decides |
 
 The services are asked one request at a time. One that asks for a pause, or
 says that a limit is reached, is left alone until it is over
@@ -68,7 +70,20 @@ missed before. Nothing reviewed comes back: a run proposes only items that
 are neither an entry nor were proposed before, and says how many works it
 found, how many of them were new and how many known already.
 
-Works that Wikidata lacks come in through drafting: a submitted page that
+Wikimedia Commons can add to these. `seed.commons` names a category there that
+has a subcategory for each work:
+
+```json
+"seed": { "wikidata": { … }, "commons": { "category": "Buildings by Andō Tadao" } }
+```
+
+"Propose works from Commons", on the same page, proposes each work that is
+neither an entry nor was proposed before, by its Wikidata item, its category or
+a name. Wikidata gives the details of those linked to it; the others have their
+category's name and location, and need a closer look. For an entry without an
+image that has a category there, the run also looks for pictures in it, once.
+
+Works that neither has come in through drafting: a submitted page that
 is on topic but fits no entry becomes a proposal for a new entry. When the
 new work shares a name with an entry, the page is proposed as a link for
 that entry instead; when it shares one with a new entry waiting for review,
@@ -155,12 +170,14 @@ settings.
 ### Finding pictures
 
 An entry's curator page looks for images at an address:
-a web page, an image file, or a file on Wikimedia Commons. Looking happens
+a web page, an image file, or a file or category on Wikimedia Commons. Looking happens
 in the background and follows robots.txt; what is found waits on the
 Images page for review. Approving a link, or a new entry with a first link,
 can look for that page's images too, and a work from Wikidata offers its
 picture on Commons. Pictures on Commons, also those a Wikipedia page shows,
 come with their author and licence from Commons' API.
+From a category, up to `images.per_source` (6) of its first 50 files are
+proposed, each photographer's first before anyone's second.
 
 With `images.openverse` in the portal's file, curators can also search
 [Openverse](https://openverse.org) for openly licensed pictures on Flickr,

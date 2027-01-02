@@ -32,6 +32,8 @@ type Worker struct {
 	Drafter *draft.Drafter
 	// Seeder is nil when the portal has no seed settings.
 	Seeder *seed.Seeder
+	// Commons is nil when they name no category on Wikimedia Commons.
+	Commons *seed.Commons
 	// Images proposes images; nil leaves image imports queued.
 	Images *imageimport.Importer
 	// Monitor works search runs; nil leaves them queued.
@@ -307,21 +309,25 @@ func (w *Worker) SeedNext(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	if w.Seeder == nil {
-		return true, w.Store.FailSeedRun(ctx, id, "The portal's file has no seed settings.")
+	if w.Seeder == nil || (kind == store.SeedCommons && w.Commons == nil) {
+		return true, w.Store.FailSeedRun(ctx, id, "The portal's file has no settings for this.")
 	}
-	seed := w.seedWorks
-	if kind == store.SeedLocations {
-		seed = w.seedLocations
+	var found, proposed, pictured int
+	switch kind {
+	case store.SeedLocations:
+		found, proposed, err = w.seedLocations(ctx)
+	case store.SeedCommons:
+		found, proposed, pictured, err = w.seedCommons(ctx)
+	default:
+		found, proposed, err = w.seedWorks(ctx)
 	}
-	found, proposed, err := seed(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
 		return true, w.Store.FailSeedRun(ctx, id, err.Error())
 	}
-	return true, w.Store.FinishSeedRun(ctx, id, found, proposed)
+	return true, w.Store.FinishSeedRun(ctx, id, found, proposed, pictured)
 }
 
 func (w *Worker) seedWorks(ctx context.Context) (found, proposed int, err error) {
@@ -331,6 +337,15 @@ func (w *Worker) seedWorks(ctx context.Context) (found, proposed int, err error)
 	}
 	proposed, err = w.Store.ProposeEntries(ctx, proposals)
 	return len(proposals), proposed, err
+}
+
+func (w *Worker) seedCommons(ctx context.Context) (found, proposed, pictured int, err error) {
+	works, err := w.Commons.Proposals(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	proposed, pictured, err = w.Store.ProposeCommonsWorks(ctx, works)
+	return len(works), proposed, pictured, err
 }
 
 func (w *Worker) seedLocations(ctx context.Context) (found, proposed int, err error) {

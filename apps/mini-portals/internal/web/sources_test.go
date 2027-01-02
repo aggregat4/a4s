@@ -49,7 +49,7 @@ func TestSourcesSayWhatBecameOfTheirPictures(t *testing.T) {
 	assert.Contains(t, text, "Proposed 3 pictures for Koshino House.")
 	assert.Contains(t, text, "Images 1 approved, 1 rejected, 1 waiting.")
 	assert.Contains(t, text, "Failed. For Koshino House. the address answered 404 Not Found", "pages have their own run")
-	assert.Equal(t, 1, strings.Count(text, "None proposed yet. Choose an entry"), "and their own count")
+	assert.Equal(t, 2, strings.Count(text, "Images None proposed yet."), "and their own count, as Commons does")
 
 	// A picture removed after it was approved was no good either.
 	require.Equal(t, http.StatusSeeOther, p.post("/curate/images/"+itoa(proposed[0].ID)+"/delete", nil).status)

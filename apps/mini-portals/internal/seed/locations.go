@@ -23,6 +23,18 @@ var pointPattern = regexp.MustCompile(`^Point\((\S+) (\S+)\)$`)
 
 // LocationsQuery is the SPARQL query for the coordinates of items.
 func LocationsQuery(items []string) (string, error) {
+	values, err := itemValues(items)
+	if err != nil {
+		return "", err
+	}
+	return `SELECT ?item ?coordinates WHERE {
+  VALUES ?item {` + values + ` }
+  ?item wdt:P625 ?coordinates .
+}`, nil
+}
+
+// itemValues lists items for a query's VALUES.
+func itemValues(items []string) (string, error) {
 	var values strings.Builder
 	for _, item := range items {
 		if !itemPattern.MatchString(item) {
@@ -30,10 +42,7 @@ func LocationsQuery(items []string) (string, error) {
 		}
 		values.WriteString(" wd:" + item)
 	}
-	return `SELECT ?item ?coordinates WHERE {
-  VALUES ?item {` + values.String() + ` }
-  ?item wdt:P625 ?coordinates .
-}`, nil
+	return values.String(), nil
 }
 
 // Locations asks Wikidata where items are. The answer has no entry for an

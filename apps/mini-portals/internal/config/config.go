@@ -146,6 +146,16 @@ type Openverse struct {
 // Seed is where a portal's catalog is proposed from.
 type Seed struct {
 	Wikidata Wikidata `json:"wikidata"`
+	// Commons adds the works that have a category on Wikimedia Commons;
+	// without it only Wikidata is asked.
+	Commons *Commons `json:"commons"`
+}
+
+// Commons selects a category on Wikimedia Commons whose subcategories are
+// one work each, such as "Buildings by Andō Tadao". It is read with the
+// API in images.commons_api.
+type Commons struct {
+	Category string `json:"category"`
 }
 
 // Wikidata selects a portal's works: every item whose Property names Item,
@@ -408,6 +418,12 @@ func Parse(data []byte) (Portal, error) {
 		}
 		if w.Endpoint == "" {
 			w.Endpoint = "https://query.wikidata.org/sparql"
+		}
+		if c := p.Seed.Commons; c != nil {
+			c.Category = strings.TrimSpace(strings.TrimPrefix(c.Category, "Category:"))
+			if c.Category == "" {
+				return Portal{}, errors.New("seed.commons needs a category")
+			}
 		}
 	}
 	if m := p.Model; m != nil {

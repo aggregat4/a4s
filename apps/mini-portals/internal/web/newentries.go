@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/commons"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
@@ -39,6 +40,17 @@ func (s *server) renderNewEntries(w http.ResponseWriter, r *http.Request, status
 			page.SeedRun = &run
 		}
 	}
+	if s.CommonsCategory != "" {
+		page.CommonsURL = commons.CategoryURL(s.CommonsCategory)
+		run, ok, err := s.Store.LatestSeedRun(r.Context(), store.SeedCommons)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if ok {
+			page.CommonsRun = &run
+		}
+	}
 	s.renderCurator(w, r, status, "new-entries", page)
 }
 
@@ -54,22 +66,25 @@ func appendType(types []string, t string) []string {
 	return append(types, t)
 }
 
-// seedCatalog queues a seed run for the worker.
-func (s *server) seedCatalog(w http.ResponseWriter, r *http.Request) {
-	if !s.Seeding {
-		s.notFound(w, r)
-		return
-	}
-	if _, err := s.Store.QueueSeed(r.Context(), store.SeedWorks); err != nil {
-		if errors.Is(err, store.ErrAlreadyKnown) {
-			s.renderNewEntries(w, r, http.StatusBadRequest, curatorPage{Error: "The catalog is being seeded already."})
+// seedCatalog queues a seed run of a kind for the worker, when the portal
+// has the source it asks.
+func (s *server) seedCatalog(kind string, offered bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !offered {
+			s.notFound(w, r)
 			return
 		}
-		s.internalError(w, err)
-		return
+		if _, err := s.Store.QueueSeed(r.Context(), kind); err != nil {
+			if errors.Is(err, store.ErrAlreadyKnown) {
+				s.renderNewEntries(w, r, http.StatusBadRequest, curatorPage{Error: "The portal is asking there already."})
+				return
+			}
+			s.internalError(w, err)
+			return
+		}
+		s.wakeWorker()
+		http.Redirect(w, r, "/curate/new-entries", http.StatusSeeOther)
 	}
-	s.wakeWorker()
-	http.Redirect(w, r, "/curate/new-entries", http.StatusSeeOther)
 }
 
 // approveEntryProposal adds the entry the curator settled on, with its

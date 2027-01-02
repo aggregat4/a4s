@@ -72,6 +72,10 @@
         "en",
         "ja"
       ]
+    },
+    // Has a category for each work, some of them not in Wikidata.
+    "commons": {
+      "category": "Buildings by Andō Tadao"
     }
   }
 }

@@ -75,6 +75,9 @@ type Config struct {
 	Drafting bool
 	// Seeding tells whether the portal can seed its catalog from Wikidata.
 	Seeding bool
+	// CommonsCategory is the category on Wikimedia Commons whose
+	// subcategories are works to propose; empty for none.
+	CommonsCategory string
 	// Monitoring is what the portal looks at on a schedule, nil when it
 	// does not, and Finding tells whether a curator can search for an
 	// entry's sources. MonitoringBudget (in millionths) is what they may
@@ -306,7 +309,8 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/images/{id}/approve", s.curator(s.approveImage))
 	mux.HandleFunc("POST /curate/images/{id}/reject", s.curator(s.rejectImage))
 	mux.HandleFunc("GET /curate/new-entries", s.curator(s.showNewEntries))
-	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog))
+	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog(store.SeedWorks, s.Seeding)))
+	mux.HandleFunc("POST /curate/seed/commons", s.curator(s.seedCatalog(store.SeedCommons, s.CommonsCategory != "")))
 	mux.HandleFunc("GET /curate/places", s.curator(s.findPlaces))
 	mux.HandleFunc("GET /curate/locations", s.curator(s.showLocations))
 	mux.HandleFunc("POST /curate/locations/find", s.curator(s.findLocations))

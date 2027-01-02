@@ -1,5 +1,5 @@
-// Package imageimport proposes images for an entry from an address: a file
-// page or file on Wikimedia Commons, an image file, or a web page whose
+// Package imageimport proposes images for an entry from an address: a
+// category, file page or file on Wikimedia Commons, an image file, or a web page whose
 // pictures are taken. Pictures from Commons bring their licence and author;
 // the others are proposed with an unknown licence and stay private until a
 // curator publishes them. It also searches Openverse for openly licensed
@@ -17,6 +17,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/commons"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/fetch"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imaging"
@@ -105,6 +106,11 @@ const (
 func (im *Importer) Import(ctx context.Context, entryID int64, rawURL string) (Result, error) {
 	result := Result{source: store.ImportAddress}
 	budget := im.settings.MaxBytesPerSource
+	if name, ok := commons.CategoryName(rawURL); ok {
+		result.source = store.ImportCommons
+		err := im.importCategory(ctx, entryID, name, budget, &result)
+		return result, err
+	}
 	if name, ok := commonsFile(rawURL); ok {
 		err := im.importCommons(ctx, entryID, name, &budget, &result)
 		return result, err
@@ -212,10 +218,17 @@ func (im *Importer) importPage(ctx context.Context, entryID int64, pageURL strin
 // importCommons proposes a file on Wikimedia Commons with its licence and
 // author.
 func (im *Importer) importCommons(ctx context.Context, entryID int64, name string, budget *int64, result *Result) error {
-	info, err := im.commonsInfo(ctx, name)
+	files, err := im.commonsInfo(ctx, map[string]string{"titles": "File:" + name})
 	if err != nil {
 		return err
 	}
+	if len(files) == 0 {
+		return fmt.Errorf("Wikimedia Commons has no file %q", name)
+	}
+	return im.importCommonsFile(ctx, entryID, files[0], budget, result)
+}
+
+func (im *Importer) importCommonsFile(ctx context.Context, entryID int64, info commonsInfo, budget *int64, result *Result) error {
 	known, err := im.store.KnownImageFile(ctx, entryID, info.page)
 	if err != nil {
 		return err
@@ -261,15 +274,18 @@ func (im *Importer) tooSmall(p imaging.Processed) bool {
 
 // commonsInfo is what Commons says about a file.
 type commonsInfo struct {
-	page  string // the file's page on Commons
-	file  string // the address of a copy at most 1920 pixels wide
-	input store.ImageInput
+	page      string // the file's page on Commons
+	file      string // the address of a copy at most 1920 pixels wide
+	mediaType string // of the file as uploaded
+	input     store.ImageInput
 }
 
 // commonsWidth is a width Wikimedia keeps thumbnails at.
 const commonsWidth = 1920
 
-func (im *Importer) commonsInfo(ctx context.Context, name string) (commonsInfo, error) {
+// commonsInfo asks Commons about the files that which selects, such as by
+// "titles".
+func (im *Importer) commonsInfo(ctx context.Context, which map[string]string) ([]commonsInfo, error) {
 	query := url.Values{
 		"action":              {"query"},
 		"format":              {"json"},
@@ -278,36 +294,54 @@ func (im *Importer) commonsInfo(ctx context.Context, name string) (commonsInfo, 
 		"iiprop":              {"url|extmetadata|mime"},
 		"iiurlwidth":          {fmt.Sprint(commonsWidth)},
 		"iiextmetadatafilter": {"Artist|LicenseShortName|LicenseUrl|ObjectName|Copyrighted"},
-		"titles":              {"File:" + name},
+	}
+	for key, value := range which {
+		query.Set(key, value)
 	}
 	// The call takes its turn with the other requests to Wikimedia.
-	answerFile, err := im.fetcher.FetchAPI(ctx, im.settings.CommonsAPI+"?"+query.Encode(), "application/json", 1<<20)
+	answerFile, err := im.fetcher.FetchAPI(ctx, im.settings.CommonsAPI+"?"+query.Encode(), "application/json", 2<<20)
 	if err != nil {
-		return commonsInfo{}, fmt.Errorf("asking Wikimedia Commons: %w", err)
+		return nil, fmt.Errorf("asking Wikimedia Commons: %w", err)
 	}
 	var answer struct {
 		Query struct {
 			Pages []struct {
-				Missing   bool `json:"missing"`
-				ImageInfo []struct {
-					ThumbURL       string `json:"thumburl"`
-					URL            string `json:"url"`
-					DescriptionURL string `json:"descriptionurl"`
-					Mime           string `json:"mime"`
-					ExtMetadata    map[string]struct {
-						Value any `json:"value"`
-					} `json:"extmetadata"`
-				} `json:"imageinfo"`
+				Title     string             `json:"title"`
+				ImageInfo []commonsImageInfo `json:"imageinfo"`
 			} `json:"pages"`
 		} `json:"query"`
 	}
 	if err := json.Unmarshal(answerFile.Data, &answer); err != nil {
-		return commonsInfo{}, fmt.Errorf("reading Wikimedia Commons' answer: %w", err)
+		return nil, fmt.Errorf("reading Wikimedia Commons' answer: %w", err)
 	}
-	if len(answer.Query.Pages) == 0 || answer.Query.Pages[0].Missing || len(answer.Query.Pages[0].ImageInfo) == 0 {
-		return commonsInfo{}, fmt.Errorf("Wikimedia Commons has no file %q", name)
+	var files []commonsInfo
+	for _, page := range answer.Query.Pages {
+		// A file that does not exist has none.
+		if len(page.ImageInfo) == 0 {
+			continue
+		}
+		info, err := page.ImageInfo[0].read(strings.TrimPrefix(page.Title, "File:"))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, info)
 	}
-	info := answer.Query.Pages[0].ImageInfo[0]
+	return files, nil
+}
+
+// commonsImageInfo is a file as Commons' API describes it.
+type commonsImageInfo struct {
+	ThumbURL       string `json:"thumburl"`
+	URL            string `json:"url"`
+	DescriptionURL string `json:"descriptionurl"`
+	Mime           string `json:"mime"`
+	ExtMetadata    map[string]struct {
+		Value any `json:"value"`
+	} `json:"extmetadata"`
+}
+
+// read takes what the portal needs of the file called name.
+func (info commonsImageInfo) read(name string) (commonsInfo, error) {
 	meta := func(key string) string {
 		if v, ok := info.ExtMetadata[key]; ok {
 			if s, ok := v.Value.(string); ok {
@@ -344,8 +378,9 @@ func (im *Importer) commonsInfo(ctx context.Context, name string) (commonsInfo, 
 		}
 	}
 	return commonsInfo{
-		page: info.DescriptionURL,
-		file: file,
+		page:      info.DescriptionURL,
+		file:      file,
+		mediaType: info.Mime,
 		input: store.ImageInput{
 			Alt:         truncate(alt, 300),
 			Credit:      truncate(credit, 300),

@@ -19,6 +19,7 @@ const (
 // of each.
 const (
 	FromWikidata = "wikidata"
+	FromCommons  = "commons"
 	FromSearch   = "search"
 	FromFeed     = "feed"
 	FromCurator  = "curator"
@@ -44,7 +45,7 @@ const foundBySource = `CASE WHEN found_by LIKE 'search %' THEN 'search' WHEN fou
 // ReviewCounts counts the proposals by what they are and their source.
 func (s *Store) ReviewCounts(ctx context.Context) (map[ReviewKey]ReviewCount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT 'entries', CASE made_by WHEN 'seed' THEN 'wikidata' ELSE `+foundBySource+` END AS source,
+		SELECT 'entries', CASE made_by WHEN 'seed' THEN 'wikidata' WHEN 'commons' THEN 'commons' ELSE `+foundBySource+` END AS source,
 			SUM(state = 'pending'), SUM(state = 'approved'), SUM(state = 'rejected')
 			FROM entry_proposals GROUP BY source
 		UNION ALL SELECT 'locations', 'wikidata', SUM(state = 'pending'), SUM(state = 'approved'), SUM(state = 'rejected')

@@ -26,7 +26,7 @@ type EntryProposalInput struct {
 	// Locations are where the work is, as far as Wikidata knows.
 	Locations []Location
 	// ImageURL is the entry's picture on Wikimedia Commons, if Wikidata
-	// names one.
+	// names one, or its category there.
 	ImageURL string
 
 	// The link, empty for a seeded entry.
@@ -36,8 +36,8 @@ type EntryProposalInput struct {
 
 	SourceURL string
 	Excerpt   string
-	// MadeBy is "seed" for an entry from Wikidata and "model" for one
-	// drafted from a source; drafted ones also record their snapshot,
+	// MadeBy is "seed" for an entry from Wikidata, FromCommons for one from
+	// Wikimedia Commons, and "model" for one drafted from a source; drafted ones also record their snapshot,
 	// model, prompt version, confidence and reasons.
 	MadeBy        string
 	SnapshotID    int64
@@ -109,6 +109,137 @@ func (s *Store) ProposeEntries(ctx context.Context, proposals []EntryProposalInp
 	return added, tx.Commit()
 }
 
+// ProposeCommonsWorks adds proposals for works from Wikimedia Commons that
+// are neither an entry nor were proposed before, by their Wikidata item,
+// their category or a name. An entry without images that is one of the works
+// gets its category searched for some, once. It returns how many works it
+// proposed, and for how many entries it looks for images.
+func (s *Store) ProposeCommonsWorks(ctx context.Context, works []EntryProposalInput) (proposed, pictured int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	known, err := knownWorks(ctx, tx)
+	if err != nil {
+		return 0, 0, err
+	}
+	now := s.timestamp()
+	for _, in := range works {
+		work := known.find(in)
+		if work == nil {
+			if _, err := insertEntryProposal(ctx, tx, in, now); err != nil {
+				return 0, 0, err
+			}
+			known.add(&knownWork{wikidata: in.Wikidata}, in.SourceURL, append([]string{in.Title}, in.Aliases...))
+			proposed++
+			continue
+		}
+		if work.entryID == 0 || in.ImageURL == "" {
+			continue
+		}
+		var done bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM images WHERE entry_id = ?)
+			    OR EXISTS (SELECT 1 FROM image_imports WHERE entry_id = ? AND url = ?)`,
+			work.entryID, work.entryID, in.ImageURL).Scan(&done); err != nil {
+			return 0, 0, err
+		}
+		if !done {
+			if _, err := queueImageImport(ctx, tx, work.entryID, in.ImageURL, now); err != nil {
+				return 0, 0, err
+			}
+			pictured++
+		}
+	}
+	return proposed, pictured, tx.Commit()
+}
+
+// knownWork is an entry, or a work that was proposed as one.
+type knownWork struct {
+	entryID  int64 // 0 for a discarded entry and a proposal
+	wikidata string
+}
+
+// workIndex finds works by what they have in common with another.
+type workIndex struct {
+	byItem, bySource map[string]*knownWork
+	byName           map[string][]*knownWork
+}
+
+func (x *workIndex) add(w *knownWork, source string, names []string) {
+	if w.wikidata != "" && x.byItem[w.wikidata] == nil {
+		x.byItem[w.wikidata] = w
+	}
+	if source != "" && x.bySource[source] == nil {
+		x.bySource[source] = w
+	}
+	for _, name := range names {
+		if key := NameKey(name); key != "" {
+			x.byName[key] = append(x.byName[key], w)
+		}
+	}
+}
+
+// find returns the known work that in is, an entry if there is one, or nil.
+// Two works with a name in common are different when Wikidata has an item for
+// each.
+func (x *workIndex) find(in EntryProposalInput) *knownWork {
+	var same []*knownWork
+	if w := x.byItem[in.Wikidata]; w != nil {
+		same = append(same, w)
+	}
+	for _, name := range append([]string{in.Title}, in.Aliases...) {
+		for _, w := range x.byName[NameKey(name)] {
+			if w.wikidata == "" || in.Wikidata == "" {
+				same = append(same, w)
+			}
+		}
+	}
+	if w := x.bySource[in.SourceURL]; w != nil {
+		same = append(same, w)
+	}
+	for _, w := range same {
+		if w.entryID != 0 {
+			return w
+		}
+	}
+	if len(same) > 0 {
+		return same[0]
+	}
+	return nil
+}
+
+// knownWorks reads the entries, then the discarded ones, then the
+// proposals, so that a work is found as the first of these it is.
+func knownWorks(ctx context.Context, tx *sql.Tx) (*workIndex, error) {
+	index := &workIndex{byItem: map[string]*knownWork{}, bySource: map[string]*knownWork{}, byName: map[string][]*knownWork{}}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT 0 AS rank, id, id, COALESCE(wikidata, ''), '', title || char(10) || COALESCE(
+			(SELECT group_concat(name, char(10)) FROM entry_aliases WHERE entry_id = entries.id), '')
+			FROM entries WHERE discarded IS NULL
+		UNION ALL SELECT 1, id, 0, COALESCE(wikidata, ''), '', title || char(10) || COALESCE(
+			(SELECT group_concat(name, char(10)) FROM entry_aliases WHERE entry_id = entries.id), '')
+			FROM entries WHERE discarded IS NOT NULL
+		UNION ALL SELECT 2, id, 0, COALESCE(wikidata, ''), source_url, title || char(10) || aliases FROM entry_proposals
+		ORDER BY rank, 2`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var rank int
+		var id int64
+		var w knownWork
+		var source, names string
+		if err := rows.Scan(&rank, &id, &w.entryID, &w.wikidata, &source, &names); err != nil {
+			return nil, err
+		}
+		index.add(&w, source, strings.Split(names, "\n"))
+	}
+	return index, rows.Err()
+}
+
 // PendingEntryProposals returns the entry proposals waiting for review:
 // those drafted from a source first, then seeded ones by year.
 func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, error) {
@@ -116,7 +247,7 @@ func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, err
 		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, locations, COALESCE(wikidata, ''), image_url, url, link_title, annotation,
 			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, created
 		FROM entry_proposals WHERE state = 'pending'
-		ORDER BY made_by = 'seed', year IS NULL, year, title COLLATE NOCASE, id`)
+		ORDER BY made_by IN ('seed', 'commons'), year IS NULL, year, title COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -255,12 +386,15 @@ func pendingEntryProposal(ctx context.Context, tx *sql.Tx, id int64) (wikidata, 
 	return wikidata, sourceURL, nil
 }
 
-// What a seed run asks Wikidata for.
+// What a seed run asks for.
 const (
 	// SeedWorks looks for works the portal does not know yet.
 	SeedWorks = "works"
 	// SeedLocations looks up where the known works without a location are.
 	SeedLocations = "locations"
+	// SeedCommons looks for works, and pictures of the known ones without,
+	// on Wikimedia Commons.
+	SeedCommons = "commons"
 )
 
 // SeedRun is a request to seed the catalog, or to fill in its locations.
@@ -269,11 +403,12 @@ type SeedRun struct {
 	State    string // "queued", "working", "done" or "failed"
 	Found    int    // works found in Wikidata, or those it has a location for
 	Proposed int    // of those, the ones with something new to propose
+	Pictured int    // entries it looks for pictures of
 	Error    string
 	Updated  time.Time
 }
 
-// QueueSeed asks for a run of a kind, SeedWorks or SeedLocations. It fails
+// QueueSeed asks for a run of a kind, such as SeedWorks. It fails
 // with ErrAlreadyKnown while one of that kind is queued or under way.
 func (s *Store) QueueSeed(ctx context.Context, kind string) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -314,12 +449,12 @@ func (s *Store) ClaimSeedRun(ctx context.Context) (id int64, kind string, ok boo
 	return id, kind, err == nil, err
 }
 
-// FinishSeedRun records how many works a run found and how many of those
-// it proposed.
-func (s *Store) FinishSeedRun(ctx context.Context, id int64, found, proposed int) error {
+// FinishSeedRun records how many works a run found, how many of those it
+// proposed, and how many entries it looks for pictures of.
+func (s *Store) FinishSeedRun(ctx context.Context, id int64, found, proposed, pictured int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE seed_runs SET state = 'done', found = ?, proposed = ?, updated = ? WHERE id = ?`,
-		found, proposed, s.timestamp(), id)
+		`UPDATE seed_runs SET state = 'done', found = ?, proposed = ?, pictured = ?, updated = ? WHERE id = ?`,
+		found, proposed, pictured, s.timestamp(), id)
 	if err != nil {
 		return err
 	}
@@ -341,8 +476,8 @@ func (s *Store) LatestSeedRun(ctx context.Context, kind string) (SeedRun, bool, 
 	var run SeedRun
 	var updated int64
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, state, found, proposed, error, updated FROM seed_runs WHERE kind = ? ORDER BY id DESC LIMIT 1`, kind).
-		Scan(&run.ID, &run.State, &run.Found, &run.Proposed, &run.Error, &updated)
+		`SELECT id, state, found, proposed, pictured, error, updated FROM seed_runs WHERE kind = ? ORDER BY id DESC LIMIT 1`, kind).
+		Scan(&run.ID, &run.State, &run.Found, &run.Proposed, &run.Pictured, &run.Error, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SeedRun{}, false, nil
 	}

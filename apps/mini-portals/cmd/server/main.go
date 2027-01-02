@@ -165,6 +165,10 @@ func run() error {
 	if portal.Seed != nil {
 		worker.Seeder = seed.New(portal.Seed.Wikidata, portal.Fetch.UserAgent)
 		cfg.Seeding = true
+		if portal.Seed.Commons != nil {
+			worker.Commons = seed.NewCommons(worker.Seeder, worker.Fetcher, portal.Images.CommonsAPI, portal.Seed.Commons.Category)
+			cfg.CommonsCategory = portal.Seed.Commons.Category
+		}
 	}
 	if portal.Model != nil {
 		worker.Drafter, err = draft.New(portal, os.Getenv("MINIPORTALS_MODEL_API_KEY"), db)

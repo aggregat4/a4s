@@ -20,6 +20,24 @@
 </section>
 {{end}}
 
+{{if .CommonsURL}}
+<section class="card" aria-labelledby="commons-heading">
+    <h2 id="commons-heading">Works on Wikimedia Commons</h2>
+    <p class="submit-help" id="commons-hint">Reads <a href="{{.CommonsURL}}">a category</a> that has a subcategory for each work. Proposes the works that are not in the catalog, and looks for pictures of the entries that have none; those wait under Images. It costs nothing.</p>
+    {{with .CommonsRun}}
+    <p class="seed-state seed-{{.State}}">
+        {{if eq .State "queued"}}Waiting to ask Wikimedia Commons.
+        {{else if eq .State "working"}}Asking Wikimedia Commons.
+        {{else if eq .State "done"}}The last run, on {{date .Updated}}, found {{.Found}} {{if eq .Found 1}}work{{else}}works{{end}}, {{.Proposed}} of them new{{with .Pictured}}, and looks for pictures of {{.}} {{if eq . 1}}entry{{else}}entries{{end}}{{end}}.
+        {{else}}The last run failed: {{.Error}}{{end}}
+    </p>
+    {{end}}
+    <form method="post" action="/curate/seed/commons">
+        <button class="primary" type="submit" aria-describedby="commons-hint">Propose works from Commons</button>
+    </form>
+</section>
+{{end}}
+
 {{if .EntryProposals}}
 <ol class="proposal-list">
     {{range .EntryProposals}}
@@ -28,6 +46,7 @@
             <h2 id="entry-proposal-{{.ID}}">{{.Title}}</h2>
             <p class="proposal-meta">
                 {{if eq .MadeBy "seed"}}From Wikidata: <a href="{{.SourceURL}}">{{.Wikidata}}</a>.
+                {{else if eq .MadeBy "commons"}}From <a href="{{.SourceURL}}">its category on Wikimedia Commons</a>{{with .Wikidata}}, with details from Wikidata: <a href="https://www.wikidata.org/wiki/{{.}}">{{.}}</a>{{end}}.
                 {{else}}Drafted by {{.Model}} ({{.PromptVersion}}) from <a href="{{.SourceURL}}">{{readable .SourceURL}}</a>, which fits no entry.{{end}}
                 {{with .FoundBy}}Found by {{.}}.{{end}}
                 Proposed on {{date .Created}}.
@@ -53,10 +72,10 @@
                     <label>Title <input type="text" name="link_title" value="{{.LinkTitle}}"></label>
                     <label>Annotation <textarea name="annotation" rows="2">{{.Annotation}}</textarea></label>
                 </fieldset>
-                {{with .ImageURL}}
-                <label class="check"><input type="checkbox" name="commons_image" checked> Propose <a href="{{.}}">its picture</a> from Wikimedia Commons</label>
+                {{if .ImageURL}}
+                <label class="check"><input type="checkbox" name="commons_image" checked> Propose <a href="{{.ImageURL}}">{{if eq .MadeBy "commons"}}pictures from its category{{else}}its picture{{end}}</a> {{if eq .MadeBy "commons"}}on{{else}}from{{end}} Wikimedia Commons</label>
                 {{end}}
-                <label class="check"><input type="checkbox" name="page_images"{{if ne .MadeBy "seed"}} checked{{end}}> Look for images on the first link's page</label>
+                <label class="check"><input type="checkbox" name="page_images"{{if eq .MadeBy "model"}} checked{{end}}> Look for images on the first link's page</label>
                 <div class="actions">
                     <button class="primary" type="submit">Add entry</button>
                     <button type="submit" formaction="/curate/entry-proposals/{{.ID}}/reject" formnovalidate>Reject</button>

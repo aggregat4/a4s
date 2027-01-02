@@ -44,14 +44,32 @@ func wikidata(t *testing.T) string {
 		row("Q11483668", map[string]string{"label": "Akita Museum of Art", "labelLang": "en"}),
 		row("Q11483668", map[string]string{"opening": "2013-09-28T00:00:00Z"}),
 	}
+	allRows := rows
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/sparql-results+json")
 		rows := rows
-		if strings.Contains(r.PostFormValue("query"), "VALUES ?item") {
+		query := r.PostFormValue("query")
+		switch asked := func(item string) bool { return strings.Contains(query, "wd:"+item+" ") }; {
+		case strings.Contains(query, "VALUES ?item") && strings.Contains(query, "rdfs:label"):
+			// The details of the items asked for. Q999 is the item of a
+			// category about the museum.
+			rows = nil
+			for _, item := range []string{"Q1655766", "Q11483668"} {
+				for _, known := range allRows {
+					if asked(item) && known["item"].(map[string]string)["value"] == "http://www.wikidata.org/entity/"+item {
+						rows = append(rows, known)
+					}
+				}
+			}
+			if asked("Q999") {
+				rows = append(rows, row("Q999", map[string]string{"label": "Category:Akita Museum of Art", "labelLang": "en"}),
+					row("Q999", map[string]string{"topic": "http://www.wikidata.org/entity/Q11483668"}))
+			}
+		case strings.Contains(query, "VALUES ?item"):
 			// Only where the items asked for are.
 			rows = nil
 			for item, point := range map[string]string{"Q1655766": "Point(135.5372 34.8186)", "Q11483668": "Point(140.1233 39.7178)"} {
-				if strings.Contains(r.PostFormValue("query"), "wd:"+item+" ") {
+				if asked(item) {
 					rows = append(rows, row(item, map[string]string{"coordinates": point}))
 				}
 			}

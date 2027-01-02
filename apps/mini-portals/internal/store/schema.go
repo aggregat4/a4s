@@ -502,4 +502,42 @@ var schema = []migrations.Migration{
 		UPDATE images SET source = CASE source WHEN 'curator' THEN 'upload' ELSE 'address' END;
 		ALTER TABLE rejected_image_files ADD COLUMN source TEXT NOT NULL DEFAULT 'address';
 	`},
+	{SequenceId: 24, Sql: `
+		-- Wikimedia Commons is a source of works, and its categories one of
+		-- pictures. SQLite cannot change a CHECK constraint, so the tables
+		-- are made anew. pictured counts the entries a run looks for
+		-- pictures of.
+		CREATE TABLE seed_runs_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			kind TEXT NOT NULL CHECK (kind IN ('works', 'locations', 'commons')),
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			found INTEGER NOT NULL DEFAULT 0,
+			proposed INTEGER NOT NULL DEFAULT 0,
+			pictured INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		INSERT INTO seed_runs_new (id, kind, state, found, proposed, error, created, updated)
+			SELECT id, kind, state, found, proposed, error, created, updated FROM seed_runs;
+		DROP TABLE seed_runs;
+		ALTER TABLE seed_runs_new RENAME TO seed_runs;
+
+		CREATE TABLE image_imports_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			source TEXT NOT NULL CHECK (source IN ('address', 'openverse', 'commons')),
+			url TEXT NOT NULL,
+			state TEXT NOT NULL CHECK (state IN ('queued', 'working', 'done', 'failed')),
+			proposed INTEGER NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL,
+			updated INTEGER NOT NULL
+		);
+		INSERT INTO image_imports_new (id, entry_id, source, url, state, proposed, error, created, updated)
+			SELECT id, entry_id, source, url, state, proposed, error, created, updated FROM image_imports;
+		DROP TABLE image_imports;
+		ALTER TABLE image_imports_new RENAME TO image_imports;
+		CREATE INDEX image_imports_state_idx ON image_imports(state, id);
+	`},
 }

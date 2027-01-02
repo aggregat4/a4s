@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/commons"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imaging"
 )
 
@@ -478,6 +479,7 @@ const (
 	ImageUploaded   = "upload"
 	ImportAddress   = "address"
 	ImportOpenverse = "openverse"
+	ImportCommons   = "commons" // a category on Wikimedia Commons
 )
 
 // ImageImport is a request to look for images at an address, or with
@@ -485,7 +487,7 @@ const (
 type ImageImport struct {
 	ID       int64
 	EntryID  int64
-	Source   string // ImportAddress or ImportOpenverse
+	Source   string // such as ImportAddress
 	URL      string
 	State    string // "queued", "working", "done" or "failed"
 	Proposed int
@@ -517,9 +519,13 @@ func (s *Store) QueueImageImport(ctx context.Context, entryID int64, url string)
 }
 
 func queueImageImport(ctx context.Context, tx *sql.Tx, entryID int64, url string, now int64) (int64, error) {
+	source := ImportAddress
+	if _, ok := commons.CategoryName(url); ok {
+		source = ImportCommons
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO image_imports (entry_id, url, state, created, updated) VALUES (?, ?, 'queued', ?, ?)`,
-		entryID, url, now, now)
+		`INSERT INTO image_imports (entry_id, source, url, state, created, updated) VALUES (?, ?, ?, 'queued', ?, ?)`,
+		entryID, source, url, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return 0, ErrNotFound

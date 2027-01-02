@@ -17,6 +17,10 @@ Release notes for a tag are taken from the matching version section, so the
   after the entry wait for review with their photographer and licence.
   `images.openverse` in the configuration turns it on, and it needs a free
   registration with Openverse.
+- Works can be proposed from a category on Wikimedia Commons that has a
+  subcategory for each, named by `seed.commons` in the configuration. Entries
+  without an image get pictures from theirs, to review. A category's address
+  also works under "Look for images" on an entry's page.
 - A Sources page for curators shows where proposals come from, how each
   source's latest run went, and how many of its proposals were approved or
   rejected.

@@ -48,8 +48,12 @@ type curatorPage struct {
 
 	EntryProposals []store.EntryProposal
 	// SameName is, by entry proposal, an entry that shares a name with it.
-	SameName      map[int64]*sameName
-	SeedRun       *store.SeedRun
+	SameName map[int64]*sameName
+	SeedRun  *store.SeedRun
+	// CommonsURL is the category that works are proposed from, empty for
+	// none, and CommonsRun the latest look at it.
+	CommonsURL    string
+	CommonsRun    *store.SeedRun
 	Seeding       bool
 	NewEntryCount int
 

@@ -40,23 +40,28 @@ var (
 	languagePattern = regexp.MustCompile(`^[a-z]{2,3}(-[a-z]+)?$`)
 )
 
-// Query is the SPARQL query for the settings: per item, its labels and
-// aliases in the portal's languages, its type, its dates, its coordinates,
-// and its Wikipedia articles.
+// Query is the SPARQL query for the settings' works: per item, its labels
+// and aliases in the portal's languages, its type, its dates, its
+// coordinates, and its Wikipedia articles.
 func Query(settings config.Wikidata) (string, error) {
 	if !propertyPattern.MatchString(settings.Property) || !itemPattern.MatchString(settings.Item) {
 		return "", fmt.Errorf("seed: %q and %q are not a Wikidata property and item", settings.Property, settings.Item)
 	}
+	return detailsQuery(settings.Languages, `?item wdt:`+settings.Property+` wd:`+settings.Item+` .`)
+}
+
+// detailsQuery asks for the details of each ?item that selection finds.
+func detailsQuery(codes []string, selection string) (string, error) {
 	var languages []string
-	for _, language := range settings.Languages {
+	for _, language := range codes {
 		if !languagePattern.MatchString(language) {
 			return "", fmt.Errorf("seed: %q is not a language code", language)
 		}
 		languages = append(languages, strconv.Quote(language))
 	}
 	in := strings.Join(languages, ", ")
-	return `SELECT ?item ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang ?image ?coordinates WHERE {
-  ?item wdt:` + settings.Property + ` wd:` + settings.Item + ` .
+	return `SELECT ?item ?topic ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang ?image ?coordinates WHERE {
+  ` + selection + `
   { ?item rdfs:label ?label BIND(LANG(?label) AS ?labelLang) FILTER(?labelLang IN (` + in + `)) }
   UNION { ?item skos:altLabel ?alias FILTER(LANG(?alias) IN (` + in + `)) }
   UNION { ?item wdt:P31 ?class . ?class rdfs:label ?type FILTER(LANG(?type) = ` + languages[0] + `) }
@@ -82,6 +87,67 @@ func (s *Seeder) Proposals(ctx context.Context) ([]store.EntryProposalInput, err
 		return nil, err
 	}
 	return s.collect(answer), nil
+}
+
+// Describe reads the details of items, by item. An item for a category, as
+// Wikimedia's sites have them, is taken for the work the category is about.
+// Items without a name in the portal's languages are left out.
+func (s *Seeder) Describe(ctx context.Context, items []string) (map[string]store.EntryProposalInput, error) {
+	described, topics, err := s.details(ctx, items)
+	if err != nil || len(topics) == 0 {
+		return described, err
+	}
+	var works []string
+	for _, topic := range topics {
+		works = append(works, topic)
+	}
+	sort.Strings(works)
+	byWork, _, err := s.details(ctx, works)
+	if err != nil {
+		return nil, err
+	}
+	for item, topic := range topics {
+		delete(described, item)
+		if p, ok := byWork[topic]; ok {
+			described[item] = p
+		}
+	}
+	return described, nil
+}
+
+// details reads the details of items, and the work that each item for a
+// category is about. The hint has Wikidata start from the items, as written:
+// left to choose, it starts from Wikipedia's articles and may give up. See
+// https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service/query_optimization.
+func (s *Seeder) details(ctx context.Context, items []string) (described map[string]store.EntryProposalInput, topics map[string]string, err error) {
+	if len(items) == 0 {
+		return nil, nil, nil
+	}
+	values, err := itemValues(items)
+	if err != nil {
+		return nil, nil, err
+	}
+	query, err := detailsQuery(s.settings.Languages, `hint:Query hint:optimizer "None" .
+  VALUES ?item {`+values+` }
+  { ?item wdt:P301 ?topic }
+  UNION`)
+	if err != nil {
+		return nil, nil, err
+	}
+	answer, err := s.ask(ctx, query)
+	if err != nil {
+		return nil, nil, err
+	}
+	described, topics = map[string]store.EntryProposalInput{}, map[string]string{}
+	for _, p := range s.collect(answer) {
+		described[p.Wikidata] = p
+	}
+	for _, row := range answer.Results.Bindings {
+		if topic := strings.TrimPrefix(row["topic"].Value, entityPrefix); itemPattern.MatchString(topic) {
+			topics[strings.TrimPrefix(row["item"].Value, entityPrefix)] = topic
+		}
+	}
+	return described, topics, nil
 }
 
 // ask sends Wikidata a SPARQL query.

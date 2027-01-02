@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/commons"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/draft"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
@@ -94,6 +95,18 @@ func (s *server) sources(ctx context.Context) ([]sourceGroup, error) {
 			Page: "/curate/locations", PageLabel: "Look up locations",
 		})
 	}
+	if s.CommonsCategory != "" {
+		works, err := s.seedRun(ctx, store.SeedCommons, "work", "works")
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, source{
+			Name: "Wikimedia Commons", URL: commons.CategoryURL(s.CommonsCategory),
+			Does: "Has a category for each work, also for some that Wikidata does not list.",
+			Runs: []sourceRun{works}, Reviews: reviews(store.FromCommons, store.ProposesEntries),
+			Page: "/curate/new-entries", PageLabel: "Propose works",
+		})
+	}
 	if s.Places != nil {
 		details = append(details, source{
 			Name: "Nominatim", URL: "https://nominatim.org/",
@@ -154,7 +167,17 @@ func (s *server) sources(ctx context.Context) ([]sourceGroup, error) {
 			Page: "/curate/images", PageLabel: "Search for pictures",
 		})
 	}
-	run, err := s.importRun(ctx, store.ImportAddress)
+	run, err := s.importRun(ctx, store.ImportCommons)
+	if err != nil {
+		return nil, err
+	}
+	pictures = append(pictures, source{
+		Name: "Wikimedia Commons", URL: "https://commons.wikimedia.org/",
+		Does: "Gives pictures from a work's category, with their photographers and licences.",
+		Runs: []sourceRun{run}, Reviews: reviews(store.ImportCommons, store.ProposesImages),
+		Page: "/curate/entries", PageLabel: "Choose an entry",
+	})
+	run, err = s.importRun(ctx, store.ImportAddress)
 	if err != nil {
 		return nil, err
 	}
