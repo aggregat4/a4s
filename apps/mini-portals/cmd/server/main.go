@@ -56,6 +56,7 @@ import (
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/imageimport"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/linkcheck"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/monitor"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/places"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/research"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/search"
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/seed"
@@ -135,6 +136,9 @@ func run() error {
 	if portal.Theme != "" {
 		cfg.Theme = os.DirFS(portal.Theme)
 		log.Printf("theme from %s", portal.Theme)
+	}
+	if portal.Map != nil && portal.Map.Places != "" {
+		cfg.Places = places.New(portal.Map.Places, portal.Fetch.UserAgent)
 	}
 	if portal.Seed != nil {
 		worker.Seeder = seed.New(portal.Seed.Wikidata, portal.Fetch.UserAgent)

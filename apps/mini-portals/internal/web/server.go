@@ -55,6 +55,9 @@ type Config struct {
 	// Client holds the script and stylesheet that draw them.
 	Map    *config.Map
 	Client fs.FS
+	// Places finds places by name for curators, nil for a portal that
+	// names no search.
+	Places PlaceFinder
 	// Curators are the users who may curate: OIDC subjects, or the dev
 	// user in dev mode.
 	Curators []string
@@ -290,6 +293,7 @@ func (s *server) routes(mux *http.ServeMux) error {
 	mux.HandleFunc("POST /curate/images/{id}/reject", s.curator(s.rejectImage))
 	mux.HandleFunc("GET /curate/new-entries", s.curator(s.showNewEntries))
 	mux.HandleFunc("POST /curate/seed", s.curator(s.seedCatalog))
+	mux.HandleFunc("GET /curate/places", s.curator(s.findPlaces))
 	mux.HandleFunc("GET /curate/locations", s.curator(s.showLocations))
 	mux.HandleFunc("POST /curate/locations/find", s.curator(s.findLocations))
 	mux.HandleFunc("POST /curate/location-proposals/approve", s.curator(s.approveLocations))

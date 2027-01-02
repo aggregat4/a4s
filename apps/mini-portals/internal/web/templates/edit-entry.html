@@ -41,6 +41,15 @@
     {{/* Its script places the points the field above lists, and adds a button
          to move each. */}}
     <div class="location-edit stack">
+        {{if .Search}}
+        <div class="place-search" role="search" aria-label="Places">
+            <label>Find a place <input class="place-name" type="search" autocomplete="off" aria-describedby="place-hint"></label>
+            <button class="place-find" type="button">Find</button>
+        </div>
+        <p class="hint" id="place-hint">Looks in OpenStreetMap, which lacks many private houses. Leave it empty to look for the title and the other names.</p>
+        <p class="place-status" role="status"></p>
+        <ul class="place-results"></ul>
+        {{end}}
         {{template "map" .}}
         <div class="actions"><button class="map-add" type="button" aria-pressed="false">Add a point</button></div>
     </div>

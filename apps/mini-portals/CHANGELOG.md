@@ -16,6 +16,9 @@ Release notes for a tag are taken from the matching version section, so the
   "Move" and then the right spot on the map, before adding it.
 - An entry's edit page has a map to add and move its locations on, instead of
   typing coordinates.
+- An entry's edit page finds its place in OpenStreetMap by the entry's title
+  and other names, or by another name. A portal turns this on by naming a
+  Nominatim search in `places` in its file's `map`.
 
 ### Changed
 

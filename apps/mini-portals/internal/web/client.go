@@ -34,6 +34,8 @@ type pageMap struct {
 	Closest int
 	// policy is the Content-Security-Policy of the page.
 	policy string
+	// Search offers to find places by name.
+	Search bool
 }
 
 const (
@@ -61,7 +63,7 @@ func (s *server) curatorMap() *pageMap {
 	if s.Map == nil {
 		return nil
 	}
-	return &pageMap{Tiles: s.Map.CuratorTiles, Curator: true, MaxZoom: curatorMaxZoom, Closest: curatorZoom, policy: s.curatorPolicy}
+	return &pageMap{Tiles: s.Map.CuratorTiles, Curator: true, MaxZoom: curatorMaxZoom, Closest: curatorZoom, policy: s.curatorPolicy, Search: s.Places != nil}
 }
 
 // mapPolicy is the policy of a page with a map: unlike the others, it runs

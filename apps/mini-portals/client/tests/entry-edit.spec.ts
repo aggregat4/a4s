@@ -52,6 +52,65 @@ test("a curator adds and moves an entry's points on a map", async ({ page }) => 
   await expect(field).toHaveValue(placed);
 });
 
+test("a curator finds an entry's place by its names", async ({ page }) => {
+  const path = (await addEntry(page, "Church of the Light", "")).replace("/works/", "/curate/entries/");
+  await page.goto(path);
+  await page.getByLabel("Other names").fill("光の教会");
+  const map = page.getByRole("region", { name: "Map" });
+  await map.scrollIntoViewIfNeeded();
+  const { width, height } = (await map.boundingBox())!;
+  const places = page.locator(".place-results li");
+
+  // Its title is also another church's; its Japanese name is not.
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(places).toHaveText([/California/, /Osaka Prefecture/]);
+  const field = page.getByLabel("Locations");
+  await page.getByRole("button", { name: "Show Ibaraki Kasugaoka Church" }).click();
+  await expect(page.locator(".map-preview")).toBeInViewport();
+  await expect(field).toHaveValue("");
+  await page.getByRole("button", { name: "Add Ibaraki Kasugaoka Church" }).click();
+  await expect(field).toHaveValue("34.818523, 135.537109");
+  await expect(page.getByText("Added Ibaraki Kasugaoka Church.")).toBeVisible();
+  await expect(page.locator(".map-preview")).toBeHidden();
+  await expect.poll(() => colorAt(page, width / 2, height / 2)).toEqual(markerColor);
+
+  // A name typed in is looked for alone, and Enter does not save.
+  await page.getByLabel("Find a place").fill("Nowhere");
+  await page.getByLabel("Find a place").press("Enter");
+  await expect(page.getByText("Nothing found.")).toBeVisible();
+  await expect(places).toHaveCount(0);
+  await expect(field).toHaveValue("34.818523, 135.537109");
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test("a search ends when the curator leaves", async ({ page, request }) => {
+  const asked = async () =>
+    ((await (await request.get("http://localhost:8095/asked")).json()) as string[]).filter((name) => name.startsWith("Left"));
+  const path = (await addEntry(page, "Left 1", "")).replace("/works/", "/curate/entries/");
+  await page.goto(path);
+  await page.getByLabel("Other names").fill("Left 2\nLeft 3");
+  await page.getByRole("region", { name: "Map" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await expect.poll(asked).toEqual(["Left 1"]);
+  await page.goto("/curate/entries");
+  // Longer than the portal waits before the next name.
+  await page.waitForTimeout(2_000);
+  expect(await asked()).toEqual(["Left 1"]);
+});
+
+test("a curator learns that the search is paused", async ({ page, errors }) => {
+  await page.route("**/curate/places?*", (route) =>
+    route.fulfill({ status: 503, contentType: "text/plain; charset=utf-8", body: "Try again in 2 min." }));
+  await page.goto((await addEntry(page, "A work to find later", "")).replace("/works/", "/curate/entries/"));
+  await page.getByRole("region", { name: "Map" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Find", exact: true }).click();
+  await expect(page.getByText("Try again in 2 min.")).toBeVisible();
+  // The browser reports the answer's status, and nothing else went wrong.
+  expect(errors.splice(0)).toEqual([expect.stringContaining("503")]);
+});
+
 test.describe("without scripts", () => {
   test.use({ javaScriptEnabled: false });
   test("an entry's points are typed", async ({ page }) => {

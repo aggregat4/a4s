@@ -4,7 +4,10 @@
   "scope": "The buildings, projects, writings and exhibitions of the Japanese architect Tadao Ando (安藤忠雄), and writing about them.",
   "theme": "theme",
   "map": {
-    "tiles": "https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt"
+    "tiles": "https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt",
+    // Used as https://operations.osmfoundation.org/policies/nominatim/ asks;
+    // remove it to turn the search for places off.
+    "places": "https://nominatim.openstreetmap.org/search"
   },
   "budget": {
     "currency": "USD",

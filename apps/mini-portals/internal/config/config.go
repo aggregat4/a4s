@@ -61,10 +61,16 @@ type Map struct {
 	Tiles string `json:"tiles"`
 	// MaxZoom is the deepest zoom that has tiles; 14 unless set.
 	MaxZoom int `json:"max_zoom"`
-	// CuratorTiles is the address of the map that curators check suggested
+	// CuratorTiles is the address of the map that curators check and place
 	// locations on: images, up to zoom 19, that name as much as possible.
 	// OpenStreetMap's standard map unless set.
 	CuratorTiles string `json:"curator_tiles"`
+	// Places is the address of the Nominatim search that finds places for
+	// curators by name, such as https://nominatim.openstreetmap.org/search.
+	// Without it there is no such search: whoever names OpenStreetMap's own
+	// has to follow its usage policy,
+	// https://operations.osmfoundation.org/policies/nominatim/.
+	Places string `json:"places"`
 }
 
 // TileOrigin is the origin of a tile address, such as
@@ -330,6 +336,9 @@ func Parse(data []byte) (Portal, error) {
 	if m := p.Map; m != nil {
 		if m.CuratorTiles == "" {
 			m.CuratorTiles = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+		}
+		if u, err := url.Parse(m.Places); m.Places != "" && (err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "") {
+			return Portal{}, fmt.Errorf("map.places %q is not a web address", m.Places)
 		}
 		for _, tiles := range []string{m.Tiles, m.CuratorTiles} {
 			if _, err := TileOrigin(tiles); err != nil {

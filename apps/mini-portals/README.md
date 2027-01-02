@@ -87,6 +87,24 @@ and moved on a map, use OpenStreetMap's
 [standard map](https://operations.osmfoundation.org/policies/tiles/) instead,
 which names far more buildings, in the local language; `curator_tiles` in `map`
 names another server of image tiles up to zoom 19.
+
+With the address of a [Nominatim](https://nominatim.org/) search in `places`,
+the edit page also finds places by name:
+
+```json
+"map": { "tiles": "…", "places": "https://nominatim.openstreetmap.org/search" }
+```
+
+Only name OpenStreetMap's own server, as above, after reading its
+[usage policy](https://operations.osmfoundation.org/policies/nominatim/). It
+runs on donated machines: at most one request a second from the whole portal,
+no bulk or automatic lookups, no search while typing, and repeated questions
+must be answered from a cache. The portal keeps to that. It searches only when
+a curator asks, one name at a time with 1.5 seconds between two, remembers
+answers for a day, drops what is left when the curator leaves the page, and
+asks nothing for as long as the server tells it to stay away. Remove `places`
+to stop using it.
+
 Without a `map`, entries list their locations with links to OpenStreetMap.
 
 The pages with a map are the only ones that run a script. It is built from

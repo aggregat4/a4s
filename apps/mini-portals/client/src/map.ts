@@ -158,6 +158,109 @@ function choosePlaces(element: HTMLElement, map: OpenLayersMap) {
   return { choose, cancel };
 }
 
+// A place as the server finds it.
+interface Place {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+// Finds places by name, and shows them on the map or adds them.
+function findPlaces(element: HTMLElement, map: OpenLayersMap, add: (coordinates: string) => void): void {
+  const form = element.closest("form")!;
+  const input = form.querySelector<HTMLInputElement>("input.place-name");
+  // Not every portal has a search.
+  if (!input) return;
+  const status = form.querySelector(".place-status")!;
+  const results = form.querySelector(".place-results")!;
+  const ring = document.createElement("div");
+  ring.className = "map-preview";
+  const preview = new Overlay({ element: ring, positioning: "center-center", stopEvent: false });
+  map.addOverlay(preview);
+  let asking: AbortController | undefined;
+
+  const failure = "The search did not work. Try again later.";
+  const names = () => {
+    if (input.value.trim()) return [input.value];
+    const own = [
+      form.querySelector<HTMLInputElement>("input[name=title]")!.value,
+      ...form.querySelector<HTMLTextAreaElement>("textarea[name=aliases]")!.value.split("\n"),
+    ];
+    return own.filter((name) => name.trim());
+  };
+  const button = (text: string, { name, address }: Place, press: () => void) => {
+    const made = document.createElement("button");
+    made.type = "button";
+    made.textContent = text;
+    made.setAttribute("aria-label", `${text} ${name || address}`);
+    made.addEventListener("click", press);
+    return made;
+  };
+  const list = (place: Place) => {
+    const center = fromLonLat([place.longitude, place.latitude]);
+    const show = () => {
+      map.getView().setCenter(center);
+      map.getView().setZoom(Number(element.dataset.closest));
+    };
+    const item = document.createElement("li");
+    const address = document.createElement("p");
+    address.textContent = place.address;
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(
+      button("Show", place, () => {
+        show();
+        preview.setPosition(center);
+      }),
+      button("Add", place, () => {
+        preview.setPosition(undefined);
+        add(`${Number(place.latitude.toFixed(6))}, ${Number(place.longitude.toFixed(6))}`);
+        show();
+        status.textContent = `Added ${place.name || place.address}.`;
+      }),
+    );
+    item.append(address, actions);
+    return item;
+  };
+  // What has not been asked yet when the curator leaves never is.
+  addEventListener("pagehide", () => asking?.abort());
+  const find = async () => {
+    asking?.abort();
+    const { signal } = (asking = new AbortController());
+    results.replaceChildren();
+    preview.setPosition(undefined);
+    const query = new URLSearchParams(names().map((name) => ["name", name]));
+    if (!query.size) {
+      status.textContent = "There is no name to look for.";
+      return;
+    }
+    status.textContent = "Looking…";
+    try {
+      const response = await fetch(`/curate/places?${query}`, { signal });
+      if (!response.ok) {
+        // The server says what went wrong, unless it is not the portal's.
+        const isMessage = response.headers.get("Content-Type")?.startsWith("text/plain");
+        status.textContent = isMessage ? await response.text() : failure;
+        return;
+      }
+      const places = (await response.json()) as Place[];
+      status.textContent = places.length ? `Found ${places.length}:` : "Nothing found.";
+      results.replaceChildren(...places.map(list));
+    } catch {
+      // Another search may have taken this one's place.
+      if (!signal.aborted) status.textContent = failure;
+    }
+  };
+  form.querySelector("button.place-find")!.addEventListener("click", () => void find());
+  input.addEventListener("keydown", (event) => {
+    // Enter would save the entry. It may also end a word being composed.
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    void find();
+  });
+}
+
 // A line of the locations' field, as the server reads it: latitude,
 // longitude, and perhaps a label.
 const linePattern = /^\s*([+-]?\d+(?:\.\d+)?)°?\s*,\s*([+-]?\d+(?:\.\d+)?)°?(?:[\s,]+(\S.*))?$/;
@@ -202,15 +305,17 @@ function drawField(element: HTMLElement, field: HTMLTextAreaElement): void {
     field.value = value;
     readField();
   };
+  const append = (coordinates: string) => {
+    const before = field.value.trimEnd();
+    write(before ? `${before}\n${coordinates}` : coordinates);
+  };
   const show = () => {
     if (source.isEmpty()) view.fit(getProjection("EPSG:3857")!.getExtent());
     else showAll();
   };
 
-  add.addEventListener("click", () => choose(add, (coordinates) => {
-    const before = field.value.trimEnd();
-    write(before ? `${before}\n${coordinates}` : coordinates);
-  }));
+  add.addEventListener("click", () => choose(add, append));
+  findPlaces(element, map, append);
   // While the curator types, the map follows; it goes there once they are
   // done.
   field.addEventListener("input", readField);
