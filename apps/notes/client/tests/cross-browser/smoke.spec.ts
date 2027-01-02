@@ -27,14 +27,15 @@ test("writer mode holds the line being written near the middle, and Escape leave
   await newNote(page, `Long note\n${"\nA line of it.\n".repeat(30)}`);
   await page.getByRole("button", { name: "Write", exact: true }).click();
   await expect(editor(page)).toBeFocused();
-  await expect(page.locator(".list-pane")).toBeHidden();
+  await expect(page.locator(".note-head")).toBeHidden();
   await page.keyboard.type("The last one");
   const last = page.locator(".cm-line").filter({ hasText: "The last one" });
   const height = () => last.evaluate((el) => (el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 2 / innerHeight);
   await expect.poll(height).toBeCloseTo(0.45, 1);
   await expect(last).toHaveClass(/cm-writing-line/);
   await page.keyboard.press("Escape");
-  await expect(page.locator(".list-pane")).toBeVisible();
+  // A phone shows the note again, and not the list.
+  await expect(page.locator(".note-head")).toBeVisible();
 });
 
 test("the service worker is registered", async ({ page }) => {
