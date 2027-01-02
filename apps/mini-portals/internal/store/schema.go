@@ -448,4 +448,20 @@ var schema = []migrations.Migration{
 		-- How many of a run's pages could not be read.
 		ALTER TABLE search_runs ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 0;
 	`},
+	{SequenceId: 19, Sql: `
+		-- Where an entry is: most have one location, some several, and some,
+		-- such as unbuilt designs, none. Coordinates are WGS 84 decimal
+		-- degrees.
+		CREATE TABLE entry_locations (
+			entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+			latitude REAL NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+			longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+			label TEXT NOT NULL DEFAULT '',
+			position INTEGER NOT NULL,
+			PRIMARY KEY (entry_id, latitude, longitude)
+		);
+
+		-- A proposed entry's locations, as JSON.
+		ALTER TABLE entry_proposals ADD COLUMN locations TEXT NOT NULL DEFAULT '[]';
+	`},
 }

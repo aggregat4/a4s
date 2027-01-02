@@ -54,14 +54,16 @@ func (s *Store) timestamp() int64 { return s.now().UTC().Unix() }
 
 // Entry is a work in the catalog.
 type Entry struct {
-	ID       int64
-	Slug     string
-	Title    string
-	Type     string
-	Year     int // 0 when unknown
-	Post     string
-	Aliases  []string
-	Wikidata string // the Wikidata item, such as Q1655766; empty when unknown
+	ID      int64
+	Slug    string
+	Title   string
+	Type    string
+	Year    int // 0 when unknown
+	Post    string
+	Aliases []string
+	// Locations are where the work is, its main one first.
+	Locations []Location
+	Wikidata  string // the Wikidata item, such as Q1655766; empty when unknown
 	// Discarded is when a curator discarded the entry, and zero for one in
 	// the catalog; DiscardReason says why.
 	Discarded     time.Time
@@ -82,6 +84,8 @@ type EntryInput struct {
 	Year    int
 	Post    string
 	Aliases []string
+	// Locations are where the work is, its main one first.
+	Locations []Location
 	// Wikidata is set when an entry is created from Wikidata; updates keep
 	// the entry's item.
 	Wikidata string
@@ -218,6 +222,9 @@ func (s *Store) createEntry(ctx context.Context, tx *sql.Tx, in EntryInput, veri
 	if err := setAliases(ctx, tx, id, in.Title, in.Aliases); err != nil {
 		return 0, err
 	}
+	if err := setLocations(ctx, tx, id, in.Locations); err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO changes (at, kind, entry_id, title) VALUES (?, 'entry_added', ?, ?)`,
 		now, id, in.Title); err != nil {
@@ -226,8 +233,8 @@ func (s *Store) createEntry(ctx context.Context, tx *sql.Tx, in EntryInput, veri
 	return id, nil
 }
 
-// UpdateEntry changes an entry and replaces its aliases. The entry keeps
-// its Wikidata item.
+// UpdateEntry changes an entry and replaces its aliases and locations. The
+// entry keeps its Wikidata item.
 func (s *Store) UpdateEntry(ctx context.Context, id int64, in EntryInput) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -246,6 +253,9 @@ func (s *Store) UpdateEntry(ctx context.Context, id int64, in EntryInput) error 
 	if err := setAliases(ctx, tx, id, in.Title, in.Aliases); err != nil {
 		return err
 	}
+	if err := setLocations(ctx, tx, id, in.Locations); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -262,19 +272,22 @@ func (s *Store) Entry(ctx context.Context, id int64) (Entry, error) {
 	if err := s.loadAliases(ctx, entries); err != nil {
 		return Entry{}, err
 	}
+	if err := s.loadLocations(ctx, entries); err != nil {
+		return Entry{}, err
+	}
 	return entries[0], nil
 }
 
-// Entries returns every entry in the catalog with its aliases, oldest year
-// first, undated ones last. Discarded entries are left out.
+// Entries returns every entry in the catalog with its aliases and locations,
+// oldest year first, undated ones last. Discarded entries are left out.
 func (s *Store) Entries(ctx context.Context) ([]Entry, error) {
-	return s.entriesWithAliases(ctx, `discarded IS NULL`)
+	return s.entriesInFull(ctx, `discarded IS NULL`)
 }
 
 // DraftingCatalog returns every entry, discarded ones too, so that drafting
 // can tell when a page is about a discarded entry.
 func (s *Store) DraftingCatalog(ctx context.Context) ([]Entry, error) {
-	return s.entriesWithAliases(ctx, `1`)
+	return s.entriesInFull(ctx, `1`)
 }
 
 // DiscardedEntries returns the discarded entries, most recently discarded
@@ -284,7 +297,7 @@ func (s *Store) DiscardedEntries(ctx context.Context) ([]Entry, error) {
 		ORDER BY discarded DESC, id DESC`)
 }
 
-func (s *Store) entriesWithAliases(ctx context.Context, where string) ([]Entry, error) {
+func (s *Store) entriesInFull(ctx context.Context, where string) ([]Entry, error) {
 	entries, err := s.queryEntries(ctx, `SELECT `+entryColumns+` FROM entries WHERE `+where+`
 		ORDER BY year IS NULL, year, title COLLATE NOCASE, id`)
 	if err != nil {
@@ -292,6 +305,9 @@ func (s *Store) entriesWithAliases(ctx context.Context, where string) ([]Entry, 
 	}
 	// The store has one connection: the entries' rows are closed by now.
 	if err := s.loadAliases(ctx, entries); err != nil {
+		return nil, err
+	}
+	if err := s.loadLocations(ctx, entries); err != nil {
 		return nil, err
 	}
 	return entries, nil

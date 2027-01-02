@@ -109,8 +109,8 @@ func (s *Store) MarkDistinct(ctx context.Context, a, b int64) error {
 }
 
 // MergeEntry makes from part of into: into takes from's links and images
-// that it lacks, its names, and the type, year, post and Wikidata item it
-// has none of, and from's history and pending work. from is discarded as
+// that it lacks, its names, and the locations, type, year, post and Wikidata
+// item it has none of, and from's history and pending work. from is discarded as
 // merged, so that its address leads to into and nothing proposes it
 // again. It fails with ErrNotFound for a missing entry and ErrNotPending
 // for a discarded one.
@@ -167,6 +167,10 @@ func (s *Store) MergeEntry(ctx context.Context, from, into int64) error {
 		`UPDATE images SET entry_id = ?2,
 			position = position + (SELECT COALESCE(MAX(position), 0) FROM images WHERE entry_id = ?2)
 		 WHERE entry_id = ?1`,
+		// Two entries of one work may place it slightly differently, so the
+		// locations are not mixed.
+		`UPDATE entry_locations SET entry_id = ?2
+		 WHERE entry_id = ?1 AND NOT EXISTS (SELECT 1 FROM entry_locations WHERE entry_id = ?2)`,
 		// into was added once; what else happened to from is its news.
 		`DELETE FROM changes WHERE entry_id = ?1 AND kind = 'entry_added'`,
 		`UPDATE changes SET entry_id = ?2 WHERE entry_id = ?1`,

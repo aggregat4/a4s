@@ -23,6 +23,8 @@ type EntryProposalInput struct {
 	Year     int
 	Aliases  []string
 	Wikidata string
+	// Locations are where the work is, as far as Wikidata knows.
+	Locations []Location
 	// ImageURL is the entry's picture on Wikimedia Commons, if Wikidata
 	// names one.
 	ImageURL string
@@ -57,11 +59,15 @@ func splitAliases(stored string) []string {
 }
 
 func insertEntryProposal(ctx context.Context, tx *sql.Tx, in EntryProposalInput, now int64) (int64, error) {
+	locations, err := encodeLocations(in.Locations)
+	if err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, wikidata, image_url, url, link_title,
+		INSERT INTO entry_proposals (state, made_by, title, type, year, aliases, locations, wikidata, image_url, url, link_title,
 			annotation, source_url, excerpt, snapshot_id, model, prompt_version, confidence, reason, found_by, created)
-		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), nullableText(in.Wikidata), in.ImageURL,
+		VALUES ('pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.MadeBy, in.Title, in.Type, nullableYear(in.Year), joinAliases(in.Aliases), locations, nullableText(in.Wikidata), in.ImageURL,
 		in.URL, in.LinkTitle, in.Annotation, in.SourceURL, in.Excerpt, nullableID(in.SnapshotID),
 		in.Model, in.PromptVersion, in.Confidence, in.Reason, in.FoundBy, now)
 	if err != nil {
@@ -107,7 +113,7 @@ func (s *Store) ProposeEntries(ctx context.Context, proposals []EntryProposalInp
 // those drafted from a source first, then seeded ones by year.
 func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, COALESCE(wikidata, ''), image_url, url, link_title, annotation,
+		SELECT id, made_by, title, type, COALESCE(year, 0), aliases, locations, COALESCE(wikidata, ''), image_url, url, link_title, annotation,
 			source_url, excerpt, COALESCE(snapshot_id, 0), model, prompt_version, confidence, reason, found_by, created
 		FROM entry_proposals WHERE state = 'pending'
 		ORDER BY made_by = 'seed', year IS NULL, year, title COLLATE NOCASE, id`)
@@ -118,14 +124,17 @@ func (s *Store) PendingEntryProposals(ctx context.Context) ([]EntryProposal, err
 	var proposals []EntryProposal
 	for rows.Next() {
 		var p EntryProposal
-		var aliases string
+		var aliases, locations string
 		var created int64
-		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &p.Wikidata, &p.ImageURL, &p.URL, &p.LinkTitle,
+		if err := rows.Scan(&p.ID, &p.MadeBy, &p.Title, &p.Type, &p.Year, &aliases, &locations, &p.Wikidata, &p.ImageURL, &p.URL, &p.LinkTitle,
 			&p.Annotation, &p.SourceURL, &p.Excerpt, &p.SnapshotID, &p.Model, &p.PromptVersion, &p.Confidence,
 			&p.Reason, &p.FoundBy, &created); err != nil {
 			return nil, err
 		}
 		p.Aliases = splitAliases(aliases)
+		if p.Locations, err = decodeLocations(locations); err != nil {
+			return nil, err
+		}
 		p.Created = time.Unix(created, 0).UTC()
 		proposals = append(proposals, p)
 	}

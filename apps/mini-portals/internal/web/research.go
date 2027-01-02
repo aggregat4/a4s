@@ -283,7 +283,7 @@ func (s *server) applyCorrections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	chosen := r.PostForm["field"]
-	in := store.EntryInput{Slug: entry.Slug, Title: entry.Title, Type: entry.Type, Year: entry.Year, Post: entry.Post, Aliases: entry.Aliases}
+	in := entryInput(entry)
 	applied := 0
 	for _, c := range research.Corrections {
 		if !slices.Contains(chosen, c.Field) {

@@ -39,6 +39,7 @@ func wikidata(t *testing.T) string {
 		row("Q1655766", map[string]string{"inception": "1989-01-01T00:00:00Z"}),
 		row("Q1655766", map[string]string{"image": "http://commons.wikimedia.org/wiki/Special:FilePath/Church%20of%20Light.JPG"}),
 		row("Q1655766", map[string]string{"article": "https://en.wikipedia.org/wiki/Church_of_the_Light", "articleLang": "en"}),
+		row("Q1655766", map[string]string{"coordinates": "Point(135.5372 34.8186)"}),
 		row("Q11483668", map[string]string{"label": "Akita Museum of Art", "labelLang": "en"}),
 		row("Q11483668", map[string]string{"opening": "2013-09-28T00:00:00Z"}),
 	}
@@ -98,12 +99,14 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 	assert.Contains(t, page.body, `href="https://www.wikidata.org/wiki/Q1655766"`)
 	assert.Contains(t, page.body, "茨木春日丘教会\n光の教会")
 
+	assert.Contains(t, page.body, "34.8186, 135.5372</textarea>")
+
 	// The curator corrects the year and keeps the Wikipedia article as the
 	// first link.
 	church := entryProposalID(t, p.store, "Church of the Light")
 	res := p.post("/curate/entry-proposals/"+church+"/approve", url.Values{
 		"title": {"Church of the Light"}, "aliases": {"光の教会\n茨木春日丘教会"}, "type": {"chapel"}, "year": {"1989"},
-		"url": {"https://en.wikipedia.org/wiki/Church_of_the_Light"}, "link_title": {"Church of the Light – Wikipedia"},
+		"locations": {"34.8186, 135.5372"}, "url": {"https://en.wikipedia.org/wiki/Church_of_the_Light"}, "link_title": {"Church of the Light – Wikipedia"},
 		"annotation": {"The encyclopaedia's account of the chapel."}, "commons_image": {"on"},
 	})
 	require.Equal(t, http.StatusSeeOther, res.status)
@@ -120,6 +123,7 @@ func TestCuratorSeedsTheCatalogFromWikidata(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "Q1655766", entries[0].Wikidata)
+	assert.Equal(t, []store.Location{{Latitude: 34.8186, Longitude: 135.5372}}, entries[0].Locations)
 	// Its picture on Wikimedia Commons is to be looked at; the Wikipedia
 	// page was not asked for.
 	imports, err := p.store.ImageImports(context.Background(), entries[0].ID, 5)

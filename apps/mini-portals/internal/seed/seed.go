@@ -39,8 +39,8 @@ var (
 )
 
 // Query is the SPARQL query for the settings: per item, its labels and
-// aliases in the portal's languages, its type, its dates, and its
-// Wikipedia articles.
+// aliases in the portal's languages, its type, its dates, its coordinates,
+// and its Wikipedia articles.
 func Query(settings config.Wikidata) (string, error) {
 	if !propertyPattern.MatchString(settings.Property) || !itemPattern.MatchString(settings.Item) {
 		return "", fmt.Errorf("seed: %q and %q are not a Wikidata property and item", settings.Property, settings.Item)
@@ -53,7 +53,7 @@ func Query(settings config.Wikidata) (string, error) {
 		languages = append(languages, strconv.Quote(language))
 	}
 	in := strings.Join(languages, ", ")
-	return `SELECT ?item ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang ?image WHERE {
+	return `SELECT ?item ?label ?labelLang ?alias ?type ?opening ?inception ?start ?article ?articleLang ?image ?coordinates WHERE {
   ?item wdt:` + settings.Property + ` wd:` + settings.Item + ` .
   { ?item rdfs:label ?label BIND(LANG(?label) AS ?labelLang) FILTER(?labelLang IN (` + in + `)) }
   UNION { ?item skos:altLabel ?alias FILTER(LANG(?alias) IN (` + in + `)) }
@@ -62,6 +62,7 @@ func Query(settings config.Wikidata) (string, error) {
   UNION { ?item wdt:P571 ?inception }
   UNION { ?item wdt:P580 ?start }
   UNION { ?item wdt:P18 ?image }
+  UNION { ?item wdt:P625 ?coordinates }
   UNION { ?article schema:about ?item ; schema:inLanguage ?articleLang ; schema:isPartOf ?wiki .
           ?wiki wikibase:wikiGroup "wikipedia" FILTER(?articleLang IN (` + in + `)) }
 }`, nil
@@ -119,6 +120,7 @@ type work struct {
 	start     int
 	articles  map[string]string
 	images    []string
+	points    []string
 }
 
 func (s *Seeder) collect(answer results) []store.EntryProposalInput {
@@ -149,6 +151,9 @@ func (s *Seeder) collect(answer results) []store.EntryProposalInput {
 		w.start = earliest(w.start, row["start"].Value)
 		if v := row["image"].Value; v != "" {
 			w.images = append(w.images, v)
+		}
+		if v := row["coordinates"].Value; v != "" {
+			w.points = append(w.points, v)
 		}
 		if v := row["article"].Value; v != "" {
 			w.articles[row["articleLang"].Value] = v
@@ -200,6 +205,7 @@ func (s *Seeder) collect(answer results) []store.EntryProposalInput {
 				break
 			}
 		}
+		p.Locations = locations(w.points)
 		// The picture is offered when the entry is approved. Of several,
 		// the first by name is taken, so that runs agree.
 		sort.Strings(w.images)

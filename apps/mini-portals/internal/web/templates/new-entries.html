@@ -44,6 +44,8 @@
                 <label>Other names <textarea name="aliases" rows="2">{{join .Aliases}}</textarea></label>
                 <label>Type <input type="text" name="type" value="{{.Type}}" list="entry-types"></label>
                 <label>Year <input type="text" name="year" value="{{with .Year}}{{.}}{{end}}" inputmode="numeric"></label>
+                <label>Locations <textarea name="locations" rows="2" aria-describedby="locations-hint-{{.ID}}">{{joinLocations .Locations}}</textarea></label>
+                <p class="hint" id="locations-hint-{{.ID}}">One per line: latitude, longitude, and a label where there are several.{{range .Locations}} <a href="{{mapURL .}}">{{coordinates .}} on OpenStreetMap</a>{{end}}</p>
                 <fieldset class="stack">
                     <legend>First link</legend>
                     <label>Link <input type="url" name="url" value="{{.URL}}"></label>

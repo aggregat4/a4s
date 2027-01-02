@@ -34,18 +34,21 @@ var (
 
 func parsePages() (*pages, error) {
 	funcs := template.FuncMap{
-		"markdown":     renderMarkdown,
-		"precis":       renderPrecis,
-		"workStatus":   workStatus,
-		"currentValue": currentValue,
-		"host":         host,
-		"date":         formatDate,
-		"isoDate":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"entryPath":    entryPath,
-		"linkTitle":    linkTitle,
-		"join":         func(lines []string) string { return strings.Join(lines, "\n") },
-		"lang":         scriptLanguage,
-		"readable":     readableURL,
+		"markdown":      renderMarkdown,
+		"precis":        renderPrecis,
+		"workStatus":    workStatus,
+		"currentValue":  currentValue,
+		"host":          host,
+		"date":          formatDate,
+		"isoDate":       func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"entryPath":     entryPath,
+		"linkTitle":     linkTitle,
+		"join":          func(lines []string) string { return strings.Join(lines, "\n") },
+		"joinLocations": joinLocations,
+		"coordinates":   coordinates,
+		"mapURL":        mapURL,
+		"lang":          scriptLanguage,
+		"readable":      readableURL,
 		"entryChoice": func(page curatorPage, selected int64) entryChoice {
 			return entryChoice{Page: page, Selected: selected}
 		},

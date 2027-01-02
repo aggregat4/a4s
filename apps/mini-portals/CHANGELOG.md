@@ -10,6 +10,11 @@ Release notes for a tag are taken from the matching version section, so the
 
 ## [Unreleased]
 
+### Added
+
+- Entries have locations: any number of coordinates, each with an optional
+  label. Seeding reads them from Wikidata, and curators edit them.
+
 ## [v0.5.1] - 2026-12-30
 
 ### Fixed

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aggregat4/a4s/apps/mini-portals/internal/config"
+	"github.com/aggregat4/a4s/apps/mini-portals/internal/store"
 )
 
 // Row builds one result row of the union query, as Wikidata answers it.
@@ -50,11 +51,18 @@ var AndoRows = []map[string]any{
 	Row("Q1655766", map[string]string{"image": "http://commons.wikimedia.org/wiki/Special:FilePath/Church%20of%20Light.JPG"}),
 	Row("Q1655766", map[string]string{"article": "https://ja.wikipedia.org/wiki/%E8%8C%A8%E6%9C%A8%E6%98%A5%E6%97%A5%E4%B8%98%E6%95%99%E4%BC%9A", "articleLang": "ja"}),
 	Row("Q1655766", map[string]string{"article": "https://en.wikipedia.org/wiki/Church_of_the_Light", "articleLang": "en"}),
+	// Two sources for one place, and none of them on the Moon.
+	Row("Q1655766", map[string]string{"coordinates": "Point(135.5372 34.8186)"}),
+	Row("Q1655766", map[string]string{"coordinates": "Point(135.5375 34.8189)"}),
+	Row("Q1655766", map[string]string{"coordinates": "<http://www.wikidata.org/entity/Q405> Point(23.47 0.67)"}),
 	// The museum was founded long before Ando's building opened.
 	Row("Q11483668", map[string]string{"label": "Akita Museum of Art", "labelLang": "en"}),
 	Row("Q11483668", map[string]string{"inception": "1967-05-01T00:00:00Z"}),
 	Row("Q11483668", map[string]string{"opening": "2013-09-28T00:00:00Z"}),
 	Row("Q11483668", map[string]string{"type": "art museum"}),
+	// Two places, a city apart.
+	Row("Q11483668", map[string]string{"coordinates": "Point(140.1233 39.7178)"}),
+	Row("Q11483668", map[string]string{"coordinates": "Point(135.1 34.7)"}),
 	// Only a Japanese name, and no date.
 	Row("Q11665348", map[string]string{"label": "風の教会", "labelLang": "ja"}),
 	// No name in the portal's languages.
@@ -87,6 +95,12 @@ func TestProposalsFromWikidata(t *testing.T) {
 	assert.Equal(t, "https://commons.wikimedia.org/wiki/File:Church_of_Light.JPG", church.ImageURL,
 		"of several pictures, the first by name")
 	assert.Contains(t, *query, "wdt:P18 ?image")
+
+	assert.Contains(t, *query, "wdt:P625 ?coordinates")
+	assert.Equal(t, []store.Location{{Latitude: 34.8186, Longitude: 135.5372}}, church.Locations,
+		"coordinates of one place become one location, and other globes are left out")
+	assert.Equal(t, []store.Location{{Latitude: 34.7, Longitude: 135.1}, {Latitude: 39.7178, Longitude: 140.1233}}, akita.Locations)
+	assert.Empty(t, wind.Locations)
 
 	assert.Equal(t, "Akita Museum of Art", akita.Title)
 	assert.Equal(t, 2013, akita.Year, "the opening is the building's date")

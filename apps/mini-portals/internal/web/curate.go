@@ -39,7 +39,10 @@ type curatorPage struct {
 	EntryForm   store.EntryInput
 	// KeepForm shows EntryForm as the curator typed it, not the stored
 	// entry.
-	KeepForm  bool
+	KeepForm bool
+	// Locations is the text of the locations field: an entry's, or what
+	// the curator typed.
+	Locations string
 	Resources []store.Resource
 	NewLink   store.LinkInput
 
@@ -239,6 +242,9 @@ func entryForm(r *http.Request) (store.EntryInput, error) {
 	if in.Aliases, err = formAliases(r); err != nil {
 		return in, err
 	}
+	if in.Locations, err = formLocations(r); err != nil {
+		return in, err
+	}
 	in.Slug = strings.TrimSpace(r.PostFormValue("slug"))
 	if in.Slug == "" {
 		in.Slug = slugify(in.Title)
@@ -246,6 +252,13 @@ func entryForm(r *http.Request) (store.EntryInput, error) {
 		return in, formError("The address may only contain lower-case letters, digits and hyphens, such as " + slugify(in.Slug) + ".")
 	}
 	return in, nil
+}
+
+// entryInput is an entry as its form sets it, for changing some of its
+// fields and keeping the others.
+func entryInput(e store.Entry) store.EntryInput {
+	return store.EntryInput{Slug: e.Slug, Title: e.Title, Type: e.Type, Year: e.Year, Post: e.Post,
+		Aliases: e.Aliases, Locations: e.Locations}
 }
 
 // handleFormError shows a form mistake on the page, or fails on anything
@@ -469,7 +482,7 @@ func (s *server) createEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.handleFormError(w, err, func(message string) {
-			s.renderEntries(w, r, http.StatusBadRequest, curatorPage{Error: message, NewEntry: in})
+			s.renderEntries(w, r, http.StatusBadRequest, curatorPage{Error: message, NewEntry: in, Locations: r.PostFormValue("locations")})
 		})
 		return
 	}
@@ -499,7 +512,8 @@ func (s *server) renderEditEntry(w http.ResponseWriter, r *http.Request, id int6
 	}
 	page.Entry = entry
 	if !page.KeepForm {
-		page.EntryForm = store.EntryInput{Slug: entry.Slug, Title: entry.Title, Type: entry.Type, Year: entry.Year, Post: entry.Post, Aliases: entry.Aliases}
+		page.EntryForm = entryInput(entry)
+		page.Locations = joinLocations(entry.Locations)
 	}
 	if page.Resources, err = s.Store.Resources(r.Context(), id); err != nil {
 		s.internalError(w, err)
@@ -558,7 +572,8 @@ func (s *server) updateEntry(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.handleFormError(w, err, func(message string) {
-			s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: message, EntryForm: in, KeepForm: true})
+			s.renderEditEntry(w, r, id, http.StatusBadRequest, curatorPage{Error: message, EntryForm: in, KeepForm: true,
+				Locations: r.PostFormValue("locations")})
 		})
 		return
 	}

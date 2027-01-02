@@ -29,7 +29,10 @@ func TestResearchWritesAKeptPrecisAndSuggestsCorrections(t *testing.T) {
 	p, worker := searching(t, `"budget": {"currency": "USD", "monthly": 1, "curation": 0.4},
 		"search": {"provider": "brave", "price_per_query": 0.005, "endpoint": "`+brave.url+`"},
 		"finding": {"names": 1}`, &clock{now: testNow})
-	church := p.createEntry("Church of the Light", 1988)
+	where := []store.Location{{Latitude: 34.8186, Longitude: 135.5372}}
+	church, err := p.store.CreateEntry(context.Background(), store.EntryInput{Title: "Church of the Light", Slug: "church-of-the-light",
+		Year: 1988, Type: "building", Locations: where})
+	require.NoError(t, err)
 	entryPage := "/curate/entries/" + itoa(church)
 
 	// A link drafted from a page, one added by hand, and one that is gone.
@@ -86,6 +89,7 @@ func TestResearchWritesAKeptPrecisAndSuggestsCorrections(t *testing.T) {
 	entry, err = p.store.Entry(context.Background(), church)
 	require.NoError(t, err)
 	assert.Equal(t, 1989, entry.Year)
+	assert.Equal(t, where, entry.Locations, "a correction leaves the rest of the entry alone")
 	assert.Contains(t, p.get(entryPage).body, "Suggested corrections, applied on 19 December 2026")
 
 	// Research again keeps the earlier précis.

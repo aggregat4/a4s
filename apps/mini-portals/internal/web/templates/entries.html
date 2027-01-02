@@ -37,6 +37,8 @@
         <p class="hint" id="new-aliases-hint">One per line, in any language.</p>
         <label>Type <input type="text" name="type" value="{{.NewEntry.Type}}" list="entry-types"></label>
         <label>Year <input type="text" name="year" value="{{with .NewEntry.Year}}{{.}}{{end}}" inputmode="numeric"></label>
+        <label>Locations <textarea name="locations" rows="2" aria-describedby="new-locations-hint">{{.Locations}}</textarea></label>
+        <p class="hint" id="new-locations-hint">One per line: latitude, longitude, and a label where there are several.</p>
         <datalist id="entry-types">{{range .Types}}<option value="{{.}}"></option>{{end}}</datalist>
         <div class="actions">
             <button class="primary" type="submit">Add entry</button>
